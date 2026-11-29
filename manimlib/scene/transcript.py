@@ -21,8 +21,12 @@ dependencies are enough, onnxruntime serving only its voice activity filter, whi
     pip install "ctranslate2>=4" tokenizers huggingface_hub
     pip install --no-deps faster-whisper
 
-It runs on the gpu where ctranslate2 finds CUDA with its cuBLAS and cuDNN, and on the cpu
-otherwise. Sounds are handed to it decoded, see Sound, so any format manimgl reads will do, and
+It runs on the gpu where ctranslate2 finds CUDA 12's cuBLAS and cuDNN 9, and on the cpu
+otherwise. A CUDA toolkit of another version does not do, nor does one without cuDNN, which none
+comes with; NVIDIA's pip packages of both do, and are found wherever they are installed:
+
+    pip install nvidia-cublas-cu12 "nvidia-cudnn-cu12>=9,<10"
+ Sounds are handed to it decoded, see Sound, so any format manimgl reads will do, and
 Sounds which were never files too.
 """
 from __future__ import annotations
@@ -270,11 +274,44 @@ def _cache_path(key: str) -> str:
     return os.path.join(folder, f"{key}.json")
 
 
+def _find_cuda_libraries() -> None:
+    """
+    Lets ctranslate2 find the CUDA libraries NVIDIA's pip packages hold, nvidia-cublas-cu12 and
+    nvidia-cudnn-cu12, which Windows would not look for in site-packages on its own. Nothing
+    where they are not installed, or off Windows, where the packages see to it themselves.
+    """
+    global _CUDA_LIBRARIES_FOUND
+    if _CUDA_LIBRARIES_FOUND or os.name != "nt":
+        return
+    _CUDA_LIBRARIES_FOUND = True
+    try:
+        import nvidia
+    except ImportError:
+        return
+    import glob
+    folders = [
+        folder for root in getattr(nvidia, "__path__", [])
+        for folder in sorted(glob.glob(os.path.join(root, "*", "bin")))
+    ]
+    for folder in folders:
+        try:
+            os.add_dll_directory(folder)
+        except OSError:
+            pass
+    # ctranslate2 loads them by name, which looks along PATH rather than the folders above
+    if folders:
+        os.environ["PATH"] = os.pathsep.join(folders + [os.environ.get("PATH", "")])
+
+
+_CUDA_LIBRARIES_FOUND = False
+
+
 def _model(name: str, device: str, compute_type: str | None):
     """
     A loaded model, kept for the next sound, and the device it is on: for "auto" the gpu if it
     can be, else the cpu.
     """
+    _find_cuda_libraries()
     try:
         from faster_whisper import WhisperModel
     except ImportError as error:
