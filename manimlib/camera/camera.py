@@ -101,9 +101,31 @@ class FrameStream(object):
             (self.width, self.height, 1),
         )
         self.queue.submit([encoder.finish()])
-        self.waiting.append((index, buffer.map_async("READ", 0, buffer.size)))
+        self.waiting.append((index, self.map_for_reading(buffer)))
         if len(self.waiting) > self.behind:
             self.write_oldest()
+
+    # Whether wgpu takes the mode map_for_reading asks for, settled the first time it is asked
+    nosync_works: bool | None = None
+
+    def map_for_reading(self, buffer):
+        """
+        Maps a buffer the frame has just been copied into for reading.
+
+        Mapped plainly, wgpu first submits an empty command buffer of its own, against
+        reading memory no submission has touched coming back as zeros (gfx-rs/wgpu-native#305).
+        Here the copy into it has just been submitted on the same queue, which the map waits
+        on, so that is a third encoder and submit per frame for nothing. "READ_NOSYNC" is
+        the same map without it; a wgpu which does not know it gets the plain one.
+        """
+        if FrameStream.nosync_works is not False:
+            try:
+                promise = buffer.map_async("READ_NOSYNC", 0, buffer.size)
+                FrameStream.nosync_works = True
+                return promise
+            except (ValueError, KeyError, AttributeError, TypeError):
+                FrameStream.nosync_works = False
+        return buffer.map_async("READ", 0, buffer.size)
 
     def drain(self) -> None:
         """
