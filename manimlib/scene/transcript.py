@@ -46,7 +46,8 @@ __all__ = ["Word", "Transcript", "transcribe"]
 
 # Bumped whenever what is cached changes meaning, so that old entries are worked out again
 CACHE_VERSION = 1
-DEFAULT_MODEL = "small"
+# Nearly as accurate as large-v3 and several times faster; ~1.6GB, downloaded the first time
+DEFAULT_MODEL = "large-v3-turbo"
 
 _MODELS: dict[tuple, object] = {}
 # Set once the gpu has failed, CUDA found but some of what it needs missing, which may only show
@@ -312,8 +313,9 @@ def transcribe(
     The words said in `source`, a sound file or a Sound, with when each is said.
 
     language: its language code, "es" say, or None for whisper to tell
-    model: which whisper model, from "tiny" through "base", "small", "medium" to "large-v3",
-        slower and more accurate in that order
+    model: which whisper model, large-v3-turbo unless said otherwise; from "tiny" through
+        "base", "small", "medium" to "large-v3" they are slower and more accurate in that
+        order, large-v3-turbo about as accurate as large-v3 at a fraction of its time
     prompt: words whisper should expect, names and terms it might otherwise mishear
 
     Worked out once and kept in manim's cache, see the module's docstring.

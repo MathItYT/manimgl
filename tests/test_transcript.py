@@ -209,4 +209,11 @@ def test_whisper_on_a_real_narration(tmp_path, monkeypatch):
     assert again.words == first.words
     # The same audio as a Sound which was never a file is found by its samples instead
     sound = Sound.from_file(NARRATION)
-    assert module.transcribe(sound, language="es").at("matemática") == pytest.approx(2.48, abs=0.3)
+    assert module.transcribe(sound, language="es", model="small").at("matemática") == pytest.approx(2.48, abs=0.3)
+
+
+def test_default_model():
+    from manimlib.scene.transcript import DEFAULT_MODEL, transcribe
+    import inspect
+    assert DEFAULT_MODEL == "large-v3-turbo"
+    assert inspect.signature(transcribe).parameters["model"].default == "large-v3-turbo"

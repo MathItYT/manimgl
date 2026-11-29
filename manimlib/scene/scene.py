@@ -1145,7 +1145,8 @@ class Scene(object):
     def set_transcription(self, **options) -> None:
         """
         How this scene's sounds are transcribed unless told otherwise, see
-        manimlib.scene.transcript.transcribe: language="es", model="small", prompt=...
+        manimlib.scene.transcript.transcribe: language="es", model="large-v3-turbo" (the
+        default), prompt=...
         For sounds added from then on.
         """
         self.transcription_options = dict(options)
