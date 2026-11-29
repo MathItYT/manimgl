@@ -91,6 +91,8 @@ class SceneFileWriter(object):
         # What the whole of the audio is put through before it goes in the movie, see
         # Scene.set_master_audio
         self.master_audio = None
+        # How subtitles are grouped, None for none to be written, see Scene.enable_subtitles
+        self.subtitle_options: dict | None = None
 
         self.init_output_directories()
         self.init_audio()
@@ -194,6 +196,7 @@ class SceneFileWriter(object):
         duck: bool | float = False,
         scene_start: float | None = None,
         loop: bool | int = False,
+        transcription: dict | None = None,
     ) -> SoundClip:
         """
         Mixes a sound in at `time`, and hands back the SoundClip which can change it later,
@@ -206,7 +209,10 @@ class SceneFileWriter(object):
         if sys.platform == "emscripten":
             # Browser audio is handled by BrowserAudio. Scene.add_sound() records
             # the event without decoding it through pydub/audioop.
-            return SoundClip()
+            return SoundClip(
+                source=sound_file, scene_start=scene_start or time or 0.0,
+                transcription=transcription,
+            )
         if isinstance(sound_file, Sound):
             new_segment = sound_file.to_segment()
         elif isinstance(sound_file, AudioSegment):
@@ -220,6 +226,7 @@ class SceneFileWriter(object):
             self, new_segment,
             scene_start=(time if scene_start is None else scene_start) or 0.0,
             fade_in=fade_in, fade_out=fade_out, voice=voice, duck=duck, loop=loop,
+            source=sound_file, transcription=transcription,
         )
         # What can be known now, its fades, goes in now; the very segment where there are none
         new_segment = clip.processed()
@@ -333,6 +340,7 @@ class SceneFileWriter(object):
             if self.includes_sound:
                 self.add_sound_to_video()
             self.print_file_ready_message(self.get_movie_file_path())
+            self.write_subtitles()
         if self.save_last_frame:
             self.scene.update_frame(force_draw=True)
             self.save_final_image(self.scene.get_image())
@@ -449,6 +457,36 @@ class SceneFileWriter(object):
             shutil.move(self.temp_file_path, self.final_file_path)
         else:
             self.movie_file_path = self.temp_file_path
+
+    def get_subtitle_cues(self) -> list[tuple[float, float, str]]:
+        """
+        Subtitles for what every voice says, see SoundClip.transcript and Transcript.cues,
+        timed on the movie, and none past its end.
+        """
+        options = self.subtitle_options or {}
+        cues = []
+        for clip in self.sound_clips:
+            if not clip.voice or clip.is_null or clip.source is None:
+                continue
+            transcript = clip.transcript()
+            transcript = transcript.until(clip.duration).shifted(clip.scene_start - self.audio_time_offset)
+            cues.extend(transcript.cues(**options))
+        end = self.output_time
+        return sorted((a, min(b, end), text) for a, b, text in cues if a < end)
+
+    def write_subtitles(self) -> None:
+        """Writes the subtitles beside the movie, as an .srt of the same name"""
+        if self.subtitle_options is None:
+            return
+        from manimlib.scene.transcript import cues_to_srt
+        cues = self.get_subtitle_cues()
+        if not cues:
+            log.warning("Subtitles were asked for, but nothing marked voice=True says anything")
+            return
+        path = os.path.splitext(self.get_movie_file_path())[0] + ".srt"
+        with open(path, "w", encoding="utf-8") as file:
+            file.write(cues_to_srt(cues))
+        self.print_file_ready_message(path)
 
     def apply_master_audio(self) -> None:
         """

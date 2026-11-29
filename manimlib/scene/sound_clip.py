@@ -69,8 +69,15 @@ class SoundClip(object):
         duck_attack: float = DEFAULT_DUCK_ATTACK,
         duck_release: float = DEFAULT_DUCK_RELEASE,
         loop: bool | int = False,
+        source=None,
+        transcription: dict | None = None,
     ):
         self.file_writer = file_writer
+        # What it was made from, a file's name or a Sound, for transcribing it, see transcript
+        self.source = source
+        # How to transcribe it unless told otherwise, see Scene.set_transcription
+        self.transcription: dict = dict(transcription or {})
+        self._transcripts: dict = {}
         # As given, gain included, before anything here is done to it
         self.raw = segment
         self.scene_start = scene_start
@@ -112,9 +119,23 @@ class SoundClip(object):
         """Whether it goes on looping until the scene ends, there being nothing to stop it"""
         return self.loop is True and self.stop_at is None
 
+    def source_length(self) -> float:
+        """
+        How long the sound is, once through. For a clip handed back while nothing is written,
+        read from what it was made from the first time it is asked, so that waiting for it to
+        end takes as long whether the scene is written, previewed or skipped through.
+        """
+        if self.raw is not None:
+            return self.raw.duration_seconds
+        if self.source is None:
+            return 0.0
+        if getattr(self, "_source_length", None) is None:
+            self._source_length = _length_of(self.source)
+        return self._source_length
+
     def full_length(self) -> float:
         """How long it plays for before any stop, looped as many times as it is"""
-        length = self.raw.duration_seconds
+        length = self.source_length()
         if self.loop is True:
             if self.stop_at is not None:
                 return max(self.stop_at, length)
@@ -128,7 +149,7 @@ class SoundClip(object):
     @property
     def duration(self) -> float:
         """How long it plays for, in seconds, cut short by stop"""
-        if self.raw is None:
+        if self.raw is None and self.source is None:
             return 0.0
         length = self.full_length()
         if self.stop_at is not None:
@@ -149,6 +170,40 @@ class SoundClip(object):
     @property
     def scene_end(self) -> float:
         return self.scene_start + self.duration
+
+    # What is said in it
+
+    def transcript(self, **options):
+        """
+        What is said in it, word by word, see manimlib.scene.transcript. `options` go to
+        transcribe, over the scene's, see Scene.set_transcription. Cut short where it was
+        stopped. Known even while nothing is being written, as when animations are skipped,
+        so that waiting on its words takes the same time either way.
+        """
+        from manimlib.scene.sound import Sound
+        from manimlib.scene.transcript import transcribe
+        if self.source is None:
+            raise ValueError("A sound with nothing to transcribe")
+        opts = {**self.transcription, **options}
+        key = tuple(sorted(opts.items()))
+        if key not in self._transcripts:
+            source = self.source
+            if not isinstance(source, (str, Sound)) and not hasattr(source, "__fspath__"):
+                # A pydub AudioSegment
+                source = Sound.from_segment(source)
+            self._transcripts[key] = transcribe(source, **opts)
+        result = self._transcripts[key]
+        if self.stop_at is not None and self.raw is not None:
+            result = result.until(self.duration)
+        return result
+
+    def at(self, phrase: str, occurrence: int = 1, end: bool = False, **options) -> float:
+        """
+        When on the scene's clock `phrase` begins to be said in it, or when it has been for
+        end=True: what to hand Scene.wait_until. Found regardless of case, accents and
+        punctuation; `occurrence` picks which time it is said, counting from 1.
+        """
+        return self.scene_start + self.transcript(**options).at(phrase, occurrence, end)
 
     def now(self) -> float:
         """How far into the clip the scene now is"""
@@ -211,6 +266,22 @@ class SoundClip(object):
         if not keys and self.fade_in <= 0 and fade_out <= 0:
             return seg
         return apply_envelope(seg, keys, self.fade_in, fade_out)
+
+
+def _length_of(source) -> float:
+    """How long a sound file, Sound or AudioSegment is, decoded as the movie's audio is"""
+    from manimlib.scene.sound import Sound
+    if isinstance(source, Sound):
+        return source.duration
+    if hasattr(source, "duration_seconds"):
+        return source.duration_seconds
+    from manimlib.utils.sounds import get_full_sound_file_path
+    path = get_full_sound_file_path(source)
+    try:
+        from pydub import AudioSegment
+    except ImportError:
+        return Sound.from_file(path).duration
+    return AudioSegment.from_file(path).duration_seconds
 
 
 def gain_at(keys: Sequence[tuple[float, float]], t: float) -> float:

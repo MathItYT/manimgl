@@ -1056,16 +1056,20 @@ class Scene(object):
         plays the sound as it is, and while animations are skipped there is no sound at all, the
         clip handed back then taking the same calls and doing nothing with them.
         """
-        if self.skip_animations:
-            return SoundClip()
+        time = self.get_time() + time_offset
+        transcription = getattr(self, "transcription_options", None)
         if isinstance(sound_file, np.ndarray):
             sound_file = Sound.from_array(sound_file, sample_rate)
         elif not isinstance(sound_file, (str, os.PathLike, Sound)):
             # A pydub AudioSegment
             sound_file = Sound.from_segment(sound_file)
+        # What a clip handed back while nothing is written knows: enough to wait on its words
+        quiet_clip = SoundClip(source=sound_file, scene_start=time, transcription=transcription)
+        if self.skip_animations:
+            return quiet_clip
 
         if self.window is not None:
-            event_time = self.get_time() + time_offset
+            event_time = time
             if sys.platform == "emscripten":
                 # Register browser audio during scene construction. Playback starts
                 # as the scene clock advances through each event's scheduled time.
@@ -1086,13 +1090,12 @@ class Scene(object):
                 self._interactive_sound_events.append((event_time, sound_file, duration))
                 process = play_sound(sound_file)
                 self._active_sound_processes.append(process)
-            return SoundClip()
+            return quiet_clip
 
-        time = self.get_time() + time_offset
         return self.file_writer.add_sound(
             sound_file, time, gain, gain_to_background,
             fade_in=fade_in, fade_out=fade_out, voice=voice, duck=duck,
-            scene_start=time, loop=loop,
+            scene_start=time, loop=loop, transcription=transcription,
         )
 
     def add_sfx(
@@ -1121,6 +1124,39 @@ class Scene(object):
             sound, time_offset, gain, gain_to_background,
             fade_in=fade_in, fade_out=fade_out, loop=loop,
         )
+
+    def wait_until(self, time: float, note: str | None = None) -> None:
+        """
+        Waits until `time` on the scene's clock, as handed back by SoundClip.at, to start
+        something right as it is said:
+
+            voice = self.add_sound("overview1.wav", voice=True)
+            self.wait_until(voice.at("probabilidad"))
+            self.play(Write(title))
+
+        A time already past is not waited for, and said so if it is past by more than a frame.
+        """
+        remaining = float(time) - self.get_time()
+        if remaining > 1e-9:
+            self.wait(remaining, note=note)
+        elif remaining < -1.0 / self.camera.fps:
+            log.warning(f"Asked to wait until {time:.2f}s, but the scene is already at {self.get_time():.2f}s")
+
+    def set_transcription(self, **options) -> None:
+        """
+        How this scene's sounds are transcribed unless told otherwise, see
+        manimlib.scene.transcript.transcribe: language="es", model="small", prompt=...
+        For sounds added from then on.
+        """
+        self.transcription_options = dict(options)
+
+    def enable_subtitles(self, **cue_options) -> None:
+        """
+        Writes subtitles of what every sound added with voice=True says beside the movie, as an
+        .srt of the same name, see Transcript.cues for `cue_options`: max_chars, max_duration
+        and max_gap. Each voice is transcribed once and kept, see manimlib.scene.transcript.
+        """
+        self.file_writer.subtitle_options = dict(cue_options)
 
     def set_master_audio(self, process: Callable[[Sound], Sound] | None) -> None:
         """

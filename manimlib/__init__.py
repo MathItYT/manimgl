@@ -81,6 +81,7 @@ from manimlib.scene.presentation_scene import *
 from manimlib.scene.scene import *
 from manimlib.scene.sound import *
 from manimlib.scene.sfx import *
+from manimlib.scene.transcript import *
 
 from manimlib.renderer.shader_source import get_colormap_code
 from manimlib.renderer.uniform_block import *
