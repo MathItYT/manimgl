@@ -1066,7 +1066,7 @@ class Scene(object):
         # What a clip handed back while nothing is written knows: enough to wait on its words
         quiet_clip = SoundClip(source=sound_file, scene_start=time, transcription=transcription)
         if self.skip_animations:
-            return quiet_clip
+            return self._note_voice(quiet_clip, voice)
 
         if self.window is not None:
             event_time = time
@@ -1090,13 +1090,22 @@ class Scene(object):
                 self._interactive_sound_events.append((event_time, sound_file, duration))
                 process = play_sound(sound_file)
                 self._active_sound_processes.append(process)
-            return quiet_clip
+            return self._note_voice(quiet_clip, voice)
 
-        return self.file_writer.add_sound(
+        return self._note_voice(self.file_writer.add_sound(
             sound_file, time, gain, gain_to_background,
             fade_in=fade_in, fade_out=fade_out, voice=voice, duck=duck,
             scene_start=time, loop=loop, transcription=transcription,
-        )
+        ), voice)
+
+    def _note_voice(self, clip: SoundClip, voice: bool) -> SoundClip:
+        """Keeps narration, for subtitles drawn in the video to follow, see add_subtitles"""
+        if voice:
+            clip.voice = True
+            if not hasattr(self, "voice_clips"):
+                self.voice_clips = []
+            self.voice_clips.append(clip)
+        return clip
 
     def add_sfx(
         self,
@@ -1158,6 +1167,28 @@ class Scene(object):
         and max_gap. Each voice is transcribed once and kept, see manimlib.scene.transcript.
         """
         self.file_writer.subtitle_options = dict(cue_options)
+
+    def add_subtitles(self, *clips: SoundClip, **kwargs):
+        """
+        Draws subtitles of the narration in the video, the word being said lit up, see
+        manimlib.mobject.subtitles.Subtitles for the options:
+
+            self.add_subtitles()
+            self.add_subtitles(text=MyTypstText, text_config=dict(font_size=40))
+
+        Of `clips` where given, otherwise of every sound added with voice=True, those added
+        later included. Hands back the Subtitles, already added to the scene.
+        """
+        from manimlib.mobject.subtitles import Subtitles
+        if clips:
+            followed = list(clips)
+        else:
+            if not hasattr(self, "voice_clips"):
+                self.voice_clips = []
+            followed = self.voice_clips
+        subtitles = Subtitles(self, followed, **kwargs)
+        self.add(subtitles)
+        return subtitles
 
     def set_master_audio(self, process: Callable[[Sound], Sound] | None) -> None:
         """

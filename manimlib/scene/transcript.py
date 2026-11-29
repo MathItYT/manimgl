@@ -158,43 +158,52 @@ class Transcript(object):
 
     # Subtitles
 
-    def cues(
+    def groups(
         self,
         max_chars: int = 42,
         max_duration: float = 5.0,
         max_gap: float = 0.8,
-    ) -> list[tuple[float, float, str]]:
+    ) -> list[list[Word]]:
         """
-        The words grouped into subtitles, (start, end, text): a new one once a line would pass
-        `max_chars` characters or `max_duration` seconds, at a pause longer than `max_gap`
-        seconds, and after a sentence ends where the subtitle already has some length to it.
+        The words grouped into subtitles: a new one once a line would pass `max_chars`
+        characters or `max_duration` seconds, at a pause longer than `max_gap` seconds, and after
+        a sentence ends where the subtitle already has some length to it. Words whisper heard as
+        nothing but space are left out.
         """
-        cues: list[tuple[float, float, str]] = []
+        groups: list[list[Word]] = []
         current: list[Word] = []
 
-        def flush():
-            if current:
-                text = " ".join(w.text.strip() for w in current)
-                cues.append((current[0].start, current[-1].end, text))
-                current.clear()
+        def line(words):
+            return " ".join(w.text.strip() for w in words)
 
         for word in self.words:
             text = word.text.strip()
             if not text:
                 continue
-            if current:
-                length = len(" ".join(w.text.strip() for w in current)) + 1 + len(text)
-                if (
-                    length > max_chars
-                    or word.end - current[0].start > max_duration
-                    or word.start - current[-1].end > max_gap
-                ):
-                    flush()
+            if current and (
+                len(line(current)) + 1 + len(text) > max_chars
+                or word.end - current[0].start > max_duration
+                or word.start - current[-1].end > max_gap
+            ):
+                groups.append(current)
+                current = []
             current.append(word)
-            if text[-1] in ".?!…" and len(" ".join(w.text.strip() for w in current)) > max_chars / 2:
-                flush()
-        flush()
-        return cues
+            if text[-1] in ".?!…" and len(line(current)) > max_chars / 2:
+                groups.append(current)
+                current = []
+        if current:
+            groups.append(current)
+        return groups
+
+    def cues(self, **group_options) -> list[tuple[float, float, str]]:
+        """
+        Subtitles, (start, end, text), the words grouped as groups groups them, see there for
+        the options: max_chars, max_duration and max_gap.
+        """
+        return [
+            (g[0].start, g[-1].end, " ".join(w.text.strip() for w in g))
+            for g in self.groups(**group_options)
+        ]
 
     def to_srt(self, **cue_options) -> str:
         """As a SubRip (.srt) file, see cues for the options"""
