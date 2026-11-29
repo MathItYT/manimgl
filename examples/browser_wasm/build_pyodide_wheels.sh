@@ -104,6 +104,21 @@ WGPU_WHEEL="$(find "$OUT" -maxdepth 1 -type f -name 'wgpu-*.whl' -print -quit)"
 [[ -n "$WGPU_WHEEL" ]] || die "wgpu wheel was not produced"
 verify_wheel_version "$WGPU_WHEEL" "$WGPU_VERSION"
 
+echo "==> Building the native helpers wheel"
+# manimlib's SVG parsing and per-frame geometry, in Rust (native/), which manimlib needs: built
+# here where pyodide-build is installed (see native/build_pyodide.sh), and otherwise taken
+# from native/dist as last built there
+find "$OUT" -maxdepth 1 -type f -name "manimlib_native-*.whl" -delete
+if command -v pyodide >/dev/null 2>&1; then
+    NATIVE_VERSION="0.1.0.dev${BUILD_ID}" bash "$ROOT/native/build_pyodide.sh"
+fi
+NATIVE_SRC="$(ls -t "$ROOT"/native/dist/manimlib_native-*wasm32.whl 2>/dev/null | head -1 || true)"
+[[ -n "$NATIVE_SRC" ]] || die "no manimlib_native wheel for Pyodide: install pyodide-build (see native/build_pyodide.sh)"
+cp "$NATIVE_SRC" "$OUT/"
+NATIVE_ENTRY=",
+  \"native\": \"$(basename "$NATIVE_SRC")\""
+echo "    using $(basename "$NATIVE_SRC")"
+
 echo "==> Writing wheel manifest"
 MANIM_NAME="$(basename "$MANIM_WHEEL")"
 WGPU_NAME="$(basename "$WGPU_WHEEL")"
@@ -111,7 +126,7 @@ WGPU_NAME="$(basename "$WGPU_WHEEL")"
 cat > "$OUT/wheels.json" <<EOF
 {
   "manimgl": "$MANIM_NAME",
-  "wgpu": "$WGPU_NAME"
+  "wgpu": "$WGPU_NAME"$NATIVE_ENTRY
 }
 EOF
 
@@ -119,4 +134,5 @@ echo
 echo "Wheels ready:"
 echo "  $MANIM_NAME"
 echo "  $WGPU_NAME"
+echo "  $(basename "$NATIVE_SRC")"
 echo "  wheels.json"

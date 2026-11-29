@@ -2583,6 +2583,13 @@ await micropip.install(
       manimWheel,
     )}
 )
+${wheelManifest.native ? `
+# Optional: manimlib computes the same without it, only slower
+try:
+    await micropip.install(${JSON.stringify(new URL(wheelManifest.native, wheelBase).href)})
+except Exception as e:
+    print("manimlib_native not installed:", e)
+` : ""}
 `);
 
 

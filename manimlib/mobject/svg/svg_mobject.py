@@ -3,7 +3,8 @@ from __future__ import annotations
 from xml.etree import ElementTree as ET
 
 import numpy as np
-import svgelements as se
+from manimlib.mobject.svg import svg_parse as se
+import copy
 import io
 from pathlib import Path
 
@@ -11,6 +12,8 @@ from manimlib.constants import RIGHT
 from manimlib.constants import TAU
 from manimlib.logger import log
 from manimlib.mobject.geometry import Circle
+from manimlib.mobject.svg import path_cache
+from manimlib.utils import native
 from manimlib.mobject.geometry import Line
 from manimlib.mobject.geometry import Polygon
 from manimlib.mobject.geometry import Polyline
@@ -181,7 +184,8 @@ class SVGMobject(VMobject):
         svg = se.SVG.parse(data_stream)
         data_stream.close()
 
-        return self.mobjects_from_svg(svg)
+        with path_cache.bundle_for(svg_string):
+            return self.mobjects_from_svg(svg)
 
     def file_name_to_svg_string(self, file_name: str) -> str:
         return Path(get_full_vector_image_path(file_name)).read_text()
@@ -365,6 +369,26 @@ class SVGMobject(VMobject):
         pass
 
 
+# The segments the native tracer takes, by its code for each and the points it reads off
+# them, see native/src/trace.rs
+NATIVE_SEGMENT_CODES = {
+    se.Move: (0, ("end",)),
+    se.Close: (1, ()),
+    se.Line: (2, ("end",)),
+    se.QuadraticBezier: (3, ("control", "end")),
+    se.CubicBezier: (4, ("control1", "control2", "end")),
+}
+# What the native tracer mirrors, so that a class doing any of it otherwise is left alone
+NATIVE_TRACE_METHODS = (
+    "start_new_path", "add_line_to", "add_quadratic_bezier_curve_to",
+    "add_cubic_bezier_curve_to", "close_path", "is_closed", "has_new_path_started",
+    "append_points", "set_points", "consider_points_equal", "resize_points",
+    "set_subpath_range", "get_subpath_range", "get_last_point",
+)
+# How many paths in a run are traced both ways and compared, see trace_natively
+_native_trace_checks = 3
+
+
 class VMobjectFromSVGPath(VMobject):
     def __init__(
         self,
@@ -383,14 +407,113 @@ class VMobjectFromSVGPath(VMobject):
         # retrace the same computation.
         path_string = self.path_obj.d()
         if path_string not in PATH_TO_POINTS:
-            self.handle_commands()
+            self.trace_or_restore()
             # Save for future use
             PATH_TO_POINTS[path_string] = self.get_points().copy()
         else:
             points = PATH_TO_POINTS[path_string]
             self.set_points(points)
 
+    def trace_or_restore(self) -> None:
+        """
+        handle_commands, or, where an earlier run traced exactly this path into exactly this
+        data, what it left behind then, see path_cache
+        """
+        bundle = path_cache.active_bundle()
+        key = path_cache.trace_key(self.path_obj, self.data) if bundle is not None else None
+        if key is not None:
+            entry = bundle.entries.get(key)
+            if entry is not None and path_cache.restore(self.data, entry):
+                return
+        self.handle_commands()
+        if key is not None:
+            bundle.entries[key] = path_cache.take(self.data)
+            bundle.dirty = True
+
     def handle_commands(self) -> None:
+        if not self.trace_natively():
+            self.handle_commands_in_python()
+
+    def native_trace(self):
+        """
+        What the native tracer makes of this path, see native/src/trace.rs, or None where it
+        cannot stand in for handle_commands_in_python
+        """
+        if (
+            native.trace_path is None
+            or len(self.data) != 0
+            or self.use_simple_quadratic_approx
+            or self.long_lines
+            or self.tolerance_for_point_equality != 1e-8
+            or any(
+                getattr(type(self), name) is not getattr(VMobject, name)
+                for name in NATIVE_TRACE_METHODS
+            )
+        ):
+            return None
+        given = getattr(self.path_obj, "native_trace_input", None)
+        if given is not None:
+            return native.trace_path(*given)
+        codes = []
+        coords = []
+        for segment in self.path_obj:
+            code = NATIVE_SEGMENT_CODES.get(segment.__class__)
+            if code is None:
+                return None
+            codes.append(code[0])
+            for name in code[1]:
+                x, y = segment.__getattribute__(name)
+                coords.append(float(x))
+                coords.append(float(y))
+        return native.trace_path(codes, coords)
+
+    def trace_natively(self) -> bool:
+        """
+        handle_commands done by the native tracer, writing the data exactly as the Python
+        tracing would: every point record a copy of the defaults but for its point and
+        subpath range, and the write count raised by as much. Of the first paths in a run,
+        each is traced both ways and compared, and the native tracer set aside on any
+        difference.
+        """
+        global _native_trace_checks
+        try:
+            traced = self.native_trace()
+        except Exception:
+            traced = None
+        if traced is None:
+            return False
+        points, ranges, n_set, n_append, trimmed = traced
+        data = self.data
+        array = np.repeat(data.defaults[:1], len(points))
+        array["point"] = points
+        array["subpath_range"] = ranges
+        version = data.version + 3 * n_set + 4 * n_append + int(trimmed)
+
+        if _native_trace_checks > 0:
+            _native_trace_checks -= 1
+            checked = VMobjectFromSVGPath.__new__(VMobjectFromSVGPath)
+            checked.__dict__.update(self.__dict__)
+            # As it stands, write count and all, which StructuredArray.copy would raise
+            checked.data = copy.copy(data)
+            checked.data.set_array(data.array.copy())
+            checked.data.defaults = data.defaults.copy()
+            checked.handle_commands_in_python()
+            if (
+                checked.data.array.tobytes() != array.tobytes()
+                or checked.data.version != version
+            ):
+                log.warning("Native svg path tracing disagrees with Python's, so it is set aside")
+                native.trace_path = None
+                return False
+
+        if len(points) > 0:
+            data.set_array(array)
+            data.version = version
+            self.refresh_bounding_box()
+            self.refresh_unit_normal()
+        return True
+
+    def handle_commands_in_python(self) -> None:
         segment_class_to_func_map = {
             se.Move: (self.start_new_path, ("end",)),
             se.Close: (self.close_path, ()),

@@ -153,11 +153,9 @@ class Scene(object):
             random.seed(self.random_seed)
             np.random.seed(self.random_seed)
 
-        # Seek controls
+        # Playback controls
         self.should_end_playing: bool = False
-        self.checkpoints: list[tuple[SceneState, list[Animation], float, Optional[Callable[[], bool]]]] = []
         self.paused: bool = False
-        self.current_checkpoint: Optional[int] = None
         self._is_torn_down: bool = False
         self._stop_requested: bool = False
 
@@ -245,16 +243,11 @@ class Scene(object):
 
     def playback(self) -> None:
         if sys.platform == "emscripten":
-            raise RuntimeError("Use await scene.playback_async() in Pyodide")
+            raise RuntimeError("Use await run_scene_from_class(...) for Pyodide scenes")
         try:
             self.interact()
         finally:
             self.tear_down()
-
-    async def playback_async(self, repeat: bool = False) -> None:
-        if sys.platform != "emscripten":
-            raise RuntimeError("playback_async() is only available in Pyodide")
-        await self.browser_playback_loop(repeat=repeat)
 
     def setup(self) -> None:
         """
@@ -393,40 +386,9 @@ class Scene(object):
         self.update_frame(force_draw=True)
         self.get_image().show()
 
-    def progress_current_checkpoint(self, dt: float) -> None:
-        if self.current_checkpoint is None:
-            return
-
-        current_checkpoint = self.checkpoints[self.current_checkpoint]
-        animations = current_checkpoint[1]
-        start_time = current_checkpoint[0].time
-        duration = current_checkpoint[2]
-        end_time = start_time + duration
-
-        if self.time >= end_time:
-            self.finish_animations(animations)
-            self.post_play()
-            if self.current_checkpoint + 1 < len(self.checkpoints):
-                self.current_checkpoint += 1
-                next_checkpoint = self.checkpoints[self.current_checkpoint]
-                self.restore_state(next_checkpoint[0])
-                
-                # Sincronizar reloj para el nuevo checkpoint
-                self.virtual_animation_start_time = self.time
-                self.real_animation_start_time = time.time()
-            else:
-                self.current_checkpoint = None
-            return
-
-        for animation in animations:
-            animation.update_reference_mobjects(dt, frame_rate=self.camera.fps)
-            alpha = (self.time - start_time) / duration if duration > 0 else 1.0
-            animation.interpolate(float(np.clip(alpha, 0.0, 1.0)))
-
     def update_frame(self, dt: float = 0, force_draw: bool = False) -> None:
         if not self.paused:
             self.increment_time(dt)
-            self.progress_current_checkpoint(dt)
             self.update_mobjects(dt)
         self.draw_frame(dt, force_draw)
 
@@ -459,7 +421,6 @@ class Scene(object):
     async def update_frame_async(self, dt: float = 0, force_draw: bool = False) -> None:
         if not self.paused:
             self.increment_time(dt)
-            self.progress_current_checkpoint(dt)
             if sys.platform == "emscripten" and dt > 1.0 / max(1.0, float(self.camera.fps)):
                 await self.update_mobjects_in_steps_async(dt)
             else:
@@ -818,96 +779,6 @@ class Scene(object):
     def resume(self) -> None:
         self.paused = False
 
-    def seek(self, t: float, sync_audio: bool = True) -> None:
-        if t < 0:
-            t = 0.0
-        if t > self.max_time:
-            t = self.max_time
-
-        if self.current_checkpoint is None:
-            self.should_end_playing = True
-
-        idx = None
-        for i in range(len(self.checkpoints) - 1, -1, -1):
-            state = self.checkpoints[i][0]
-            if state.time <= t:
-                idx = i
-                break
-
-        if idx is None:
-            return
-
-        self.stop_sound_processes()
-
-        self.current_checkpoint = idx
-        state, animations, duration, _ = self.checkpoints[idx]
-
-        # 1. Restaurar estado de los mobjects al inicio del checkpoint
-        self.restore_state(state)
-
-        # 2. Interpolar al punto t deseado
-        if animations:
-            alpha = (t - state.time) / duration if duration > 0 else 1.0
-            alpha = float(np.clip(alpha, 0.0, 1.0))
-            for anim in animations:
-                anim.interpolate(alpha)
-
-        # 3. Asignar el nuevo tiempo
-        self.time = t
-        self.update_mobjects(t - state.time)
-
-        # 4. SINCRONIZACIÓN DE RELOJ: Re-anclar el tiempo virtual al real
-        self.virtual_animation_start_time = self.time
-        self.real_animation_start_time = time.time()
-
-        # In headless mode, frames are written to a movie without a playback
-        # clock. After a seek, the scene clock and the output timeline can
-        # differ, so keep audio events aligned with the frame currently being
-        # rendered rather than with the absolute scene time.
-        if self.window is None:
-            output_time = self.file_writer.get_output_time()
-            self.file_writer.set_audio_time_offset(self.time - output_time)
-            self.file_writer.replay_audio_from(self.time)
-        elif sys.platform == "emscripten":
-            if sync_audio:
-                browser_audio.seek(self.time, self._interactive_sound_events)
-        else:
-            self.replay_interactive_sounds(self.time)
-
-        self.draw_frame(force_draw=True)
-        self.should_begin_animations = False
-
-    async def seek_async(self, t: float, sync_audio: bool = True) -> None:
-        if sys.platform != "emscripten":
-            self.seek(t, sync_audio=sync_audio)
-            return
-        t = float(np.clip(t, 0.0, self.max_time))
-        if self.current_checkpoint is None:
-            self.should_end_playing = True
-        idx = None
-        for i in range(len(self.checkpoints) - 1, -1, -1):
-            if self.checkpoints[i][0].time <= t:
-                idx = i
-                break
-        if idx is None:
-            return
-        self.stop_sound_processes()
-        self.current_checkpoint = idx
-        state, animations, duration, _ = self.checkpoints[idx]
-        self.restore_state(state)
-        if animations:
-            alpha = (t - state.time) / duration if duration > 0 else 1.0
-            for anim in animations:
-                anim.interpolate(float(np.clip(alpha, 0.0, 1.0)))
-        self.time = t
-        await self.update_mobjects_async(t - state.time)
-        self.virtual_animation_start_time = self.time
-        self.real_animation_start_time = time.time()
-        if sync_audio:
-            browser_audio.seek(self.time, self._interactive_sound_events)
-        self.draw_frame(force_draw=True)
-        self.should_begin_animations = False
-
     def play(
         self,
         *proto_animations: Animation | _AnimationBuilder,
@@ -928,13 +799,8 @@ class Scene(object):
             self.hold_loop()
         self.pre_play()
         self.begin_animations(animations)
-        if register:
-            self.checkpoints.append((self.get_state(ignore=[self.camera.frame]), animations, run_time or self.get_run_time(animations), None))
         no_interrupt = self.progress_through_animations(animations)
         if not no_interrupt and register:
-            while self.current_checkpoint is not None:
-                self.update_frame(dt=1 / self.camera.fps)
-                self.emit_frame()
             return
         self.finish_animations(animations)
         self.post_play()
@@ -969,8 +835,6 @@ class Scene(object):
         self.pre_play()
         self.begin_animations(animations)
         duration = run_time or self.get_run_time(animations)
-        if register:
-            self.checkpoints.append((self.get_state(ignore=[self.camera.frame]), animations, duration, None))
         # requestAnimationFrame is the browser clock. The configured render FPS
         # controls update granularity, not elapsed wall-clock time.
         last_frame_time = await self._browser_frame()
@@ -1044,14 +908,6 @@ class Scene(object):
                 log.info(note)
             await self.hold_loop_async()
         else:
-            if register:
-                self.checkpoints.append((
-                    self.get_state(ignore=[self.camera.frame]),
-                    [],
-                    duration or self.default_wait_time,
-                    stop_condition,
-                ))
-
             # Do not advance by a fixed 1 / camera.fps per requestAnimationFrame:
             # the browser may deliver RAF callbacks at a different rate (e.g.
             # 60 Hz while camera.fps is 30), which made waits finish too early.
@@ -1063,20 +919,7 @@ class Scene(object):
                 self.window.poll_events()
                 if self.should_end_playing and register:
                     self.should_end_playing = False
-                    last_frame_time = await self._browser_frame()
-                    while self.current_checkpoint is not None:
-                        frame_time = await self._browser_frame()
-                        dt = max(0.0, float(frame_time - last_frame_time))
-                        last_frame_time = frame_time
-                        if dt <= 0.0:
-                            continue
-                        if not browser_audio.can_advance_scene(
-                            self.time, self.time + dt, self._interactive_sound_events
-                        ):
-                            continue
-                        await self.update_frame_async(dt=dt, force_draw=True)
-                        browser_audio.sync(self.time, self._interactive_sound_events)
-                        self.emit_frame()
+                    await self._browser_frame()
                     self.post_play()
                     return
 
@@ -1143,16 +986,11 @@ class Scene(object):
                 log.info(note)
             self.hold_loop()
         else:
-            if register:
-                self.checkpoints.append((self.get_state(ignore=[self.camera.frame]), [], duration or self.default_wait_time, stop_condition))
             time_progression = self.get_wait_time_progression(duration, stop_condition)
             last_t = 0
             for t in time_progression:
                 if self.should_end_playing and register:
                     self.should_end_playing = False
-                    while self.current_checkpoint is not None:
-                        self.update_frame(dt=1 / self.camera.fps)
-                        self.emit_frame()
                     return
                 dt = t - last_t
                 last_t = t
@@ -1211,112 +1049,6 @@ class Scene(object):
 
         time = self.get_time() + time_offset
         self.file_writer.add_sound(sound_file, time, gain, gain_to_background)
-
-    async def browser_playback_loop(self, repeat: bool = False) -> None:
-        """Play the checkpoint timeline forward without seeking every frame.
-
-        Audio and scene time share an advancing clock: if audio is ahead, its
-        player is paused; if audio is behind, scene rendering is held until it
-        catches up. Scene.seek/Scene.seek_async are not used for synchronization.
-        """
-        if sys.platform != "emscripten":
-            raise RuntimeError("browser_playback_loop() is only available in Pyodide")
-        from manimlib.utils.browser_scheduler import next_animation_frame
-
-        if not self.checkpoints:
-            browser_audio.stop_all()
-            await self.update_frame_async(force_draw=True)
-            return
-
-        timeline_end = max(
-            [float(self.max_time)]
-            + [
-                float(state.time) + max(0.0, float(duration))
-                for state, _animations, duration, _stop_condition in self.checkpoints
-            ]
-        )
-
-        while not self.is_window_closing():
-            browser_audio.stop_all()
-            self.should_end_playing = False
-
-            # Restore the timeline's initial state once, not once per frame.
-            active_index = 0
-            for index, (state, _animations, _duration, _stop_condition) in enumerate(self.checkpoints):
-                if state.time <= 0.0:
-                    active_index = index
-                else:
-                    break
-
-            state, animations, duration, _stop_condition = self.checkpoints[active_index]
-            self.restore_state(state)
-            scene_time = 0.0
-            self.time = scene_time
-            self.current_checkpoint = active_index
-            for animation in animations:
-                animation.interpolate(0.0)
-            await self.update_mobjects_async(0.0)
-            self.draw_frame(force_draw=True)
-            browser_audio.sync(scene_time, self._interactive_sound_events)
-
-            previous_frame_time = await next_animation_frame()
-            while (
-                not self.is_window_closing()
-                and scene_time < timeline_end
-                and not self.should_end_playing
-            ):
-                frame_time = await next_animation_frame()
-                dt = max(0.0, float(frame_time - previous_frame_time))
-                previous_frame_time = frame_time
-                if dt <= 0.0:
-                    continue
-
-                proposed_time = min(scene_time + dt, timeline_end)
-                if proposed_time <= scene_time:
-                    break
-
-                # If the proposed scene time would pass an audio media clock,
-                # keep the current frame/time. If audio is ahead, BrowserAudio
-                # pauses it until scene time catches up.
-                if not browser_audio.can_advance_scene(
-                    scene_time, proposed_time, self._interactive_sound_events
-                ):
-                    continue
-
-                scene_dt = proposed_time - scene_time
-                next_index = active_index
-                for index, (checkpoint_state, _anims, _duration, _condition) in enumerate(self.checkpoints):
-                    if checkpoint_state.time <= proposed_time:
-                        next_index = index
-                    else:
-                        break
-
-                if next_index != active_index:
-                    state, animations, duration, _stop_condition = self.checkpoints[next_index]
-                    self.restore_state(state)
-                    active_index = next_index
-                    self.current_checkpoint = active_index
-
-                scene_time = proposed_time
-                self.time = scene_time
-                if animations:
-                    segment_duration = max(0.0, float(duration))
-                    alpha = (
-                        float(np.clip((scene_time - state.time) / segment_duration, 0.0, 1.0))
-                        if segment_duration > 0.0 else 1.0
-                    )
-                    for animation in animations:
-                        animation.interpolate(alpha)
-
-                await self.update_mobjects_in_steps_async(scene_dt)
-                self.draw_frame(scene_dt, force_draw=True)
-                browser_audio.sync(scene_time, self._interactive_sound_events)
-
-            self.should_end_playing = False
-            if not repeat or self.is_window_closing():
-                break
-
-        browser_audio.stop_all()
 
     async def browser_interaction_loop(self) -> None:
         """Keep browser input and mobject updaters alive after playback."""

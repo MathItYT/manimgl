@@ -83,10 +83,9 @@ The synchronous native APIs remain unchanged.
 
 Browser WASM compilers are promise-based and must not block the browser event loop. Pango text shaping runs in a dedicated Web Worker, and browser text factories are awaited. Consequently browser scenes use:
 
-    await scene.build_async()
-    await scene.playback_async()
+    scene = await run_scene_from_class(MyScene, "canvas-id")
 
-`build_async()` executes `construct()` and accepts an async `construct()` so WASM-backed text/Typst objects can be awaited. Playback is then driven by the timeline's `seek()` function.
+which calls `build_async()`. That executes `construct()`, and accepts an async `construct()` so WASM-backed text/Typst objects can be awaited; animations play live as it runs, after which the scene stays interactive.
 
 
 ## Monaco Manim editor

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import weakref
 
 import numpy as np
 import wgpu
@@ -96,6 +97,69 @@ class RenderPass(object):
         self.forget()
 
 
+_vulkan_adapter = None
+
+
+def mip_chain(image: Image.Image) -> list[Image.Image]:
+    """
+    The image, then each half the size of the last, down to a single pixel, for Gpu.texture.
+
+    Each is averaged with its colors weighted by how opaque they are, as the sampler blends
+    them: a transparent pixel's color is never seen, and is often black, so averaged as it is
+    it would darken the edge of every shape it borders.
+    """
+    levels = [image]
+    premultiplied = image.convert("RGBa")
+    while premultiplied.width > 1 or premultiplied.height > 1:
+        premultiplied = premultiplied.resize(
+            (max(1, premultiplied.width // 2), max(1, premultiplied.height // 2)),
+            Image.Resampling.BOX,
+        )
+        levels.append(premultiplied.convert("RGBA"))
+    return levels
+
+
+def prefer_vulkan() -> None:
+    """
+    Before wgpu's instance exists, limits it to Vulkan where Vulkan has an adapter.
+
+    An instance with every backend starts DX12 and OpenGL too, and on Windows asking those
+    for their adapters costs a good part of a second at every launch. Where all are on offer
+    wgpu picks the Vulkan adapter anyway, so nothing drawn changes. Where Vulkan has none
+    the trial instance, which nothing else has touched yet, is dropped and the next one
+    has every backend as before.
+    """
+    import sys
+    if sys.platform not in ("win32", "linux"):
+        return
+    try:
+        import wgpu.backends.wgpu_native._helpers as helpers
+        from wgpu.backends.wgpu_native.extras import set_instance_extras
+    except ImportError:
+        return
+    if helpers._the_instance is not None:
+        return
+    global _vulkan_adapter
+    try:
+        set_instance_extras(backends=["Vulkan"])
+        _vulkan_adapter = wgpu.gpu.request_adapter_sync(power_preference="high-performance")
+        if _vulkan_adapter is not None:
+            return
+    except Exception:
+        pass
+    helpers._the_instance = None
+
+
+def request_adapter():
+    """The adapter a Gpu draws with, the one prefer_vulkan found if it found one"""
+    global _vulkan_adapter
+    prefer_vulkan()
+    adapter, _vulkan_adapter = _vulkan_adapter, None
+    if adapter is not None:
+        return adapter
+    return wgpu.gpu.request_adapter_sync(power_preference="high-performance")
+
+
 class Gpu(object):
     """
     The device everything is made from, and every cache built on it: the modules shaders are
@@ -109,6 +173,13 @@ class Gpu(object):
     a scene reloaded into a new device leaves the old one's behind with it.
     """
 
+    _current: Any = None
+
+    @classmethod
+    def current(cls) -> Gpu | None:
+        ref = cls._current
+        return ref() if ref is not None else None
+
     def __init__(self, adapter=None, device=None):
         # Native backends acquire the device synchronously. Pyodide cannot block the
         # browser event loop, so Window acquires adapter/device asynchronously and passes
@@ -116,7 +187,7 @@ class Gpu(object):
         self.adapter = adapter
         self.device = device
         if self.adapter is None:
-            self.adapter = wgpu.gpu.request_adapter_sync(power_preference="high-performance")
+            self.adapter = request_adapter()
         if self.device is None:
             self.device = self.adapter.request_device_sync()
         self.queue = self.device.queue
@@ -153,6 +224,7 @@ class Gpu(object):
         # Every pipeline has to match this, which the camera sets when it makes its
         # attachments
         self.samples = 1
+        Gpu._current = weakref.ref(self)
         # How many times a shared buffer has made a new bind group, which a bundle holds
         # references to, see Renderer.draw
         self.rebinds = 0
@@ -174,22 +246,31 @@ class Gpu(object):
         return self.modules[code]
 
     def texture(self, path: str) -> Any:
-        """An image on the gpu, for whatever samples it. Uploaded once per path."""
+        """
+        An image on the gpu, for whatever samples it. Uploaded once per path.
+
+        Along with it go ever halved copies of it, down to a single pixel, from which the
+        sampler reads wherever the image is drawn smaller than it is. Read from the full image
+        alone, each pixel drawn would take one texel out of the many it covers, and a large
+        image drawn small, an icon say, would come out jagged and shimmering.
+        """
         if path not in self.textures:
-            image = Image.open(path).convert("RGBA")
-            pixels = np.asarray(image, dtype=np.uint8)
+            levels = mip_chain(Image.open(path).convert("RGBA"))
+            width, height = levels[0].size
             texture = self.device.create_texture(
-                size=(image.width, image.height, 1),
+                size=(width, height, 1),
                 format=wgpu.TextureFormat.rgba8unorm,
                 usage=wgpu.TextureUsage.TEXTURE_BINDING | wgpu.TextureUsage.COPY_DST,
+                mip_level_count=len(levels),
             )
-            self.queue.write_texture(
-                {"texture": texture, "mip_level": 0, "origin": (0, 0, 0)},
-                pixels,
-                {"offset": 0, "bytes_per_row": 4 * image.width,
-                 "rows_per_image": image.height},
-                (image.width, image.height, 1),
-            )
+            for mip_level, level in enumerate(levels):
+                self.queue.write_texture(
+                    {"texture": texture, "mip_level": mip_level, "origin": (0, 0, 0)},
+                    np.asarray(level, dtype=np.uint8),
+                    {"offset": 0, "bytes_per_row": 4 * level.width,
+                     "rows_per_image": level.height},
+                    (level.width, level.height, 1),
+                )
             self.textures[path] = texture
         return self.textures[path]
 
@@ -232,8 +313,10 @@ class Gpu(object):
         """
         if texture_filter not in self.samplers:
             mode = FILTER_MODES[check_texture_filter(texture_filter)]
+            # Between two sizes of an image drawn small, see texture, it blends the two as it
+            # blends between pixels. Something with only the one size reads only that.
             self.samplers[texture_filter] = self.device.create_sampler(
-                mag_filter=mode, min_filter=mode,
+                mag_filter=mode, min_filter=mode, mipmap_filter=mode,
             )
         return self.samplers[texture_filter]
 

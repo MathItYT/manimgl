@@ -96,6 +96,8 @@ class Animation(object):
         ends = self.get_interpolation_ends()
         if ends is not None:
             self.mobject.prepare_interpolation(*ends)
+        # The alpha each family was last put at, see interpolate_mobject
+        self.last_sub_alphas = [None] * len(self.families)
 
     def get_interpolation_ends(self) -> tuple[Mobject, Mobject] | None:
         """
@@ -117,6 +119,9 @@ class Animation(object):
 
     def clean_up_from_scene(self, scene: Scene) -> None:
         if self.is_remover():
+            for mob in self.mobject.get_family():
+                if getattr(mob, "_sync_volume_with_opacity", False):
+                    mob._record_audio_opacity(0.0)
             scene.remove(self.mobject)
 
     def create_starting_mobject(self) -> Mobject:
@@ -195,9 +200,45 @@ class Animation(object):
             for mobs in self.families:
                 self.interpolate_submobject(*mobs, sub_alpha)
         else:
+            # A family put at the alpha it was already put at would be put back just where
+            # it is: interpolate_submobject works out each from its two ends rather than from
+            # where it last was. With a lag across many families, most are at one end or the
+            # other most of the time, waiting to start or done, so this is most of them.
+            # Only so long as nothing but this animation moves the mobject in between, which
+            # an updater running on it would
+            last = getattr(self, "last_sub_alphas", None)
+            if self.mobject.has_updaters() and not self.suspend_mobject_updating:
+                last = None
+                self.last_sub_alphas = [None] * n_families
+            elif last is None or len(last) != n_families:
+                last = self.last_sub_alphas = [None] * n_families
+            # Nor so long as another family of this animation moves it. The families are a
+            # mobject's family in order, so each member's own family comes right after it,
+            # and one putting its submobject in place may move all of those too, as become
+            # and shift do. So every family after one put in place, up to the end of what
+            # its submobject holds, is put in place again after it, as it would have been
+            # with none of them passed over.
+            spans = self.get_family_spans() if last is not None else None
+            redo_through = -1
             for i, mobs in enumerate(self.families):
                 sub_alpha = self.get_sub_alpha(t_alpha, i, n_families)
+                if last is not None:
+                    if last[i] == sub_alpha and i > redo_through:
+                        continue
+                    last[i] = sub_alpha
+                    redo_through = max(redo_through, i + spans[i] - 1)
                 self.interpolate_submobject(*mobs, sub_alpha)
+
+    def get_family_spans(self) -> list[int]:
+        """
+        For each family, how many families from it on its submobject's own family reaches
+        across, itself included, see interpolate_mobject. Worked out again whenever the
+        families are made anew.
+        """
+        if getattr(self, "_spans_of", None) is not self.families:
+            self._family_spans = [len(mobs[0].get_family()) for mobs in self.families]
+            self._spans_of = self.families
+        return self._family_spans
 
     def interpolate_submobject(
         self,

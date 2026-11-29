@@ -15,6 +15,10 @@ if TYPE_CHECKING:
     from manimlib.typing import Self
 
 
+# The fields of each layout, padding left out, see StructuredArray.keys
+_KEYS_BY_DTYPE: dict[np.dtype, tuple[str, ...]] = dict()
+
+
 class StructuredArray(object):
     """
     A structured numpy array laid out to match what a shader reads, and read from python as a
@@ -116,11 +120,16 @@ class StructuredArray(object):
 
     def keys(self) -> Sequence[str]:
         # Padding, which a uniform block's alignment calls for, is named with a leading
-        # underscore and is no part of what the array holds
-        return tuple(
-            name for name in self.array.dtype.names
-            if not name.startswith("_")
-        )
+        # underscore and is no part of what the array holds. Worked out once per layout,
+        # being asked for on every write by name, see update.
+        dtype = self.array.dtype
+        names = _KEYS_BY_DTYPE.get(dtype)
+        if names is None:
+            names = _KEYS_BY_DTYPE[dtype] = tuple(
+                name for name in dtype.names
+                if not name.startswith("_")
+            )
+        return names
 
     def update(self, values: Mapping | None = None, **kwargs) -> None:
         """

@@ -33,7 +33,7 @@ const MAX_STEPS: i32 = 32;
 const NONE: i32 = -1;
 
 // Small tolerance used for degenerate handles/tangents.
-const EPSILON: f32 = 1e-7;
+const EPSILON: f32 = 1e-15;
 
 // Over this range of turn cosines, a joint eases from a sharp miter to a round end.
 const ROUND_COS_SHARP: f32 = -0.5;
@@ -745,7 +745,7 @@ fn vs_main(
     */
     let aaw = max(
         mob.anti_alias_width * get_pixel_unit_size(),
-        1e-8,
+        1e-15,
     );
 
     let half_width = 0.5 * (

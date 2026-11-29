@@ -38,8 +38,10 @@ class SharedBuffer(object):
         usage: int,
         alignment: int,
         first_capacity: int,
+        owner: Any = None,
     ):
         self.gpu = gpu
+        self.owner = owner if owner is not None else gpu
         self.device = gpu.device
         self.layout = layout
         self.usage = usage | wgpu.BufferUsage.COPY_DST
@@ -105,7 +107,7 @@ class SharedBuffer(object):
                 "buffer": self.buffer, "offset": 0, "size": self.window,
             }}],
         )
-        self.gpu.rebinds += 1
+        self.owner.rebinds += 1
 
     def reset(self) -> None:
         self.used = 0

@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 
+import queue
 import sys
+import threading
 
 import numpy as np
 import wgpu
@@ -56,25 +58,41 @@ class FrameStream(object):
         # A texture copy leaves each row a multiple of 256 bytes from the next, so rows come
         # back with padding on the end of them unless the width happens to suit
         self.padded_row = self.row + (-self.row % 256)
-        # One buffer per frame in flight and one more to be copying into, which is what being
-        # a frame behind costs: a frame's worth of memory each, so 33MB apiece at 4k
+        # One buffer per frame in flight, one to be copying into, and, since a frame is
+        # written straight out of the buffer it was read into rather than out of a copy of
+        # it, one for each frame queued for the writer and the one it is writing: a frame's
+        # worth of memory each, so 33MB apiece at 4k
         self.buffers = [
             self.device.create_buffer(
                 size=self.padded_row * self.height,
                 usage=wgpu.BufferUsage.COPY_DST | wgpu.BufferUsage.MAP_READ,
             )
-            for _ in range(behind + 1)
+            for _ in range(behind + 1 + self.QUEUED_FRAMES + 1)
         ]
+        # Set while a buffer is free to receive a copy, cleared from when it is asked for until
+        # whoever wrote out the frame in it has unmapped it
+        self.free = [threading.Event() for _ in self.buffers]
+        for event in self.free:
+            event.set()
         # Which buffers are waiting to be read, oldest first, and how many have been asked
         # for, counted so that no buffer receives a copy while still mapped from an earlier
         # frame
         self.waiting: list = []
         self.asked = 0
+        # What writes the frames to the sink, started with the first of them, see
+        # hand_to_writer
+        self.writer: threading.Thread | None = None
+        self.pending: queue.Queue | None = None
+        self.writer_error: BaseException | None = None
 
     def send(self) -> None:
         """Asks for the frame as it stands, and writes whichever one is ready"""
-        buffer = self.buffers[self.asked % len(self.buffers)]
+        index = self.asked % len(self.buffers)
+        buffer = self.buffers[index]
         self.asked += 1
+        # The writer may still be writing an earlier frame out of it
+        self.free[index].wait()
+        self.free[index].clear()
         encoder = self.device.create_command_encoder()
         encoder.copy_texture_to_buffer(
             {"texture": self.camera.color_texture, "mip_level": 0, "origin": (0, 0, 0)},
@@ -83,7 +101,7 @@ class FrameStream(object):
             (self.width, self.height, 1),
         )
         self.queue.submit([encoder.finish()])
-        self.waiting.append((buffer, buffer.map_async("READ", 0, buffer.size)))
+        self.waiting.append((index, buffer.map_async("READ", 0, buffer.size)))
         if len(self.waiting) > self.behind:
             self.write_oldest()
 
@@ -94,17 +112,116 @@ class FrameStream(object):
         """
         while self.waiting:
             self.write_oldest()
+        if self.writer is not None:
+            self.pending.put(None)
+            self.writer.join()
+            self.writer = None
+        self.raise_writer_error()
 
     def write_oldest(self) -> None:
-        buffer, promise = self.waiting.pop(0)
+        index, promise = self.waiting.pop(0)
         promise.sync_wait()
-        frame = buffer.read_mapped(copy=False)
+        frame = self.buffers[index].read_mapped(copy=False)
         if self.padded_row > self.row:
             rows = np.frombuffer(frame, np.uint8).reshape((self.height, self.padded_row))
             frame = rows[:, :self.row].tobytes()
-        self.sink.write(frame)
-        # What was read is a view onto the buffer, so it is done with before the buffer is
-        buffer.unmap()
+            self.release(index)
+            index = None
+        # Otherwise the frame is handed over as the view onto the buffer it is, which whoever
+        # writes it unmaps once it has, see release
+        self.hand_to_writer(frame, index)
+
+    def release(self, index: int | None) -> None:
+        """Unmaps a buffer whose frame has been written, ready for another"""
+        if index is None:
+            return
+        self.buffers[index].unmap()
+        self.free[index].set()
+
+    """
+    A pipe takes a frame only as fast as whatever is on the other end of it reads, which for
+    ffmpeg means as fast as it encodes. Writing from here would leave drawing waiting on the
+    encoder every frame, so frames go to a thread which does the writing, in the same order,
+    while the next ones are drawn. A few frames may queue up, past which drawing waits after
+    all, which keeps memory bounded when the encoder is the slower of the two.
+    """
+    QUEUED_FRAMES = 3
+
+    def hand_to_writer(self, frame, index: int | None = None) -> None:
+        try:
+            self.raise_writer_error()
+        except BaseException:
+            self.release(index)
+            raise
+        if sys.platform == "emscripten":
+            # No threads to hand anything to in the browser
+            try:
+                self.sink.write(frame)
+            finally:
+                self.release(index)
+            return
+        if self.writer is None:
+            self.pending = queue.Queue(maxsize=self.QUEUED_FRAMES)
+            self.writer = threading.Thread(target=self.write_frames, daemon=True)
+            self.writer.start()
+        self.pending.put((frame, index))
+
+    def write_frames(self) -> None:
+        while True:
+            item = self.pending.get()
+            if item is None:
+                return
+            frame, index = item
+            try:
+                if self.writer_error is None:
+                    self.sink.write(frame)
+                # Otherwise nothing more can be written, but the frames still arriving are
+                # taken off the queue so that whoever is putting them there is not left waiting
+            except BaseException as error:
+                self.writer_error = error
+            finally:
+                del frame
+                self.release(index)
+
+    def raise_writer_error(self) -> None:
+        if self.writer_error is not None:
+            error, self.writer_error = self.writer_error, None
+            raise error
+
+
+"""
+Scenes embedded in others, see VideoMobject.from_scene, move on in steps of their own, often
+several for each frame of the scene showing them, and only the last of those steps is ever
+seen. So stepping one only says that it has a frame due, by putting it here, and the drawing
+waits until something is about to look at it: the next capture by a camera not itself being
+drawn on behalf of one of these, see flush_pending_captures.
+"""
+PENDING_CAPTURES: list = []
+_flushing = False
+
+
+def request_capture(source: Any) -> None:
+    PENDING_CAPTURES.append(source)
+
+
+def flush_pending_captures() -> None:
+    """
+    Draws every embedded scene with a frame due. A scene is drawn only after every scene it
+    shows, which sits deeper than it does, so that each reads the frame its embedded scenes
+    have now rather than the one before. The drawing done here asks for nothing more of this,
+    since all of it was due by the time it began.
+    """
+    global _flushing
+    if _flushing or not PENDING_CAPTURES:
+        return
+    _flushing = True
+    try:
+        while PENDING_CAPTURES:
+            deepest = max(PENDING_CAPTURES, key=lambda source: source.capture_depth)
+            PENDING_CAPTURES.remove(deepest)
+            deepest.render_pending_frame()
+    finally:
+        _flushing = False
 
 
 class Camera(object):
@@ -126,8 +243,10 @@ class Camera(object):
         samples: int = 0,
         vfx: Optional[Iterable[Any]] = None,
         post_process: Optional[Iterable[Any]] = None,
+        gpu: Optional[Gpu] = None,
     ):
         self.window = window
+        self._shared_gpu = gpu
         self.default_pixel_shape = resolution  # Rename?
         self.fps = fps
         self.light_source_position = light_source_position
@@ -161,7 +280,12 @@ class Camera(object):
         # draws through the device it already holds rather than bringing another, see
         # Window.configure. That also spares every scene after the first the compiling of
         # every pipeline again, those being kept on the device.
-        self.gpu = Gpu() if self.window is None else self.window.gpu
+        if self.window is not None:
+            self.gpu = self.window.gpu
+        elif self._shared_gpu is not None:
+            self.gpu = self._shared_gpu
+        else:
+            self.gpu = Gpu()
         self.renderer = Renderer(
             self.gpu, bundle=self.bundle_draws, together=self.draw_together,
         )
@@ -346,6 +470,7 @@ class Camera(object):
             if width <= 0 or height <= 0:
                 self.window.poll_events()
                 return
+        flush_pending_captures()
         self.resize_target()
         self.refresh_uniforms()
         self.gpu.send_frame_uniforms()

@@ -1,6 +1,8 @@
+import hashlib
 import os
 import re
 import sys
+import threading
 from functools import lru_cache
 import xml.etree.ElementTree as ET
 from manimlib.utils.directories import get_cache_dir
@@ -160,17 +162,44 @@ def typst_to_svg(content: str) -> str:
     return _native_typst_to_svg(content)
 
 
+def _typst_svg_cache_path(content: str, typst_module) -> str:
+    """
+    Where the svg for this content was written the last time it was compiled. Keyed by the
+    content and the version of typst which compiled it, the same way Tex output is cached,
+    so a render run again compiles nothing it has compiled before.
+    """
+    version = getattr(typst_module, "__version__", "unknown")
+    key = hashlib.sha256(f"{version}\0{content}".encode("utf-8")).hexdigest()[:32]
+    return os.path.join(get_typst_dir(), f"{key}.svg")
+
+
 @lru_cache()
 def _native_typst_to_svg(content: str) -> str:
     try:
         import typst
-        res = typst.compile(content.encode(), format="svg")
-        if isinstance(res, bytes):
-            res = res.decode("utf-8")
-        return res
     except ImportError:
         raise RuntimeError(
             "Typst no está instalado. Por favor, instálalo siguiendo las instrucciones en https://typst.app/install"
         )
+    cache_path = _typst_svg_cache_path(content, typst)
+    try:
+        with open(cache_path, "r", encoding="utf-8", newline="") as cached:
+            return cached.read()
+    except OSError:
+        pass
+    try:
+        res = typst.compile(content.encode(), format="svg")
+        if isinstance(res, bytes):
+            res = res.decode("utf-8")
     except Exception as e:
         raise RuntimeError(f"Error de sintaxis en Typst:\n{e}")
+    # Written to a temporary name first, so that a render interrupted halfway, or another
+    # one compiling the same content at once, never leaves a partial file to be read back
+    try:
+        tmp_path = f"{cache_path}.{os.getpid()}.{threading.get_ident()}.tmp"
+        with open(tmp_path, "w", encoding="utf-8", newline="") as out:
+            out.write(res)
+        os.replace(tmp_path, cache_path)
+    except OSError:
+        pass
+    return res

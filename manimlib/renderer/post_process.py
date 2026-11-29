@@ -9,6 +9,8 @@ import wgpu
 import numpy as np
 from typing import TYPE_CHECKING, Optional, Any
 from manimlib.constants import FRAME_WIDTH, FRAME_HEIGHT
+from manimlib.utils import native as native_ops
+from manimlib.utils.render_geometry import scissor_extent
 
 if TYPE_CHECKING:
     from manimlib.renderer.gpu import Gpu
@@ -38,10 +40,38 @@ fn vs_main(@builtin(vertex_index) index: u32) -> VertexOutput {
 }
 """
 
+class _LayoutSharingDevice:
+    """
+    The device, as effects see it. Every effect builds its own bind group layouts the first
+    time it is applied, and two copies of one effect, which is what each mobject given one
+    holds, would otherwise each have layouts of their own, and so pipelines of their own, see
+    MobjectPostProcessor.create_fullscreen_pipeline. Layouts are only descriptions, so one
+    described the same way is handed back again, and everything else goes to the device.
+    """
+
+    def __init__(self, device: Any):
+        self._device = device
+        self._layouts: dict[str, Any] = {}
+
+    def create_bind_group_layout(self, *, entries: Any, label: str = "") -> Any:
+        key = repr((entries, label))
+        layout = self._layouts.get(key)
+        if layout is None:
+            layout = self._device.create_bind_group_layout(entries=entries, label=label)
+            self._layouts[key] = layout
+        return layout
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._device, name)
+
+
 class MobjectPostProcessor:
     def __init__(self, gpu: Gpu):
         self.gpu = gpu
-        self.device = gpu.device
+        self.device = _LayoutSharingDevice(gpu.device)
+        # Pipelines effects asked for, by what they were made from, see
+        # create_fullscreen_pipeline
+        self._pipelines: dict[tuple, Any] = {}
         self.queue = gpu.queue
         self.renderer: Any = None
         self.camera: Any = None
@@ -192,7 +222,12 @@ class MobjectPostProcessor:
         max_y = int(np.ceil((sy + sh) * ry))
         return self.clamp_scissor(min_x, min_y, max_x, max_y, sw_tex, sh_tex)
 
-    def get_scissor_rect(self, mobject: Mobject, padding: int = 40) -> tuple[int, int, int, int]:
+    def get_scissor_rect(
+        self,
+        mobject: Mobject,
+        padding: int = 40,
+        extra_mobjects: Iterable[Mobject] | None = None,
+    ) -> tuple[int, int, int, int]:
         """Proyección 3D real idéntica a project_point.wgsl."""
         if self.camera is None or not hasattr(self.camera, "frame"):
             return 0, 0, self.width, self.height
@@ -201,35 +236,26 @@ class MobjectPostProcessor:
 
         # 1. Recolectar todos los puntos del mobject y sus submobjects
         pts_list = []
-        for sm in mobject.get_family():
-            try:
-                p = sm.get_points()
-                if p is not None and len(p) > 0:
-                    pts_list.append(p[:, :3])
-            except Exception:
-                continue
+        seen_ids: set[int] = set()
+        sources = [mobject]
+        if extra_mobjects is not None:
+            sources.extend(extra_mobjects)
+        for src in sources:
+            for sm in src.get_family():
+                if id(sm) in seen_ids:
+                    continue
+                seen_ids.add(id(sm))
+                try:
+                    p = sm.get_points()
+                    if p is not None and len(p) > 0:
+                        pts_list.append(p[:, :3])
+                except Exception:
+                    continue
 
         if not pts_list:
             return 0, 0, self.width, self.height
 
-        points = np.vstack(pts_list)
-
-        # 2. Agregar las 8 esquinas del bounding box 3D para cubrir grosor y curvatura
-        min_xyz = np.min(points, axis=0)
-        max_xyz = np.max(points, axis=0)
-        bbox_corners = np.array([
-            [min_xyz[0], min_xyz[1], min_xyz[2]],
-            [min_xyz[0], min_xyz[1], max_xyz[2]],
-            [min_xyz[0], max_xyz[1], min_xyz[2]],
-            [min_xyz[0], max_xyz[1], max_xyz[2]],
-            [max_xyz[0], min_xyz[1], min_xyz[2]],
-            [max_xyz[0], min_xyz[1], max_xyz[2]],
-            [max_xyz[0], max_xyz[1], min_xyz[2]],
-            [max_xyz[0], max_xyz[1], max_xyz[2]],
-        ], dtype=np.float64)
-        all_points = np.vstack([points, bbox_corners])
-
-        # 3. Determinar si el objeto está fijado al marco (HUD 2D)
+        # 2. Determinar si el objeto está fijado al marco (HUD 2D)
         is_fixed = False
         if hasattr(mobject, "uniforms") and "is_fixed_in_frame" in mobject.uniforms.dtype.names:
             is_fixed = bool(mobject.uniforms["is_fixed_in_frame"])
@@ -239,43 +265,27 @@ class MobjectPostProcessor:
         scale = float(frame.get_scale())
         focal_dist = max(float(frame.get_focal_distance()), 1e-6)
 
-        # 4. Transformación de cámara y perspectiva
+        # 3. Proyección, con las 8 esquinas de la caja 3D, see render_geometry.scissor_extent
         if is_fixed:
-            cam_points = all_points
-            scaled_x = cam_points[:, 0] * (2.0 / FRAME_WIDTH)
-            scaled_y = cam_points[:, 1] * (2.0 / FRAME_HEIGHT)
-            scaled_z = cam_points[:, 2] / focal_dist
+            view = None
+            kz = focal_dist
         else:
             view = np.asarray(frame.get_view_matrix(), dtype=np.float64)
-            p4 = np.hstack([all_points, np.ones((len(all_points), 1), dtype=np.float64)])
-            cam_points = (p4 @ view.T)[:, :3]
-
-            scaled_x = cam_points[:, 0] * (2.0 / FRAME_WIDTH)
-            scaled_y = cam_points[:, 1] * (2.0 / FRAME_HEIGHT)
-            scaled_z = cam_points[:, 2] * (scale / focal_dist)
-
-        # Divisor de perspectiva según project_point.wgsl: w = 1.0 - scaled.z
-        w_clip = 1.0 - scaled_z
-
-        # Si el objeto atraviesa el plano de la cámara o queda detrás, abarcar pantalla completa
-        if np.any(w_clip <= 0.05) or not np.all(np.isfinite(w_clip)):
+            kz = scale / focal_dist
+        args = (
+            pts_list, view, 2.0 / FRAME_WIDTH, 2.0 / FRAME_HEIGHT, kz,
+            self.width, self.height, padding,
+        )
+        extent = None
+        if native_ops.scissor_extent is not None and type(padding) is int:
+            extent = native_ops.scissor_extent(
+                *args[:5], float(self.width), float(self.height), int(padding),
+            )
+        if extent is None:
+            extent = scissor_extent(*args)
+        full, min_px, min_py, max_px, max_py = extent
+        if full:
             return 0, 0, self.width, self.height
-
-        # 5. Coordenadas NDC y proyección final a píxeles
-        x_ndc = scaled_x / w_clip
-        y_ndc = scaled_y / w_clip
-
-        if not np.all(np.isfinite(x_ndc)) or not np.all(np.isfinite(y_ndc)):
-            return 0, 0, self.width, self.height
-
-        px = (0.5 + 0.5 * x_ndc) * self.width
-        py = (0.5 - 0.5 * y_ndc) * self.height
-
-        min_px = int(np.floor(np.min(px))) - padding
-        max_px = int(np.ceil(np.max(px))) + padding
-        min_py = int(np.floor(np.min(py))) - padding
-        max_py = int(np.ceil(np.max(py))) + padding
-
         return self.clamp_scissor(min_px, min_py, max_px, max_py, self.width, self.height)
 
     def copy_target_to_bg(self, encoder: Any, target_view: Any) -> None:
@@ -341,17 +351,27 @@ class MobjectPostProcessor:
         }
 
     def create_fullscreen_pipeline(self, fragment_wgsl: str, bind_group_layouts: list, blend: Optional[dict] = None) -> Any:
+        # A pipeline is fixed by what it is made from, so every copy of an effect, and every
+        # effect sharing a shader, can share one rather than compiling its own the first
+        # frame it appears in. The layouts are kept in the key itself, which keeps them alive
+        # for as long as the pipeline is.
+        key = (fragment_wgsl, tuple(bind_group_layouts), repr(blend))
+        pipeline = self._pipelines.get(key)
+        if pipeline is not None:
+            return pipeline
         vert_mod = self.gpu.module(FULLSCREEN_VERTEX_WGSL)
         frag_mod = self.gpu.module(fragment_wgsl)
         targets = [{"format": COLOR_FORMAT}]
         if blend is not None:
             targets[0]["blend"] = blend
-        return self.device.create_render_pipeline(
+        pipeline = self.device.create_render_pipeline(
             layout=self.device.create_pipeline_layout(bind_group_layouts=bind_group_layouts),
             vertex={"module": vert_mod, "entry_point": "vs_main"},
             fragment={"module": frag_mod, "entry_point": "fs_main", "targets": targets},
             primitive={"topology": wgpu.PrimitiveTopology.triangle_list},
         )
+        self._pipelines[key] = pipeline
+        return pipeline
 
     def blit(self, encoder: Any, src_view: Any, dst_view: Any, scissor: tuple[int, int, int, int] | None = None) -> None:
         if not hasattr(self, "_blit_pipeline"):
@@ -408,7 +428,13 @@ class MobjectPostProcessor:
         pass_rp.draw(3)
         pass_rp.end()
 
-    def process_mobject(self, encoder: Any, target_view: Any, mobject: Mobject) -> None:
+    def process_mobject(
+        self,
+        encoder: Any,
+        target_view: Any,
+        mobject: Mobject,
+        batch_mobjects: Iterable[Mobject] | None = None,
+    ) -> None:
         effects = getattr(mobject, "get_vfx_list", lambda: [])()
         active_effects = [e for e in effects if getattr(e, "is_active", lambda p: True)(self)]
 
@@ -425,7 +451,7 @@ class MobjectPostProcessor:
             if blur_strength > 0:
                 pad = max(pad, int(blur_strength * max(self.width, self.height) * 0.6) + 16)
 
-        scissor = self.get_scissor_rect(mobject, padding=pad)
+        scissor = self.get_scissor_rect(mobject, padding=pad, extra_mobjects=batch_mobjects)
 
         if not active_effects:
             self.blit(encoder, self.layer_view, target_view, scissor=scissor)

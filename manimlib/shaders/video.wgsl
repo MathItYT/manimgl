@@ -28,6 +28,12 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
     }
     let layer = u32(index);
     var color = textureSample(Texture, image_sampler, in.im_coords, layer);
+    if (mob.recover_alpha > 0.5) {
+        let rgb_max = max(color.r, max(color.g, color.b));
+        if (rgb_max > color.a) {
+            color = vec4f(color.rgb / rgb_max, rgb_max);
+        }
+    }
     color.a *= in.opacity;
     if (color.a == 0.0) {
         discard;

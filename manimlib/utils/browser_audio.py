@@ -152,7 +152,7 @@ class BrowserAudio:
 
         Returns False while the scene is ahead of any active audio event. If
         audio is ahead, that player is paused until the scene catches up. This
-        uses media-clock pausing, not Scene.seek/Scene.seek_async or time jumps.
+        uses media-clock pausing, not time jumps.
         """
         scene_time = float(scene_time)
         proposed_time = float(proposed_time)

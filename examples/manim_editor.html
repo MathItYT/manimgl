@@ -22,7 +22,13 @@
     #editor { position:absolute; inset:0; }
     #preview-wrap { min-width:0; min-height:0; display:flex; flex-direction:column; }
     #preview { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:16px; }
-    #manim-canvas { display:block; width:100%; height:100%; max-width:100%; max-height:100%; object-fit:contain; outline:none; background:#000; }
+    /* The stage is what goes full screen. The canvas inside it is sized only through its
+       width and height attributes (see fitCanvas), never by CSS width or height, and
+       flex:none keeps the layout from squeezing it either. Its only CSS sizing is the zoom
+       undoing the display's scale factor, set from script. */
+    #canvas-stage { width:100%; height:100%; min-width:0; min-height:0; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+    #canvas-stage:fullscreen { background:#000; }
+    #manim-canvas { display:block; flex:none; outline:none; touch-action:none; background:#000; }
     #web-code { max-height:28%; overflow:auto; margin:0 12px 12px; padding:10px; border:1px solid var(--line); border-radius:7px; background:#0e121a; color:#aeb9ca; font:11px/1.45 ui-monospace,monospace; white-space:pre-wrap; }
     #errors { max-height:25%; overflow:auto; margin:0 12px 12px; padding:10px; border:1px solid #512b36; border-radius:7px; background:#1b1015; color:#ff9cac; font:12px/1.45 ui-monospace,monospace; white-space:pre-wrap; display:none; }
     #loading { position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; background:rgba(4,6,10,.82); }
@@ -501,7 +507,7 @@
 <body>
   <div id="toolbar">
     <button id="run" class="primary" disabled>▶ Run</button>
-    <button id="canvas-window" disabled>↗ Open Canvas</button>
+    <button id="fullscreen" disabled title="Show the canvas full screen (Esc to leave)">⛶ Full Screen</button>
     <button id="stop" disabled>■ Stop</button>
     <button id="lint-code" title="Check Python code for errors and warnings">Lint</button>
     <button id="format-code" title="Format Python code with Black">Format</button>
@@ -520,7 +526,7 @@
         accept="image/*,video/*,audio/*,.svg,.json,.txt,.csv,.ttf,.otf,.woff,.woff2">
     </section>
     <section id="preview-wrap">
-      <div id="preview"><div id="canvas-detached-notice" style="max-width:440px;text-align:center;color:#8e9aae;font:13px/1.6 ui-monospace,monospace">The canvas renders in a separate window.<br>Use “Open Canvas” to open it and enable full-screen mode.</div></div>
+      <div id="preview"><div id="canvas-stage"><canvas id="manim-canvas" width="1920" height="1080" tabindex="0"></canvas></div></div>
       <div class="label">Generated Web Code</div>
       <pre id="web-code"></pre>
       <pre id="errors"></pre>
@@ -598,131 +604,73 @@
           resolve(now);
         }
       };
-      const win = (canvas && canvas.ownerDocument && canvas.ownerDocument.defaultView)
-        || (canvasPreviewWindow && !canvasPreviewWindow.closed ? canvasPreviewWindow : window);
-      const raf = (win && typeof win.requestAnimationFrame === "function")
-        ? win.requestAnimationFrame.bind(win)
-        : (typeof requestAnimationFrame === "function" ? requestAnimationFrame : null);
+      const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame : null;
       if (raf) {
         raf(finish);
       }
       timerId = setTimeout(finish, 250);
     });
 
-    let canvas = null;
-    // Keep the render target at true Full HD regardless of the editor preview size.
-    // CSS scales it down on screen; frames are read directly from the WebGPU canvas.
-    function resizeManimCanvas() {
-      if (!canvas) return;
-      if (canvas.width !== 1920) canvas.width = 1920;
-      if (canvas.height !== 1080) canvas.height = 1080;
+    // The canvas sits in the preview, in this tab. Its size is set only through its width and
+    // height attributes: the largest 16:9 rectangle that fits the stage, counted in the
+    // display's own pixels. With the display scaled (125% in Windows, say) a CSS pixel is
+    // more than one of those, and the canvas would be shown that much larger and blurred, so
+    // a zoom of 1 / devicePixelRatio brings it back down to one canvas pixel per display pixel.
+    // ManimGL is told to follow the attributes (it is run with size=None, see buildRunner), and
+    // picks up any change to them as it draws.
+    const canvasStage = document.getElementById("canvas-stage");
+    const canvas = document.getElementById("manim-canvas");
+    const ASPECT = 16 / 9;
+
+    function fitCanvas() {
+      const ratio = window.devicePixelRatio || 1;
+      // The room there is, in display pixels
+      const availableWidth = Math.floor(canvasStage.clientWidth * ratio);
+      const availableHeight = Math.floor(canvasStage.clientHeight * ratio);
+      if (availableWidth <= 0 || availableHeight <= 0) return;
+      const width = Math.max(1, Math.floor(Math.min(availableWidth, availableHeight * ASPECT)));
+      const height = Math.max(1, Math.floor(width / ASPECT));
+      const zoom = String(1 / ratio);
+      if (canvas.style.zoom !== zoom) canvas.style.zoom = zoom;
+      // Assigning either attribute clears the canvas, even to its current value
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
     }
 
-    let canvasPreviewWindow = null;
+    new ResizeObserver(fitCanvas).observe(canvasStage);
+    // The scale factor changes with the browser's zoom, or on moving to another monitor,
+    // without the stage changing size; each query matches only the ratio it was made for
+    function watchPixelRatio() {
+      matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener(
+        "change", () => { fitCanvas(); watchPixelRatio(); }, { once: true },
+      );
+    }
+    watchPixelRatio();
+    fitCanvas();
 
-    function openCanvasWindow() {
-      if (canvasPreviewWindow && !canvasPreviewWindow.closed) {
-        canvasPreviewWindow.focus();
-        return;
-      }
-
-      const popup = window.open("", "manimgl-canvas-preview", "popup=yes,width=1280,height=720");
-      if (!popup) {
-        setStatus("The browser blocked the canvas window. Allow pop-ups for this site.");
-        return;
-      }
-      canvasPreviewWindow = popup;
-      popup.document.open();
-      popup.document.write(`<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ManimGL — Canvas Full HD</title>
-<style>
-*{box-sizing:border-box}
-html,body{margin:0;width:100%;height:100%;background:#000;color:#fff;font:14px system-ui,sans-serif;overflow:hidden}
-body{display:flex;flex-direction:column}
-#bar{display:flex;align-items:center;gap:10px;padding:9px 12px;background:#111620;flex:none}
-button{border:0;border-radius:6px;padding:8px 13px;background:#2b3342;color:#fff;font-weight:600;cursor:pointer}
-#hint{color:#aab4c5;font-size:12px}
-#stage{flex:1;min-height:0;min-width:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
-#manim-canvas{display:block;width:100%;height:100%;object-fit:contain;outline:none;touch-action:none;background:#000}
-:fullscreen #bar{display:none}
-</style>
-</head>
-<body>
-<div id="bar"><button id="fullscreen">⛶ Full Screen</button><span id="hint">Full HD Canvas · Enable full screen before running</span></div>
-<div id="stage"><canvas id="manim-canvas" width="1920" height="1080" tabindex="0"></canvas></div>
-<script>
-document.getElementById("fullscreen").addEventListener("click",async()=>{
-  try{
-    if(!document.fullscreenElement) await document.documentElement.requestFullscreen();
-    else await document.exitFullscreen();
-    document.getElementById("fullscreen").textContent=document.fullscreenElement?"⛶ Exit Full Screen":"⛶ Full Screen";
-  }catch(e){document.getElementById("hint").textContent="Could not enable full screen: "+e.message}
-});
-<\/script>
-</body></html>`);
-      popup.document.close();
-      // Use the popup's actual canvas as ManimGL's render target; no frame-copy loop.
-      // Create the node in the opener's JS realm, then adopt it into the popup.
-      // rendercanvas checks instanceof HTMLCanvasElement against the opener's realm.
-      const canvasPlaceholder = popup.document.getElementById("manim-canvas");
-      canvas = document.createElement("canvas");
-      canvas.id = "manim-canvas";
-      canvas.width = 1920;
-      canvas.height = 1080;
-      canvas.tabIndex = 0;
-      canvasPlaceholder.replaceWith(canvas);
-
-      // The canvas lives in the popup, but ManimGL's browser input backend is
-      // initialized from the opener realm. Forward keyboard events from the
-      // popup to the opener so Window.on_key_down / Window.on_key_up receive them.
-      const forwardCanvasKeyboardEvent = event => {
-        if (window.closed) return;
-        const forwarded = new KeyboardEvent(event.type, {
-          key: event.key,
-          code: event.code,
-          location: event.location,
-          ctrlKey: event.ctrlKey,
-          shiftKey: event.shiftKey,
-          altKey: event.altKey,
-          metaKey: event.metaKey,
-          repeat: event.repeat,
-          isComposing: event.isComposing,
-          bubbles: true,
-          cancelable: true,
-        });
-        window.dispatchEvent(forwarded);
-      };
-      popup.addEventListener("keydown", forwardCanvasKeyboardEvent, true);
-      popup.addEventListener("keyup", forwardCanvasKeyboardEvent, true);
-      canvas.addEventListener("pointerdown", () => canvas.focus({ preventScroll: true }));
-      canvas.addEventListener("click", () => canvas.focus({ preventScroll: true }));
-      canvas.addEventListener("blur", () => {
-        // Keep keyboard focus on the canvas after interacting with the fullscreen UI.
-        if (!popup.closed && popup.document.activeElement === popup.document.body) {
+    // Full screen only when asked for. The stage goes full screen rather than the canvas, which
+    // a browser would otherwise stretch with CSS; fitCanvas then resizes it to the screen.
+    async function toggleFullscreen() {
+      try {
+        if (document.fullscreenElement) {
+          await document.exitFullscreen();
+        } else {
+          await canvasStage.requestFullscreen();
           canvas.focus({ preventScroll: true });
         }
-      });
-      window.__manimCanvasElement = canvas;
-      window.__manimCanvasWindowClosed = () => {
-        if (canvasPreviewWindow === popup) {
-          canvasPreviewWindow = null;
-          canvas = null;
-          window.__manimCanvasElement = null;
-        }
-      };
-      popup.addEventListener("beforeunload", () => {
-        if (canvasPreviewWindow === popup) {
-          canvasPreviewWindow = null;
-          canvas = null;
-          window.__manimCanvasElement = null;
-        }
-      });
-      setStatus("Detached Full HD canvas. Rendering will run directly in the new window.");
+      } catch (error) {
+        setStatus("Could not switch full screen: " + error.message);
+      }
     }
+
+    document.addEventListener("fullscreenchange", () => {
+      const button = document.getElementById("fullscreen");
+      button.textContent = document.fullscreenElement ? "⛶ Exit Full Screen" : "⛶ Full Screen";
+      fitCanvas();
+    });
+
+    canvas.addEventListener("pointerdown", () => canvas.focus({ preventScroll: true }));
+    window.__manimCanvasElement = canvas;
 
 
     const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v314.0.7/full/pyodide.mjs";
@@ -1233,7 +1181,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
     const errors = document.getElementById("errors");
     const runButton = document.getElementById("run");
     const stopButton = document.getElementById("stop");
-    const canvasWindowButton = document.getElementById("canvas-window");
+    const fullscreenButton = document.getElementById("fullscreen");
     const assetsPanel = document.getElementById("assets-panel");
     const projectsPanel = document.getElementById("projects-panel");
     const projectsList = document.getElementById("projects-list");
@@ -2049,7 +1997,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
       return String(result);
     }
 
-    function buildRunner(transformed, token, canvasWidth, canvasHeight) {
+    function buildRunner(transformed, token) {
       return `
 import sys
 import traceback
@@ -2109,12 +2057,13 @@ _scene_class = _candidates[-1]
 from js import window
 _canvas_target = window.__manimCanvasElement
 if _canvas_target is None:
-    raise RuntimeError("Open the canvas window with “Open Canvas” first.")
+    raise RuntimeError("The canvas element is missing from the page.")
 
 _editor_scene = await run_scene_from_class(
     _scene_class,
     _canvas_target,
-    size=(${canvasWidth}, ${canvasHeight}),
+    # The page sizes the canvas through its attributes, see fitCanvas
+    size=None,
     window=_reusable_window,
 )
 _editor_scene_token = ${token}`;
@@ -2122,10 +2071,6 @@ _editor_scene_token = ${token}`;
 
     async function runScene() {
       if (!pyodide || running) return;
-      if (!canvas || !canvasPreviewWindow || canvasPreviewWindow.closed) {
-        setStatus("Open the canvas window with “Open Canvas” first.");
-        return;
-      }
       running = true;
       const token = ++runToken;
       runButton.disabled = true;
@@ -2133,14 +2078,13 @@ _editor_scene_token = ${token}`;
       clearError();
 
       try {
-        resizeManimCanvas();
         setStatus("Converting native code → web…");
         const source = editor.getValue();
         const transformed = await transformSource(source);
         webCode.textContent = transformed;
 
         setStatus("Preparando renderizado…");
-        const runnerCode = buildRunner(transformed, token, canvas.width, canvas.height);
+        const runnerCode = buildRunner(transformed, token);
         await pyodide.runPythonAsync(runnerCode);
         setStatus("Scene finished.");
       } catch (error) {
@@ -2304,7 +2248,7 @@ _editor_scene_token = ${token}`;
     });
 
     runButton.addEventListener("click", () => runScene());
-    canvasWindowButton.addEventListener("click", openCanvasWindow);
+    fullscreenButton.addEventListener("click", toggleFullscreen);
     stopButton.addEventListener("click", stopScene);
     document.getElementById("format").addEventListener("click", transformOnly);
     document.getElementById("lint-code").addEventListener("click", () => lintPythonCode());
@@ -2646,6 +2590,13 @@ _editor_scene_token = ${token}`;
 import micropip
 await micropip.install(${JSON.stringify(new URL(manifest.wgpu, wheelBase).href)})
 await micropip.install(${JSON.stringify(new URL(manifest.manimgl, wheelBase).href)})
+${manifest.native ? `
+# Optional: manimlib computes the same without it, only slower
+try:
+    await micropip.install(${JSON.stringify(new URL(manifest.native, wheelBase).href)})
+except Exception as e:
+    print("manimlib_native not installed:", e)
+` : ""}
 `);
 
         try {
@@ -2718,7 +2669,7 @@ if _wmod:
         }
         setLoading(false);
         runButton.disabled = false;
-        canvasWindowButton.disabled = false;
+        fullscreenButton.disabled = false;
         refreshAssets();
         renderPythonDependencies();
         setStatus("Ready. Code, assets, and Python dependencies are saved in this browser.");

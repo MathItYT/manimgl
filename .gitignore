@@ -187,7 +187,8 @@ llm_course/
 scratch/
 loquendo/
 manimgl_generative/
-
+ai_cache.json
+ai_video_cache.json
 loquendo.py
 real_analysis.py
 *.tgs

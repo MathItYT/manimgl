@@ -28,7 +28,7 @@ const ALIGNMENT_THRESHOLD: f32 = 0.99;
 const POLYLINE_FACTOR: f32 = 100.0;
 const MAX_STEPS: i32 = 32;
 const NONE: i32 = -1;
-const EPSILON: f32 = 1e-7;
+const EPSILON: f32 = 1e-15;
 
 const ROUND_COS_SHARP: f32 = -0.5;
 const ROUND_COS_ROUND: f32 = -0.95;
@@ -740,7 +740,7 @@ fn vs_main(
         max(
             mob.anti_alias_width
             * get_pixel_unit_size(),
-            1e-8,
+            1e-15,
         );
 
     let half_width =

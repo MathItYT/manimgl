@@ -51,6 +51,21 @@ async def get_typst_mob_scale_factor_async() -> float:
     return 1.0 / (font_size_for_unit_height * svg_height)
 
 
+@lru_cache(maxsize=512)
+def _count_typst_expr_submobjects(doc_head: str, expr: str, in_math: bool) -> int:
+    if sys.platform == "emscripten":
+        return 1
+    body = f"$ {expr} $" if in_math else expr
+    content = f"{doc_head}\n{body}\n"
+    try:
+        svg_string = typst_to_svg(content)
+    except Exception:
+        return len(re.sub(r"\s", "", expr))
+    from manimlib.mobject.svg.svg_mobject import SVGMobject
+    probe = SVGMobject(svg_string=svg_string)
+    return len(probe.submobjects)
+
+
 def to_hex(color: Any) -> str:
     if isinstance(color, str):
         if color.startswith("#"):
@@ -199,6 +214,170 @@ class SingleStringTypst(StringMobject):
                         return j
             return -1
 
+        # 1b. Detectar definiciones y llamadas a funciones/código de Typst (#let, #die(n), #{...}, etc.)
+        user_defined_names: set[str] = set()
+        for m_def in re.finditer(r"#?let\s+([a-zA-Z_][a-zA-Z0-9_-]*)", self.preamble or ""):
+            user_defined_names.add(m_def.group(1))
+
+        s = self.string
+        n_str = len(s)
+
+        def scan_quoted(idx: int) -> int:
+            idx += 1
+            while idx < n_str:
+                if s[idx] == "\\":
+                    idx += 2
+                elif s[idx] == '"':
+                    return idx + 1
+                else:
+                    idx += 1
+            return n_str
+
+        def scan_balanced(idx: int, open_ch: str, close_ch: str) -> int:
+            depth = 1
+            idx += 1
+            while idx < n_str and depth > 0:
+                ch = s[idx]
+                if ch == '"':
+                    idx = scan_quoted(idx)
+                    continue
+                if ch == "/" and idx + 1 < n_str and s[idx + 1] == "/":
+                    nl = s.find("\n", idx)
+                    idx = n_str if nl == -1 else nl + 1
+                    continue
+                if ch == "/" and idx + 1 < n_str and s[idx + 1] == "*":
+                    end_c = s.find("*/", idx + 2)
+                    idx = n_str if end_c == -1 else end_c + 2
+                    continue
+                if ch == "\\" and open_ch == "[":
+                    idx += 2
+                    continue
+                if ch == open_ch:
+                    depth += 1
+                elif ch == close_ch:
+                    depth -= 1
+                idx += 1
+            return idx
+
+        def scan_code_stmt(idx: int) -> int:
+            # Escanea una expresión/bloque tras '=' en #let o tras #set/#show/#import
+            while idx < n_str and s[idx] in " \t":
+                idx += 1
+            if idx >= n_str:
+                return idx
+            ch = s[idx]
+            if ch == "{":
+                return scan_balanced(idx, "{", "}")
+            if ch == "[":
+                return scan_balanced(idx, "[", "]")
+            if ch == "(":
+                idx = scan_balanced(idx, "(", ")")
+                while idx < n_str and s[idx] in ".[(":
+                    if s[idx] == ".":
+                        m_attr = re.match(r"\.[a-zA-Z_][a-zA-Z0-9_-]*", s[idx:])
+                        if m_attr:
+                            idx += m_attr.end()
+                        else:
+                            break
+                    elif s[idx] == "(":
+                        idx = scan_balanced(idx, "(", ")")
+                    elif s[idx] == "[":
+                        idx = scan_balanced(idx, "[", "]")
+                return idx
+            # Hasta fin de línea o ';' respetando paréntesis/llaves/corchetes/comillas
+            while idx < n_str:
+                ch = s[idx]
+                if ch in "\n;":
+                    if ch == ";":
+                        idx += 1
+                    break
+                if ch == '"':
+                    idx = scan_quoted(idx)
+                elif ch == "(":
+                    idx = scan_balanced(idx, "(", ")")
+                elif ch == "{":
+                    idx = scan_balanced(idx, "{", "}")
+                elif ch == "[":
+                    idx = scan_balanced(idx, "[", "]")
+                else:
+                    idx += 1
+            return idx
+
+        def scan_hash_expr(hash_idx: int) -> tuple[int, str]:
+            idx = hash_idx + 1
+            if idx >= n_str:
+                return hash_idx + 1, "literal"
+            if s[idx] == "{":
+                return scan_balanced(idx, "{", "}"), "expr"
+            if s[idx] == "[":
+                return scan_balanced(idx, "[", "]"), "expr"
+            m_id = re.match(r"[a-zA-Z_][a-zA-Z0-9_-]*", s[idx:])
+            if not m_id:
+                return hash_idx + 1, "literal"
+            ident = m_id.group(0)
+            idx += m_id.end()
+            if ident == "let":
+                while idx < n_str and s[idx] in " \t":
+                    idx += 1
+                m_name = re.match(r"[a-zA-Z_][a-zA-Z0-9_-]*", s[idx:])
+                if m_name:
+                    user_defined_names.add(m_name.group(0))
+                    idx += m_name.end()
+                while idx < n_str and s[idx] in " \t":
+                    idx += 1
+                if idx < n_str and s[idx] == "(":
+                    idx = scan_balanced(idx, "(", ")")
+                while idx < n_str and s[idx] in " \t":
+                    idx += 1
+                if idx < n_str and s[idx] == "=":
+                    idx = scan_code_stmt(idx + 1)
+                return idx, "directive"
+            if ident in ("set", "show", "import"):
+                return scan_code_stmt(idx), "directive"
+            # Llamada o variable: #die(1), #func(a)[b], #var.method()
+            while idx < n_str:
+                ch = s[idx]
+                if ch == "(":
+                    idx = scan_balanced(idx, "(", ")")
+                elif ch == "[":
+                    idx = scan_balanced(idx, "[", "]")
+                elif ch == "{":
+                    idx = scan_balanced(idx, "{", "}")
+                elif ch == "." and idx + 1 < n_str and (s[idx + 1].isalpha() or s[idx + 1] == "_"):
+                    m_attr = re.match(r"\.[a-zA-Z_][a-zA-Z0-9_-]*", s[idx:])
+                    if m_attr:
+                        idx += m_attr.end()
+                    else:
+                        break
+                else:
+                    break
+            return idx, "expr"
+
+        # code_spans: start -> (end, kind, expr_in_math)
+        code_spans: dict[int, tuple[int, str, bool]] = {}
+        scan_i = 0
+        while scan_i < n_str:
+            if s[scan_i] == "\\":
+                scan_i += 2
+                continue
+            if s[scan_i] == "#":
+                end_i, kind = scan_hash_expr(scan_i)
+                if kind in ("directive", "expr"):
+                    code_spans[scan_i] = (end_i, kind, is_math[scan_i])
+                    scan_i = end_i
+                    continue
+            elif is_math[scan_i] and (s[scan_i].isalpha() or s[scan_i] == "_"):
+                m_call = re.match(r"([a-zA-Z_][a-zA-Z0-9_-]*)\s*\(", s[scan_i:])
+                if m_call and m_call.group(1) in user_defined_names:
+                    prev_ok = scan_i == 0 or not (s[scan_i - 1].isalnum() or s[scan_i - 1] in "_-")
+                    if prev_ok:
+                        open_p = scan_i + m_call.end() - 1
+                        end_i = scan_balanced(open_p, "(", ")")
+                        code_spans[scan_i] = (end_i, "expr", True)
+                        scan_i = end_i
+                        continue
+            scan_i += 1
+
         # 2. Identificar paréntesis de funciones (sqrt, root)
         func_paren_indices = set()
         for func_pat in (r"sqrt\s*\(", r"root\s*\("):
@@ -307,13 +486,13 @@ class SingleStringTypst(StringMobject):
             r'(?P<op_func>op\s*\(\s*"(?P<op_text>[^"]*)"\s*\))|'
             r"(?P<sqrt>sqrt)|"
             r"(?P<root>root)|"
+            r"(?P<heading>(?:^|(?<=\n))[ \t]*=+(?=[ \t]+))|"
             r"(?P<syntax>"
-            r"\\(?=[*$`_])"
+            r"\\(?=[*$`_#])"
             r"|\*"
             r"|(?<!\w)_(?!\w)"
             r"|```(?:[a-zA-Z0-9]+)?"
             r"|`"
-            r"|=\s+"
             r"|\$"
             r"|\^|_"
             r")|"
@@ -331,12 +510,46 @@ class SingleStringTypst(StringMobject):
             re.DOTALL
         )
 
+        base_doc_head = self.get_content_prefix_and_suffix(False)[0]
+        if self.math_mode and base_doc_head.endswith("\n$ "):
+            base_doc_head = base_doc_head[:-3]
+        inline_defs: list[str] = []
+
         in_math = self.math_mode
         # Pila de barras pospuestas: [(slash_start, slash_end, denom_end, assigned_ref)]
         pending_slashes: list[tuple[int, int, int, list[int]]] = []
+        skip_until = -1
 
         for match in token_regex.finditer(self.string):
             start, end = match.span()
+            if start < skip_until:
+                continue
+
+            if start in code_spans:
+                c_end, kind, expr_in_math = code_spans[start]
+                skip_until = c_end
+                if kind == "directive":
+                    inline_defs.append(self.string[start:c_end])
+                    for k in range(start, c_end):
+                        mapping[k] = []
+                else:
+                    doc_head = base_doc_head if not inline_defs else base_doc_head + "\n" + "\n".join(inline_defs)
+                    count = _count_typst_expr_submobjects(doc_head, self.string[start:c_end], expr_in_math)
+                    assigned = []
+                    for _ in range(count):
+                        if submob_idx < total_submobs:
+                            assigned.append(submob_idx)
+                            submob_idx += 1
+                    for k in range(start, c_end):
+                        mapping[k] = assigned
+                    if assigned:
+                        token_spans.append(((start, c_end), assigned, self.string[start:c_end]))
+                while pending_slashes and c_end >= pending_slashes[-1][2]:
+                    slash_start, slash_end, _, slash_assigned = pending_slashes.pop()
+                    if submob_idx < total_submobs:
+                        slash_assigned.append(submob_idx)
+                        submob_idx += 1
+                continue
 
             if match.group("syntax") == "$":
                 in_math = not in_math
@@ -366,7 +579,7 @@ class SingleStringTypst(StringMobject):
                     mapping[k] = assigned
                 token_spans.append(((start, end), assigned, match.group()))
 
-            elif match.group("syntax") or match.group("space"):
+            elif (match.group("heading") and not in_math) or match.group("syntax") or match.group("space"):
                 for k in range(start, end):
                     mapping[k] = []
 
@@ -481,7 +694,7 @@ class SingleStringTypst(StringMobject):
         return f'#_mc("{color}")['
 
     def get_command_matches(self, string: str) -> list[re.Match]:
-        return list(re.finditer(r"\{\{|\}\}", string))
+        return []
 
     def replace_for_content(self, match: re.Match) -> str:
         return ""

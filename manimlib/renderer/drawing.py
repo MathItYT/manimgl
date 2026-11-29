@@ -23,6 +23,9 @@ if TYPE_CHECKING:
 class Drawing(object):
     merges = False
     records_between = 0
+    # The effects group and local effects its mobject was drawn under, as Renderer.draw
+    # last found them
+    _vfx_sig = (None, None)
 
     @classmethod
     def draws(cls, mobject: Mobject) -> bool:

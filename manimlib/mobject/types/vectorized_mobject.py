@@ -35,6 +35,7 @@ from manimlib.utils.iterables import make_even
 from manimlib.utils.iterables import resize_array
 from manimlib.utils.iterables import resize_with_interpolation
 from manimlib.utils.iterables import resize_preserving_order
+from manimlib.utils.paths import straight_path
 from manimlib.utils.space_ops import angle_between_vectors
 from manimlib.utils.space_ops import boxes_are_disjoint
 from manimlib.utils.space_ops import get_norm
@@ -61,9 +62,13 @@ if TYPE_CHECKING:
 GRADIENT_POINT_KEYS = ['gradient_start', 'gradient_end']
 
 
+# Optional native versions of the per-frame geometry below, computing the same values to the
+# last bit, see manimlib.utils.native. Without them the numpy code does it all.
+from manimlib.utils import native as _native
+
+
 class VMobject(Mobject):
     drawing_class: type = VDrawing
-    structural_data_keys = ['subpath_range']
     data_dtype: np.dtype = np.dtype([
         ('point', np.float32, (3,)),
         ('stroke_rgba', np.float32, (4,)),
@@ -116,7 +121,7 @@ class VMobject(Mobject):
         use_simple_quadratic_approx: bool = False,
         # Measured in pixel widths
         anti_alias_width: float = 1.5,
-        fill_border_width: float = 0.0,
+        fill_border_width: float = 0.5,
         **kwargs
     ):
         self.fill_color = fill_color or color or DEFAULT_VMOBJECT_FILL_COLOR
@@ -198,6 +203,14 @@ class VMobject(Mobject):
         fills may share a draw.
         """
         return super().get_grid(*args, **kwargs).draw_fills_together_if_disjoint()
+
+    def arrange(self, *args, **kwargs) -> Self:
+        """Laid out apart from one another, see get_grid"""
+        return super().arrange(*args, **kwargs).draw_fills_together_if_disjoint()
+
+    def arrange_in_grid(self, *args, **kwargs) -> Self:
+        """Laid out apart from one another, see get_grid"""
+        return super().arrange_in_grid(*args, **kwargs).draw_fills_together_if_disjoint()
 
     def copy(self, deep: bool = False) -> Self:
         """
@@ -611,6 +624,26 @@ class VMobject(Mobject):
         self.set_uniform(recurse, stroke_width_in_scene_units=float(value))
         return self
 
+    def collapse_widths_to_point(self) -> Self:
+        self.set_stroke(width=0, recurse=False)
+        self.set_fill(border_width=0, recurse=False)
+        return self
+
+    def match_opacity_of_partner(self, partner: Mobject) -> Self:
+        if not isinstance(partner, VMobject):
+            return self
+        # An unseen fill's color is no color anyone saw, so where there was none, it starts
+        # from the color the shape was seen in, its stroke's
+        own_fill_alphas = [self.uniforms[name][3] for name in ("fill_rgba", "fill_rgba_end")]
+        if max(own_fill_alphas) == 0 and self.get_stroke_opacity() > 0:
+            self.set_fill(color=self.get_stroke_color(), recurse=False)
+        fill_opacities = [
+            float(partner.uniforms[name][3]) for name in ("fill_rgba", "fill_rgba_end")
+        ]
+        self.set_fill(opacity=fill_opacities, recurse=False)
+        self.set_stroke(opacity=partner.get_stroke_opacity(), recurse=False)
+        return self
+
     def scale_stroke_widths(self, factor: float) -> Self:
         if factor == 1:
             return
@@ -990,7 +1023,8 @@ class VMobject(Mobject):
     def get_subpath_end_indices_from_points(self, points: Vect3Array) -> np.ndarray:
         if len(points) < 3:
             return np.array([len(points) - 1])
-        atol = 1e-4  # TODO, this is too unsystematic
+        span = float((points.max(0) - points.min(0)).max())
+        atol = max(1e-4 * min(span, 1.0), 1e-12)
         a0, h, a1 = points[0:-1:2], points[1::2], points[2::2]
         # An anchor point is considered the end of a path
         # if its following handle is sitting on top of it.
@@ -1016,17 +1050,24 @@ class VMobject(Mobject):
         n_points = len(points)
         if n_points == 0:
             return self
+        if _native.subpath_ranges is not None:
+            ranges = _native.subpath_ranges(points)
+            if ranges is not None:
+                with self.data.being_written() as data:
+                    data["subpath_range"] = ranges
+                return self
         ends = self.get_subpath_end_indices_from_points(points)
-        starts = [0, *(ends[:-1] + 2)]
+        starts = np.empty_like(ends)
+        starts[0] = 0
+        starts[1:] = ends[:-1] + 2
+        # Each subpath reaches one past its end, taking in the null curve's handle sitting
+        # there, which belongs to no subpath, so that every point is covered once
+        lengths = np.minimum(ends + 2, n_points) - starts
+        idx = np.arange(n_points)
         with self.data.being_written() as data:
             ranges = data["subpath_range"]
-            for start, end in zip(starts, ends):
-                # Reaching one past the end takes in the null curve's handle sitting
-                # there, which belongs to no subpath, so that every point gets written
-                ranges[start:end + 2] = (-start, end)
-            idx = np.arange(n_points)
-            ranges[:, 0] += idx
-            ranges[:, 1] -= idx
+            ranges[:, 0] = idx - np.repeat(starts, lengths)
+            ranges[:, 1] = np.repeat(ends, lengths) - idx
         return self
 
     def get_subpath_range(self, index: int = -1) -> Tuple[int, int]:
@@ -1156,21 +1197,37 @@ class VMobject(Mobject):
         if not self.has_points():
             return np.zeros(3)
 
-        area = np.zeros(3)
-        for subpath in self.get_subpaths():
-            p0 = subpath[::2]  # anchors for this subpath
-            if len(p0) == 0:
-                continue
-            p1 = np.vstack([p0[1:], p0[0]])
+        points = self.get_points()
+        if _native.area_vector is not None:
+            area = _native.area_vector(points)
+            if area is not None:
+                return np.array(area)
+        ends = self.get_subpath_end_indices_from_points(points)
+        # The anchors of every subpath side by side, p0, each followed by the next one
+        # round its own subpath, p1. Every subpath starts on an even index, so its anchors
+        # are a run of points[::2], and its terms a run of each product below. Each run is
+        # summed on its own, as contiguous an array of the same values as summing that
+        # subpath alone would make, so the sums come out the same to the last bit.
+        anchor_starts = np.empty_like(ends)
+        anchor_starts[0] = 0
+        anchor_starts[1:] = (ends[:-1] + 2) // 2
+        anchor_ends = ends // 2 + 1
+        p0 = points[::2]
+        nxt = np.arange(1, len(p0) + 1)
+        nxt[anchor_ends - 1] = anchor_starts
+        p1 = p0[nxt]
 
-            # Each term goes through all edges [(x0, y0, z0), (x1, y1, z1)]
-            sums = p0 + p1
-            diffs = p1 - p0
-            area += 0.5 * np.array([
-                (sums[:, 1] * diffs[:, 2]).sum(),  # Add up (y0 + y1)*(z1 - z0)
-                (sums[:, 2] * diffs[:, 0]).sum(),  # Add up (z0 + z1)*(x1 - x0)
-                (sums[:, 0] * diffs[:, 1]).sum(),  # Add up (x0 + x1)*(y1 - y0)
-            ])
+        # Each term goes through all edges [(x0, y0, z0), (x1, y1, z1)]
+        sums = p0 + p1
+        diffs = p1 - p0
+        terms = (
+            sums[:, 1] * diffs[:, 2],  # Add up (y0 + y1)*(z1 - z0)
+            sums[:, 2] * diffs[:, 0],  # Add up (z0 + z1)*(x1 - x0)
+            sums[:, 0] * diffs[:, 1],  # Add up (x0 + x1)*(y1 - y0)
+        )
+        area = np.zeros(3)
+        for a, b in zip(anchor_starts.tolist(), anchor_ends.tolist()):
+            area += 0.5 * np.array([t[a:b].sum() for t in terms])
         return area
 
     def get_unit_normal(self, refresh: bool = False) -> Vect3:
@@ -1179,6 +1236,17 @@ class VMobject(Mobject):
 
         if not self.needs_new_unit_normal and not refresh:
             return self.uniforms["unit_normal"]
+
+        if (
+            _native.unit_normal is not None
+            and type(self).get_area_vector is VMobject.get_area_vector
+        ):
+            found = _native.unit_normal(self.get_points())
+            if found is not None:
+                normal, rounded = found
+                self.uniforms["unit_normal"] = np.array(rounded)
+                self.needs_new_unit_normal = False
+                return np.array(normal)
 
         area_vect = self.get_area_vector()
         area = get_norm(area_vect)
@@ -1226,6 +1294,7 @@ class VMobject(Mobject):
             # where the "center" is
             if not mob.has_points():
                 mob.start_new_path(mob.get_center())
+                mob.collapse_widths_to_point()
 
         # Figure out what the subpaths are, and align
         subpaths1 = self.get_subpaths()
@@ -1435,13 +1504,26 @@ class VMobject(Mobject):
         **kwargs
     ) -> Self:
         rot_matrix_T = rotation_matrix_transpose(angle, axis)
-        self.apply_points_function(
-            lambda points: np.dot(points, rot_matrix_T),
-            about_point,
-            **kwargs
-        )
+
+        def rotated(points):
+            return np.dot(points, rot_matrix_T)
+        # What apply_points_function can hand the whole move to instead, see native_moved
+        rotated.native = ("rotate", rot_matrix_T)
+        self.apply_points_function(rotated, about_point, **kwargs)
         for mob in self.get_family():
             mob.get_unit_normal(refresh=True)
+        return self
+
+    def interpolate(
+        self,
+        mobject1: Mobject,
+        mobject2: Mobject,
+        alpha: float,
+        path_func: Callable[[np.ndarray, np.ndarray, float], np.ndarray] = straight_path
+    ) -> Self:
+        super().interpolate(mobject1, mobject2, alpha, path_func)
+        if not self.data.skip_interpolation and self.has_points():
+            self.set_subpath_range()
         return self
 
 

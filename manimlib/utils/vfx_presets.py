@@ -733,10 +733,11 @@ class Mask(PostProcessEffect):
         self._initialized = False
 
     def _ensure_solid_stencil(self, mob: Mobject) -> None:
-        from manimlib.constants import WHITE
-        for sm in mob.get_family():
-            if hasattr(sm, "get_fill_opacity") and sm.get_fill_opacity() == 0.0:
-                sm.set_fill(color=WHITE, opacity=1.0)
+        # from manimlib.constants import WHITE
+        # for sm in mob.get_family():
+        #     if hasattr(sm, "get_fill_opacity") and sm.get_fill_opacity() == 0.0:
+        #         sm.set_fill(color=WHITE, opacity=1.0)
+        pass
 
     def _init_gpu(self, processor: Any) -> None:
         device = processor.device
@@ -4116,6 +4117,196 @@ struct CustomParams {{
         return new_obj
 
     def __deepcopy__(self, memo: dict) -> CustomVFX:
+        return self.copy()
+
+
+# =====================================================================
+# Preset: Chroma Key
+# =====================================================================
+
+CHROMA_KEY_WGSL = """
+@group(0) @binding(0) var in_tex: texture_2d<f32>;
+@group(0) @binding(1) var in_smp: sampler;
+
+struct ChromaKeyParams {
+    key_color: vec4f,
+    similarity: f32,
+    smoothness: f32,
+    spill: f32,
+    _pad: f32,
+};
+@group(1) @binding(0) var<uniform> params: ChromaKeyParams;
+
+struct VertexOutput {
+    @builtin(position) position: vec4f,
+    @location(0) uv: vec2f,
+};
+
+fn rgb_to_cbcr(c: vec3f) -> vec2f {
+    let cb = -0.168736 * c.r - 0.331264 * c.g + 0.5 * c.b;
+    let cr =  0.5 * c.r - 0.418688 * c.g - 0.081312 * c.b;
+    return vec2f(cb, cr);
+}
+
+@fragment
+fn fs_main(in: VertexOutput) -> @location(0) vec4f {
+    let col = textureSample(in_tex, in_smp, in.uv);
+    if (col.a <= 1e-5) {
+        discard;
+    }
+
+    let rgb = clamp(col.rgb / col.a, vec3f(0.0), vec3f(1.0));
+    let key_rgb = params.key_color.rgb;
+    let key_cbcr = rgb_to_cbcr(key_rgb);
+
+    var dist: f32;
+    let is_chromatic = length(key_cbcr) > 1e-4;
+    if (is_chromatic) {
+        dist = length(rgb_to_cbcr(rgb) - key_cbcr);
+    } else {
+        dist = length(rgb - key_rgb);
+    }
+
+    let edge0 = max(params.similarity, 0.0);
+    let edge1 = max(edge0 + max(params.smoothness, 0.0), edge0 + 1e-4);
+    let key_alpha = smoothstep(edge0, edge1, dist);
+
+    let out_alpha = col.a * key_alpha;
+    if (out_alpha <= 1e-5) {
+        discard;
+    }
+
+    var final_rgb = rgb;
+    if (params.spill > 1e-4 && is_chromatic) {
+        let key_dir = normalize(key_cbcr);
+        let px_cbcr = rgb_to_cbcr(rgb);
+        let proj = dot(px_cbcr, key_dir);
+        if (proj > 0.0) {
+            let spill_amount = clamp(params.spill, 0.0, 1.0);
+            let new_cbcr = px_cbcr - proj * spill_amount * key_dir;
+            let y = 0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b;
+            let despilled = vec3f(
+                y + 1.402 * new_cbcr.y,
+                y - 0.344136 * new_cbcr.x - 0.714136 * new_cbcr.y,
+                y + 1.772 * new_cbcr.x
+            );
+            final_rgb = clamp(despilled, vec3f(0.0), vec3f(1.0));
+        }
+    }
+
+    return vec4f(final_rgb * out_alpha, out_alpha);
+}
+"""
+
+
+class ChromaKey(PostProcessEffect):
+    name = "ChromaKey"
+    needs_bg = False
+    order = PostProcessEffect.STAGE_MASK + 5
+    is_group_effect = True
+
+    def __init__(
+        self,
+        color: Sequence[float] | str = "#00FF00",
+        similarity: float = 0.3,
+        smoothness: float = 0.1,
+        spill: float = 0.5,
+    ):
+        super().__init__(name="ChromaKey", allow_multiple=True)
+        self.color = color
+        self.similarity = float(similarity)
+        self.smoothness = float(smoothness)
+        self.spill = float(spill)
+        self._initialized = False
+
+    def is_active(self, processor: Any) -> bool:
+        return self.similarity > 0.0 or self.smoothness > 0.0
+
+    def _get_color(self) -> tuple[float, float, float, float]:
+        if self.color is None:
+            return (0.0, 1.0, 0.0, 1.0)
+        try:
+            from manimlib.utils.color import color_to_rgba
+            return tuple(float(c) for c in color_to_rgba(self.color))
+        except Exception:
+            if isinstance(self.color, (list, tuple, np.ndarray)):
+                if len(self.color) == 3:
+                    return (float(self.color[0]), float(self.color[1]), float(self.color[2]), 1.0)
+                if len(self.color) >= 4:
+                    return (
+                        float(self.color[0]),
+                        float(self.color[1]),
+                        float(self.color[2]),
+                        float(self.color[3]),
+                    )
+        return (0.0, 1.0, 0.0, 1.0)
+
+    def _init_gpu(self, processor: Any) -> None:
+        device = processor.device
+        self.uniform_layout = device.create_bind_group_layout(entries=[{
+            "binding": 0,
+            "visibility": wgpu.ShaderStage.FRAGMENT,
+            "buffer": {"type": wgpu.BufferBindingType.uniform},
+        }])
+        self.buf = device.create_buffer(size=32, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+        self.bg_uniform = device.create_bind_group(
+            layout=self.uniform_layout,
+            entries=[{"binding": 0, "resource": {"buffer": self.buf, "offset": 0, "size": 32}}],
+        )
+        self.pipeline = processor.create_fullscreen_pipeline(
+            CHROMA_KEY_WGSL,
+            [processor.single_tex_layout, self.uniform_layout],
+            blend=PREMULTIPLIED_ADDITIVE_BLEND,
+        )
+        self._initialized = True
+
+    def apply(
+        self,
+        processor: Any,
+        encoder: Any,
+        input_view: Any,
+        target_view: Any,
+        scissor: tuple[int, int, int, int] | None = None,
+        load_op: wgpu.LoadOp = wgpu.LoadOp.load,
+        **kwargs,
+    ) -> None:
+        if not self._initialized:
+            self._init_gpu(processor)
+
+        kr, kg, kb, ka = self._get_color()
+        data = np.array([
+            kr, kg, kb, ka,
+            self.similarity, self.smoothness, self.spill, 0.0,
+        ], dtype=np.float32)
+        self.upload_uniforms_if_changed(processor, self.buf, data)
+
+        tex_bg = processor.get_single_tex_bind_group(input_view)
+
+        p = encoder.begin_render_pass(color_attachments=[{
+            "view": target_view,
+            "load_op": load_op,
+            "store_op": wgpu.StoreOp.store,
+            "clear_value": (0.0, 0.0, 0.0, 0.0),
+        }])
+        if scissor is not None:
+            p.set_scissor_rect(*scissor)
+        p.set_pipeline(self.pipeline)
+        p.set_bind_group(0, tex_bg)
+        p.set_bind_group(1, self.bg_uniform)
+        p.draw(3)
+        p.end()
+
+    def copy(self) -> ChromaKey:
+        new_obj = ChromaKey(
+            color=self.color,
+            similarity=self.similarity,
+            smoothness=self.smoothness,
+            spill=self.spill,
+        )
+        new_obj.mobject = self.mobject
+        return new_obj
+
+    def __deepcopy__(self, memo: dict) -> ChromaKey:
         return self.copy()
 
 

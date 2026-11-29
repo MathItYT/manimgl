@@ -30,6 +30,7 @@ from manimlib.renderer.uniform_block import COMMON_UNIFORMS
 from manimlib.renderer.uniform_block import Uniforms
 from manimlib.renderer.uniform_block import uniform_block_dtype
 from manimlib.utils.structured_array import StructuredArray
+from manimlib.utils import native as native_ops
 from manimlib.utils.color import color_gradient
 from manimlib.utils.color import color_to_rgb
 from manimlib.utils.color import get_colormap_list
@@ -63,6 +64,36 @@ if TYPE_CHECKING:
     TimeBasedUpdater = Callable[["Mobject", float], "Mobject" | None]
     NonTimeUpdater = Callable[["Mobject"], "Mobject" | None]
     UpdateFunction = Union[TimeBasedUpdater, NonTimeUpdater]
+
+
+def native_moved(func: Callable, about_point: Vect3 | None) -> Callable | None:
+    """
+    For a move apply_points_function makes about a point, `func(points - about_point) +
+    about_point`, a native function making the same move of a float32 array of points, to
+    the last bit, see manimlib.utils.native: those it returns None for, it leaves to func.
+    None where func says of itself no such move, see Mobject.scale and VMobject.rotate.
+    """
+    kind = getattr(func, "native", None)
+    if (
+        kind is None
+        or about_point is None
+        or not isinstance(about_point, np.ndarray)
+        or about_point.dtype != np.float64
+        or about_point.shape != (3,)
+    ):
+        return None
+    about = tuple(about_point.tolist())
+
+    def usable(points):
+        return points.dtype == np.float32 and points.ndim == 2
+
+    if kind[0] == "scale" and native_ops.scale_points is not None:
+        factor = float(kind[1])
+        return lambda points: native_ops.scale_points(points, factor, about) if usable(points) else None
+    if kind[0] == "rotate" and native_ops.rotate_points is not None:
+        matrix = kind[1]
+        return lambda points: native_ops.rotate_points(points, matrix, about) if usable(points) else None
+    return None
 
 
 class Mobject(object):
@@ -268,6 +299,7 @@ class Mobject(object):
         else:
             def moved(points: Vect3Array) -> Vect3Array:
                 return func(points - about_point) + about_point
+        native = native_moved(func, about_point)
 
         for mob in self.get_family():
             # Asked for before the points move, since a stale one is worked out from
@@ -275,7 +307,9 @@ class Mobject(object):
             box = mob.get_bounding_box() if works_on_bounding_box else None
             if mob.has_points():
                 for key in mob.pointlike_data_keys:
-                    mob.data[key] = moved(mob.data[key])
+                    points = mob.data[key]
+                    new_points = native(points) if native is not None else None
+                    mob.data[key] = moved(points) if new_points is None else new_points
             for key in mob.pointlike_uniform_keys:
                 mob.uniforms.apply(key, moved)
             if box is not None:
@@ -805,11 +839,17 @@ class Mobject(object):
                         setattr(sm1, vfx_attr, val)
                 elif hasattr(sm1, vfx_attr):
                     delattr(sm1, vfx_attr)
-        for attr, value in mobject.__dict__.items():
-            if isinstance(value, Mobject):
-                target = id_to_fam1.get(id(value))
-                if target is not None:
-                    setattr(self, attr, target)
+        # Each attribute holding a member of mobject's family, which only a Mobject can be
+        if native_ops.family_refs is not None and type(family1) is list and type(family2) is list:
+            refs = native_ops.family_refs(mobject.__dict__, family1, family2)
+        else:
+            refs = [
+                (attr, id_to_fam1[id(value)])
+                for attr, value in mobject.__dict__.items()
+                if id(value) in id_to_fam1
+            ]
+        for attr, target in refs:
+            setattr(self, attr, target)
         if match_updaters:
             self.match_updaters(mobject)
         return self
@@ -1025,17 +1065,41 @@ class Mobject(object):
     # Transforming operations
 
     def shift(self, vector: Vect3) -> Self:
-        if not np.any(vector):
-            return self
         vector = np.asarray(vector)
+        if not vector.any():
+            return self
+        # The same float64 sums as below, made in place natively, see manimlib.utils.native
+        native = None
+        if vector.dtype == np.float64 and vector.shape == (3,):
+            native = tuple(vector.tolist())
+        shift_points = native_ops.shift_points if native is not None else None
+        shift_box = native_ops.shift_box if native is not None else None
         for m in self.get_family():
             if len(m.data) > 0:
                 for key in m.pointlike_data_keys:
-                    m.data[key] += vector
+                    points = m.data[key]
+                    if (
+                        shift_points is not None
+                        and points.dtype == np.float32
+                        and points.ndim == 2
+                        and points.flags.writeable
+                        and shift_points(points, native)
+                    ):
+                        m.data.note_change()
+                    else:
+                        m.data[key] += vector
             for key in m.pointlike_uniform_keys:
                 m.uniforms.apply(key, lambda pts: pts + vector)
             if not m._needs_new_bounding_box:
-                m.bounding_box += vector
+                box = m.bounding_box
+                if not (
+                    shift_box is not None
+                    and box.dtype == np.float64
+                    and box.ndim == 2
+                    and box.flags.writeable
+                    and shift_box(box, native)
+                ):
+                    m.bounding_box += vector
         for parent in self.parents:
             parent.refresh_bounding_box()
         return self
@@ -1060,8 +1124,14 @@ class Mobject(object):
             scale_factor = max(scale_factor, min_scale_factor)
         else:
             scale_factor = np.array(scale_factor).clip(min=min_scale_factor)
+
+        def scaled(points):
+            return scale_factor * points
+        if isinstance(scale_factor, (int, float)) and not isinstance(scale_factor, bool):
+            # What apply_points_function can hand the whole move to instead, see native_moved
+            scaled.native = ("scale", scale_factor)
         self.apply_points_function(
-            lambda points: scale_factor * points,
+            scaled,
             about_point=about_point,
             about_edge=about_edge,
             works_on_bounding_box=True,
@@ -1656,7 +1726,7 @@ class Mobject(object):
         ])
 
     def get_center(self) -> Vect3:
-        return self.get_bounding_box()[1]
+        return self.get_bounding_box()[1].copy()
 
     def get_center_of_mass(self) -> Vect3:
         return self.get_all_points().mean(0)
@@ -1882,6 +1952,13 @@ class Mobject(object):
         if n1 != n2:
             mob1.add_n_more_submobjects(max(0, n2 - n1))
             mob2.add_n_more_submobjects(max(0, n1 - n2))
+            # Those grown out of a point, see add_n_more_submobjects, have nothing of their own
+            # to show yet, so they take on how opaque their partners are: they then appear at
+            # full strength as they grow, rather than fading in from whatever their parent was
+            for grown, partner, n_own in [(mob1, mob2, n1), (mob2, mob1, n2)]:
+                if n_own == 0:
+                    for sm, partner_sm in zip(grown.submobjects, partner.submobjects):
+                        sm.match_opacity_of_partner(partner_sm)
         # Recurse
         for sm1, sm2 in zip(mob1.submobjects, mob2.submobjects):
             sm1.align_family(sm2)
@@ -1903,6 +1980,7 @@ class Mobject(object):
             # If empty, simply add n point mobjects
             null_mob = self.copy()
             null_mob.set_points([self.get_center()])
+            null_mob.collapse_widths_to_point()
             self.set_submobjects([
                 null_mob.copy()
                 for k in range(n)
@@ -1920,6 +1998,23 @@ class Mobject(object):
             for k in range(1, sf):
                 new_submobs.append(submob.invisible_copy())
         self.set_submobjects(new_submobs)
+        return self
+
+    def collapse_widths_to_point(self) -> Self:
+        """
+        Called on a mobject which alignment has shrunk to a single point, so that it has
+        something to grow out of. Any width it draws with ought to shrink along with it, since
+        a width held at full size on something a few pixels across swamps it: the shape then
+        grows into its partner's widths as it grows into its partner's size. Nothing to do
+        here, see VMobject.
+        """
+        return self
+
+    def match_opacity_of_partner(self, partner: Mobject) -> Self:
+        """
+        Called on a mobject which alignment has grown out of a point, with what it is to be
+        aligned to, see align_family. Nothing to do here, see VMobject.
+        """
         return self
 
     def invisible_copy(self) -> Self:

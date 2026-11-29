@@ -272,7 +272,7 @@ class CameraFrame(Mobject):
 
     def get_center(self) -> np.ndarray:
         # Assumes first point is at the center
-        return self.get_points()[0]
+        return self.get_points()[0].copy()
 
     def get_width(self) -> float:
         points = self.get_points()

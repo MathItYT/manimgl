@@ -31,8 +31,9 @@ class Material(object):
     is a Drawing, and what varies per pass is a PipelineState.
     """
 
-    def __init__(self, gpu: Gpu, mobject: Mobject, specs: Sequence[ModuleSpec]):
+    def __init__(self, gpu: Gpu, mobject: Mobject, specs: Sequence[ModuleSpec], owner: Any = None):
         self.gpu = gpu
+        buffer_owner = owner if owner is not None else gpu
         self.verts_per_record = mobject.verts_per_record
         self.record_size = mobject.data.dtype.itemsize
         # In binding order, and so the order the shader declares them. The images themselves
@@ -42,8 +43,8 @@ class Material(object):
 
         self.resource_layout, self.pipeline_layout = gpu.bind_layouts(self.texture_kinds)
         # Where these mobjects' values go each frame, see SharedBuffer
-        self.uniform_buffer = gpu.uniform_buffer(mobject.uniforms.array.nbytes)
-        self.data_buffer = gpu.data_buffer(self.record_size)
+        self.uniform_buffer = buffer_owner.uniform_buffer(mobject.uniforms.array.nbytes)
+        self.data_buffer = buffer_owner.data_buffer(self.record_size)
 
         self.modules = {
             name: gpu.module(self.get_code(mobject, filename, replacements))

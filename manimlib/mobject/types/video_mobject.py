@@ -3,8 +3,10 @@ from __future__ import annotations
 from collections import OrderedDict
 from fractions import Fraction
 import asyncio
+import atexit
 import os
 import platform
+import tempfile
 if __import__('sys').platform != 'emscripten':
     import threading
     import av
@@ -14,9 +16,14 @@ else:
 import numpy as np
 from PIL import Image
 
+from manimlib.constants import FRAME_HEIGHT, FRAME_WIDTH
+from manimlib.event_handler import EVENT_DISPATCHER
 from manimlib.mobject.types.image_mobject import ImageMobject
+from manimlib.renderer.gpu import Gpu
 from manimlib.renderer.texture import BrowserVideoTexture
 from manimlib.renderer.texture import LayeredPixels
+from manimlib.renderer.texture import Texture
+from manimlib.renderer.texture import stack_view
 from manimlib.renderer.uniform_block import COMMON_UNIFORMS
 from manimlib.renderer.uniform_block import uniform_block_dtype
 from manimlib.utils.images import get_full_video_path
@@ -26,6 +33,240 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from typing import Self, Tuple
+    from manimlib.scene.scene import Scene
+
+
+_TEMP_AUDIO_FILES: list[str] = []
+
+# Which embedded scene a worker thread is running the construct of, so that a scene stepped
+# from there knows which one it is shown by, see SceneVideoSource.capture_frame
+_STEPPING_SOURCE = threading.local() if threading is not None else None
+
+
+def _audio_goes_nowhere(scene) -> bool:
+    """
+    Whether sound added to this scene's own track can never be heard. A scene embedded in
+    another keeps a track only so that a render without a window can mix it into the track
+    of the scene showing it, and so on up. Once the outermost of them is shown in a window,
+    sound is played live as it happens instead, see SceneVideoSource.flush_sound_events, and
+    nothing ever reads those tracks, so mixing into them, which copies the whole track for
+    every sound, is only time taken out of the frame.
+    """
+    source = getattr(scene, "_scene_video_source", None)
+    return source is not None and source.heard_live()
+
+
+def _cleanup_temp_audio_files() -> None:
+    for path in _TEMP_AUDIO_FILES:
+        try:
+            if os.path.exists(path):
+                os.remove(path)
+        except OSError:
+            pass
+
+
+atexit.register(_cleanup_temp_audio_files)
+
+
+def _export_audio_segment_wav(segment) -> str:
+    fd, path = tempfile.mkstemp(suffix=".wav", prefix="manimgl_vid_audio_")
+    os.close(fd)
+    segment.export(path, format="wav")
+    _TEMP_AUDIO_FILES.append(path)
+    return path
+
+
+def _scale_audio_segment_speed(segment, speed: float):
+    if segment is None:
+        return None
+    speed = float(speed)
+    if speed == 0.0:
+        return None
+    if speed < 0.0:
+        segment = segment.reverse()
+        speed = abs(speed)
+    if abs(speed - 1.0) < 1e-6:
+        return segment
+    new_rate = max(1, int(round(segment.frame_rate * speed)))
+    return (
+        segment._spawn(segment.raw_data, overrides={"frame_rate": new_rate})
+        .set_frame_rate(segment.frame_rate)
+    )
+
+
+def _add_tracked_sound(
+    scene,
+    sound_file: str,
+    time_offset: float,
+    gain: float | None,
+    gain_to_background: float | None,
+    tracked_fw_events: list,
+    tracked_processes: list,
+) -> None:
+    prev_proc_len = len(getattr(scene, "_active_sound_processes", []))
+    prev_ev_len = len(getattr(getattr(scene, "file_writer", None), "audio_events", []))
+    scene.add_sound(
+        sound_file,
+        time_offset=time_offset,
+        gain=gain,
+        gain_to_background=gain_to_background,
+    )
+    if scene.window is not None:
+        procs = getattr(scene, "_active_sound_processes", [])
+        if len(procs) > prev_proc_len:
+            tracked_processes.append(procs[-1])
+    else:
+        evs = getattr(getattr(scene, "file_writer", None), "audio_events", [])
+        if len(evs) > prev_ev_len:
+            tracked_fw_events.extend(evs[prev_ev_len:])
+
+
+def _stop_video_audio_in_scene(
+    scene,
+    tracked_fw_events: list,
+    tracked_processes: list,
+) -> None:
+    if scene.window is not None:
+        for proc in tracked_processes:
+            if proc is not None and proc.poll() is None:
+                try:
+                    proc.terminate()
+                except Exception:
+                    pass
+        return
+
+    fw = getattr(scene, "file_writer", None)
+    if fw is None or not hasattr(fw, "audio_events") or not tracked_fw_events:
+        return
+
+    cutoff = scene.get_time()
+    tracked_ids = {id(ev) for ev in tracked_fw_events}
+    new_events = []
+    changed = False
+    for ev in fw.audio_events:
+        if id(ev) not in tracked_ids:
+            new_events.append(ev)
+            continue
+        ev_time, seg, gain_bg = ev
+        if ev_time >= cutoff - 1e-6:
+            changed = True
+            continue
+        elapsed_ms = int(round((cutoff - ev_time) * 1000))
+        if elapsed_ms < len(seg):
+            new_events.append((ev_time, seg[:elapsed_ms], gain_bg))
+            changed = True
+        else:
+            new_events.append(ev)
+
+    if not changed:
+        return
+
+    fw.audio_events = new_events
+    fw.includes_sound = False
+    if hasattr(fw, "create_audio_segment"):
+        fw.create_audio_segment()
+    for ev_time, seg, gain_bg in fw.audio_events:
+        fw.add_audio_segment(seg, ev_time - fw.audio_time_offset, gain_bg)
+
+
+def _scale_audio_segment_by_envelope(seg, ev_time: float, envelope: list[tuple[float, float]]):
+    if not envelope:
+        return seg
+    n_frames = int(seg.frame_count())
+    if n_frames <= 0:
+        return seg
+
+    # Collapse duplicate timestamps so the latest value at any timestamp wins
+    merged: list[tuple[float, float]] = []
+    for t, v in envelope:
+        t = float(t)
+        v = float(np.clip(v, 0.0, 1.0))
+        if merged and abs(t - merged[-1][0]) < 1e-6:
+            merged[-1] = (t, v)
+        else:
+            merged.append((t, v))
+
+    if not merged:
+        return seg
+
+    env_t = np.array([p[0] for p in merged], dtype=np.float64)
+    env_v = np.array([p[1] for p in merged], dtype=np.float64)
+    if np.allclose(env_v, 1.0):
+        return seg
+
+    samples = np.array(seg.get_array_of_samples(), dtype=np.float32)
+    samples = samples.reshape((n_frames, seg.channels))
+    sample_times = ev_time + np.arange(n_frames, dtype=np.float64) / float(seg.frame_rate)
+    gains = np.interp(sample_times, env_t, env_v, left=env_v[0], right=env_v[-1])
+    samples *= gains[:, None]
+
+    dtype = {1: np.int8, 2: np.int16, 4: np.int32}.get(seg.sample_width, np.int16)
+    info = np.iinfo(dtype)
+    scaled = np.clip(np.rint(samples), info.min, info.max).astype(dtype)
+    return seg._spawn(scaled.tobytes())
+
+
+def _apply_all_opacity_envelopes_to_file_writer(fw) -> None:
+    entries = getattr(fw, "_video_audio_envelopes", None)
+    if not entries or not hasattr(fw, "audio_events"):
+        return
+
+    for mob in entries:
+        if getattr(mob, "is_scene", False) and getattr(mob, "_scene_source", None) is not None:
+            mob._scene_source.commit_headless_audio_runs(fw.scene, cutoff_at_sink=False)
+
+    event_map: dict[int, list[tuple[float, float]]] = {}
+    for mob in entries:
+        if not getattr(mob, "_sync_volume_with_opacity", False):
+            continue
+        envelope = getattr(mob, "_audio_opacity_envelope", None)
+        if not envelope:
+            continue
+        tracked = (
+            mob._scene_source._tracked_fw_events
+            if mob.is_scene
+            else mob._audio_tracked_fw_events
+        )
+        for ev in tracked:
+            event_map[id(ev)] = envelope
+
+    if not event_map:
+        return
+
+    new_events = []
+    for ev in fw.audio_events:
+        env = event_map.get(id(ev))
+        if env is None:
+            new_events.append(ev)
+        else:
+            ev_time, seg, gain_bg = ev
+            new_events.append((ev_time, _scale_audio_segment_by_envelope(seg, ev_time, env), gain_bg))
+
+    fw.audio_events = new_events
+    fw.includes_sound = False
+    if hasattr(fw, "create_audio_segment"):
+        fw.create_audio_segment()
+    for ev_time, seg, gain_bg in fw.audio_events:
+        fw.add_audio_segment(seg, ev_time - fw.audio_time_offset, gain_bg)
+
+
+def _register_file_writer_envelope_hook(scene, mob) -> None:
+    fw = getattr(scene, "file_writer", None)
+    if fw is None:
+        return
+    if not hasattr(fw, "_video_audio_envelopes"):
+        fw._video_audio_envelopes = []
+    if mob not in fw._video_audio_envelopes:
+        fw._video_audio_envelopes.append(mob)
+    if not getattr(fw, "_video_audio_envelope_hooked", False) and hasattr(fw, "add_sound_to_video"):
+        orig_add_sound_to_video = fw.add_sound_to_video
+
+        def hooked_add_sound_to_video():
+            _apply_all_opacity_envelopes_to_file_writer(fw)
+            return orig_add_sound_to_video()
+
+        fw.add_sound_to_video = hooked_add_sound_to_video
+        fw._video_audio_envelope_hooked = True
 
 
 # How many decoded frames one source keeps, where it has not read the whole video in
@@ -154,6 +395,7 @@ class VideoSource(object):
             source.close()
 
         cls._sources.clear()
+        SceneVideoSource.close_all()
 
     def __deepcopy__(self, memo: dict) -> VideoSource:
         """
@@ -186,6 +428,7 @@ class VideoSource(object):
         self._browser_latest_task = None
         self._browser_requested_index = -1
         self._browser_playing = False
+        self._browser_playback_speed = 1.0
         self._browser_media_time = 0.0
         self._browser_capture_task = None
         self._browser_last_captured_time = -1.0
@@ -349,12 +592,27 @@ class VideoSource(object):
         else:
             self._browser_last_captured_time = current_time
 
-    def start_browser_playback(self, time: float = 0.0) -> None:
+    def set_browser_playback_speed(self, playback_speed: float) -> None:
+        """Update playback speed on the underlying HTMLVideoElement."""
+        speed = float(playback_speed)
+        self._browser_playback_speed = speed
+        video = self.browser_video
+        if video is None:
+            return
+        if speed > 0:
+            video.playbackRate = speed
+            if self._browser_playing:
+                video.play()
+        else:
+            video.pause()
+
+    def start_browser_playback(self, time: float = 0.0, playback_speed: float = 1.0) -> None:
         """Start the HTMLVideoElement clock used by interactive playback."""
         video = self.browser_video
         if video is None:
             return
 
+        self._browser_playback_speed = float(playback_speed)
         video.currentTime = min(
             max(0.0, float(time)),
             max(0.0, self.duration - 1e-6),
@@ -368,7 +626,11 @@ class VideoSource(object):
                 self.num_frames - 1,
             )
 
-        video.play()
+        if self._browser_playback_speed > 0:
+            video.playbackRate = self._browser_playback_speed
+            video.play()
+        else:
+            video.pause()
 
     def stop_browser_playback(self) -> None:
         """Pause browser video playback."""
@@ -945,14 +1207,53 @@ class VideoSource(object):
             self.num_frames = index
             index -= 1
 
+    def get_frame_deferred(self, index: int):
+        """
+        Like get_frame for a streamed file, but leave the conversion of the decoded frame
+        to RGBA for later: what comes back is a callable returning the same pixels
+        get_frame(index) would have. Decoding still happens now, in the same order and
+        with the same effects (including on num_frames), only the conversion waits, so a
+        frame that ends up never being drawn never pays for it.
+        """
+        while True:
+            index = int(np.clip(index, 0, self.num_frames - 1))
+            pixels = self.cache.get(index)
+            if pixels is not None:
+                self.cache.move_to_end(index)
+                return lambda: pixels
+            frame = self.read_up_to(index, convert=False)
+            if frame is not None:
+                if not isinstance(frame, tuple):
+                    return lambda: frame
+                at, decoded = frame
+                converted = []
+
+                def convert():
+                    if not converted:
+                        pixels = self.to_rgba(decoded)
+                        self.remember(at, pixels)
+                        if at != index:
+                            self.remember(index, pixels)
+                        converted.append(pixels)
+                    return converted[0]
+                return convert
+            if index == 0:
+                blank = self.blank_frame()
+                return lambda: blank
+            self.num_frames = index
+            index -= 1
+
     def read_up_to(
         self,
         index: int,
+        convert: bool = True,
     ) -> np.ndarray | None:
         """
         Decode forward until a requested frame is reached.
 
-        For live sources this is never allowed to block.
+        For live sources this is never allowed to block. With convert=False, a frame
+        whose conversion cannot depend on earlier ones (no alpha, so nothing to detect
+        premultiplication from) comes back unconverted, as (index, frame).
         """
         if self.live:
             return self.get_latest_frame()
@@ -970,6 +1271,8 @@ class VideoSource(object):
             self.next_index = at + 1
 
             if at >= index:
+                if not convert and not any(c.is_alpha for c in frame.format.components):
+                    return at, frame
                 pixels = self.to_rgba(frame)
 
                 self.remember(
@@ -1120,7 +1423,7 @@ class VideoFrames(LayeredPixels):
             self.loaded = latest_index
             return
 
-        if self.live:
+        if self.live or getattr(self.video, "is_scene", False):
             latest_index = self.video.latest_index
             if latest_index < 0 or latest_index == self.loaded:
                 return
@@ -1129,17 +1432,27 @@ class VideoFrames(LayeredPixels):
             self.set_layers(pixels[np.newaxis])
             return
 
-        # Normal file streaming.
+        # Normal file streaming. The frame is decoded now but only converted when its
+        # pixels are read, which a frame replaced before being drawn never is
         if index == self.loaded:
             return
 
         self.loaded = index
+        self._pending = self.video.get_frame_deferred(index)
+        self.version += 1
 
-        self.set_layers(
-            self.video.get_frame(index)[
-                np.newaxis
-            ]
-        )
+    @property
+    def layers(self) -> np.ndarray:
+        pending = self.__dict__.get("_pending")
+        if pending is not None:
+            self._pending = None
+            self._layers = pending()[np.newaxis]
+        return self._layers
+
+    @layers.setter
+    def layers(self, layers: np.ndarray) -> None:
+        self._pending = None
+        self._layers = layers
 
     def get_pixels(self, index: int) -> np.ndarray:
         """
@@ -1150,6 +1463,895 @@ class VideoFrames(LayeredPixels):
             if self.preloaded
             else 0
         ]
+
+
+class _InnerWindowProxy(object):
+    """Minimal window proxy for forwarding input events to an embedded Scene."""
+
+    is_closing: bool = False
+
+    def __init__(self, scene):
+        self.scene = scene
+
+    def init_for_scene(self, scene) -> None:
+        pass
+
+    def is_key_pressed(self, key: int) -> bool:
+        return key in EVENT_DISPATCHER.pressed_keys
+
+    def get_size(self) -> tuple[int, int]:
+        return self.scene.camera.get_pixel_shape()
+
+    def has_undrawn_event(self) -> bool:
+        return False
+
+    def poll_events(self) -> None:
+        pass
+
+    def focus(self) -> None:
+        pass
+
+    def destroy(self) -> None:
+        pass
+
+
+class SceneVideoSource(object):
+    """
+    A frame source backed by a Manim Scene stepped incrementally by an updater.
+
+    The scene's construct() runs in a lockstep worker thread that pauses at each
+    dt step without pre-rendering the entire scene.
+    All GPU rendering (camera.capture) happens on the main thread.
+    """
+
+    is_scene: bool = True
+    live: bool = False
+    browser_video = None
+    preloaded: bool = False
+    _sources: list[SceneVideoSource] = []
+
+    @classmethod
+    def close_all(cls) -> None:
+        for source in list(cls._sources):
+            source.close()
+        cls._sources.clear()
+
+    def __init__(
+        self,
+        scene,
+        *,
+        loop: bool = False,
+        playback_speed: float = 1.0,
+        camera_config: dict | None = None,
+        scene_kwargs: dict | None = None,
+    ):
+        from manimlib.scene.scene import Scene
+
+        if isinstance(scene, type) and issubclass(scene, Scene):
+            self._scene_cls = scene
+            initial_scene = None
+        elif isinstance(scene, Scene):
+            self._scene_cls = type(scene)
+            initial_scene = scene
+        else:
+            raise TypeError(
+                f"Expected a Scene subclass or Scene instance, got {type(scene)!r}"
+            )
+
+        self.loop = bool(loop)
+        self.playback_speed = float(playback_speed)
+        self._camera_config = dict(camera_config or {})
+        self._scene_kwargs = dict(scene_kwargs or {})
+
+        self._cond = threading.Condition() if threading is not None else None
+        self._dt_budget: float = 0.0
+        self._step_pending: bool = False
+        self._finished: bool = False
+        self._closed: bool = False
+        self._paused: bool = False
+        self._error: Exception | None = None
+        self._thread = None
+        self._has_non_zero_duration: bool = False
+        self._total_time: float = 0.0
+        self._interactive_animations: list[dict] = []
+        self._pending_sound_events: list[tuple[str, float, float | None, float | None]] = []
+        self._audio_sink_scene = None
+        self._audio_gain: float | None = None
+        self._audio_gain_to_background: float | None = None
+        self._suppress_audio_flush: bool = False
+        self._sliced_sound_cache: dict[tuple[str, int], str] = {}
+        self._tracked_fw_events: list[tuple] = []
+        self._tracked_processes: list = []
+        self._audio_runs: list[dict] = []
+        self._active_audio_run: dict | None = None
+
+        self._latest_frame: np.ndarray | None = None
+        self._latest_index: int = -1
+        # Whether a frame is due but not yet drawn, see capture_frame, and the embedded scene
+        # whose construct made this one, if it was made in one, see capture_depth
+        self._capture_pending: bool = False
+        self._shown_by = getattr(_STEPPING_SOURCE, "source", None) if _STEPPING_SOURCE else None
+
+        self._scene = self._create_scene(initial_scene)
+        self.width, self.height = self._scene.camera.get_pixel_shape()
+        self.frame_rate = Fraction(self._scene.camera.fps)
+        self.path = f"<scene:{self._scene_cls.__name__}>"
+
+        SceneVideoSource._sources.append(self)
+        self._start_worker()
+        self.advance(0.0)
+
+    def __deepcopy__(self, memo: dict) -> SceneVideoSource:
+        return self
+
+    def __del__(self):
+        self.close()
+
+    @property
+    def scene(self):
+        return self._scene
+
+    @property
+    def latest_index(self) -> int:
+        return self._latest_index
+
+    @property
+    def time(self) -> float:
+        if self._scene is not None:
+            return float(self._scene.time)
+        return 0.0
+
+    @property
+    def duration(self) -> float:
+        return self.time
+
+    @property
+    def num_frames(self) -> int:
+        return max(1, round(self.time * float(self.frame_rate)) + 1)
+
+    def blank_frame(self) -> np.ndarray:
+        return np.zeros((self.height, self.width, 4), dtype=np.uint8)
+
+    @property
+    def gpu(self):
+        if self._scene is not None:
+            return self._scene.camera.gpu
+        return None
+
+    def get_frame(self, index: int) -> np.ndarray:
+        if self._latest_frame is None:
+            if self._scene is None:
+                return self.blank_frame()
+            self.ensure_captured()
+            raw = self._scene.camera.get_frame_bytes()
+            pixels = (
+                np.frombuffer(raw, dtype=np.uint8)
+                .reshape((self.height, self.width, 4))
+                .copy()
+            )
+            rgb_max = pixels[..., :3].max(axis=-1)
+            mask = rgb_max > pixels[..., 3]
+            if np.any(mask):
+                new_a = rgb_max[mask].astype(np.float32)
+                pixels[mask, :3] = np.clip(
+                    pixels[mask, :3].astype(np.float32) * (255.0 / new_a[:, None]),
+                    0,
+                    255,
+                ).astype(np.uint8)
+                pixels[mask, 3] = rgb_max[mask]
+            self._latest_frame = pixels
+        return self._latest_frame
+
+    def set_paused(self, paused: bool) -> None:
+        self._paused = bool(paused)
+        if self._scene is not None:
+            self._scene.paused = bool(paused)
+
+    def _create_scene(self, initial_scene=None):
+        from manimlib.scene.scene import EndScene
+
+        if initial_scene is not None:
+            scene = initial_scene
+            scene.show_animation_progress = False
+            scene.leave_progress_bars = False
+            scene.file_writer.write_to_movie = False
+            scene.file_writer.save_last_frame = False
+            scene.file_writer.subdivide_output = False
+            scene.file_writer.quiet = True
+        else:
+            fw_config = {
+                "write_to_movie": False,
+                "save_last_frame": False,
+                "subdivide_output": False,
+                "quiet": True,
+            }
+            scene_kw = dict(self._scene_kwargs)
+            user_fw = scene_kw.pop("file_writer_config", None)
+            if user_fw:
+                fw_config = {**user_fw, **fw_config}
+            cam_config = dict(self._camera_config)
+            if "gpu" not in cam_config:
+                shared_gpu = Gpu.current()
+                if shared_gpu is not None:
+                    cam_config["gpu"] = shared_gpu
+            scene = self._scene_cls(
+                window=None,
+                camera_config=cam_config,
+                file_writer_config=fw_config,
+                show_animation_progress=False,
+                leave_progress_bars=False,
+                **scene_kw,
+            )
+
+        source = self
+        orig_get_time_progression = scene.get_time_progression
+        orig_draw_frame = scene.draw_frame
+        orig_play = scene.play
+        orig_wait = scene.wait
+        orig_add_sound = scene.add_sound
+
+        def hooked_get_time_progression(
+            run_time: float,
+            n_iterations: int | None = None,
+            desc: str = "",
+            override_skip_animations: bool = False,
+        ):
+            if threading is None or threading.current_thread() is not source._thread:
+                return orig_get_time_progression(
+                    run_time, n_iterations, desc, override_skip_animations
+                )
+
+            def _step_generator():
+                if run_time <= 0:
+                    return
+                current_t = 0.0
+                max_step = 1.0 / max(1.0, float(scene.camera.fps))
+                while current_t < run_time - 1e-9:
+                    with source._cond:
+                        while not source._closed and (
+                            not source._step_pending or source._dt_budget <= 1e-9
+                        ):
+                            if source._step_pending and source._dt_budget <= 1e-9:
+                                source._step_pending = False
+                                source._cond.notify_all()
+                            source._cond.wait()
+                        if source._closed:
+                            raise EndScene()
+                        step = min(source._dt_budget, run_time - current_t, max_step)
+                        source._dt_budget -= step
+                    current_t += step
+                    source._has_non_zero_duration = True
+                    yield min(current_t, run_time)
+
+            return _step_generator()
+
+        def hooked_draw_frame(dt: float = 0, force_draw: bool = False) -> None:
+            if threading is not None and threading.current_thread() is source._thread:
+                return
+            if scene.window is not None:
+                orig_draw_frame(dt, force_draw)
+
+        def hooked_emit_frame() -> None:
+            return
+
+        def hooked_play(
+            *proto_animations,
+            run_time: float | None = None,
+            rate_func=None,
+            lag_ratio: float | None = None,
+            register: bool = False,
+        ):
+            if threading is not None and threading.current_thread() is source._thread:
+                return orig_play(
+                    *proto_animations,
+                    run_time=run_time,
+                    rate_func=rate_func,
+                    lag_ratio=lag_ratio,
+                    register=False,
+                )
+            from manimlib.animation.animation import prepare_animation
+
+            if len(proto_animations) == 0:
+                return
+            animations = list(map(prepare_animation, proto_animations))
+            for anim in animations:
+                anim.update_rate_info(run_time, rate_func, lag_ratio)
+            total_run_time = float(run_time or scene.get_run_time(animations))
+            scene.begin_animations(animations)
+            if total_run_time <= 0:
+                for anim in animations:
+                    anim.interpolate(1.0)
+                scene.finish_animations(animations)
+            else:
+                source._interactive_animations.append({
+                    "animations": animations,
+                    "run_time": total_run_time,
+                    "elapsed": 0.0,
+                })
+
+        def hooked_wait(*args, **kwargs):
+            kwargs.setdefault("register", False)
+            return orig_wait(*args, **kwargs)
+
+        def hooked_add_sound(
+            sound_file: str,
+            time_offset: float = 0,
+            gain: float | None = None,
+            gain_to_background: float | None = None,
+        ):
+            if not source.heard_live():
+                orig_add_sound(sound_file, time_offset, gain, gain_to_background)
+            sink = source._audio_sink_scene
+            if sink is None or sink.window is not None:
+                source._pending_sound_events.append((
+                    sound_file,
+                    scene.get_time() + float(time_offset),
+                    gain,
+                    gain_to_background,
+                ))
+
+        scene.get_time_progression = hooked_get_time_progression
+        scene.draw_frame = hooked_draw_frame
+        scene.emit_frame = hooked_emit_frame
+        scene.play = hooked_play
+        scene.wait = hooked_wait
+        scene.add_sound = hooked_add_sound
+        scene._scene_video_source = self
+        scene._scene_source_interactive_audio = bool(
+            self._audio_sink_scene is not None and self._audio_sink_scene.window is not None
+        )
+        scene.paused = self._paused
+        return scene
+
+    def _run_construct(self, scene) -> None:
+        from manimlib.scene.scene import EndScene
+
+        if _STEPPING_SOURCE is not None:
+            # Anything this scene's construct steps is shown by this scene
+            _STEPPING_SOURCE.source = self
+        try:
+            scene._begin_build()
+            scene.construct()
+        except EndScene:
+            pass
+        except Exception as exc:
+            self._error = exc
+        finally:
+            with self._cond:
+                self._finished = True
+                self._step_pending = False
+                self._cond.notify_all()
+
+    def _start_worker(self) -> None:
+        if threading is None:
+            raise RuntimeError("VideoMobject.from_scene requires threading.")
+        self._finished = False
+        self._error = None
+        self._has_non_zero_duration = False
+        scene = self._scene
+        self._thread = threading.Thread(
+            target=self._run_construct,
+            args=(scene,),
+            daemon=True,
+        )
+        self._thread.start()
+
+    def _stop_worker(self) -> None:
+        thread = self._thread
+        if thread is None:
+            return
+        with self._cond:
+            self._closed = True
+            self._step_pending = False
+            self._cond.notify_all()
+        if thread.is_alive() and threading.current_thread() is not thread:
+            thread.join(timeout=1.0)
+        self._thread = None
+
+    def _restart_scene(self) -> None:
+        self._finalize_active_audio_run(cutoff_at_sink=True)
+        self._stop_worker()
+        self._closed = False
+        self._dt_budget = 0.0
+        self._step_pending = False
+        self._interactive_animations.clear()
+        self._pending_sound_events.clear()
+        self._scene = self._create_scene()
+        self._start_worker()
+        # Advance 0.0 to position the restarted scene at t = 0
+        with self._cond:
+            self._dt_budget = 0.0
+            self._step_pending = True
+            self._cond.notify_all()
+            while self._step_pending and not self._closed and not self._finished:
+                self._cond.wait()
+        if self._error is not None:
+            raise self._error
+        self._start_audio_run()
+
+    def _step_interactive_animations(self, dt: float) -> bool:
+        if not self._interactive_animations or dt <= 0:
+            return False
+        scene = self._scene
+        fps = float(scene.camera.fps)
+        max_step = 1.0 / max(1.0, fps)
+        remaining = float(dt)
+        changed = False
+        while remaining > 1e-9 and self._interactive_animations:
+            step = min(remaining, max_step)
+            remaining -= step
+            finished_entries = []
+            for entry in list(self._interactive_animations):
+                entry["elapsed"] += step
+                alpha = min(1.0, entry["elapsed"] / entry["run_time"])
+                for anim in entry["animations"]:
+                    anim.update_reference_mobjects(step, frame_rate=fps)
+                    anim.interpolate(alpha)
+                if entry["elapsed"] >= entry["run_time"] - 1e-9:
+                    finished_entries.append(entry)
+            for entry in finished_entries:
+                if entry in self._interactive_animations:
+                    self._interactive_animations.remove(entry)
+                    scene.finish_animations(entry["animations"])
+            changed = True
+        return changed
+
+    def capture_frame(self) -> None:
+        """
+        Says the scene has a new frame. It is drawn once something is about to read it, so a
+        scene stepped several times between two frames of whatever shows it is drawn once
+        rather than once a step, see camera.flush_pending_captures.
+        """
+        if self._scene is None:
+            return
+        self._latest_frame = None
+        self._latest_index += 1
+        if not self._capture_pending:
+            from manimlib.camera.camera import request_capture
+            self._capture_pending = True
+            request_capture(self)
+
+    def heard_live(self) -> bool:
+        """
+        Whether the outermost embedded scene this one sits in plays its sound into a scene
+        shown in a window, see _audio_goes_nowhere
+        """
+        outermost = self
+        while outermost._shown_by is not None:
+            outermost = outermost._shown_by
+        sink = outermost._audio_sink_scene
+        return sink is not None and sink.window is not None
+
+    @property
+    def capture_depth(self) -> int:
+        """How many embedded scenes this one sits inside of"""
+        depth = 0
+        shown_by = self._shown_by
+        while shown_by is not None:
+            depth += 1
+            shown_by = shown_by._shown_by
+        return depth
+
+    def render_pending_frame(self) -> None:
+        if not self._capture_pending:
+            return
+        self._capture_pending = False
+        if self._scene is None:
+            return
+        self._scene.camera.renderer.post_processor.time = self._scene.time
+        self._scene.camera.capture(*self._scene.mobjects)
+
+    def ensure_captured(self) -> None:
+        """Draws the frame this scene has due, along with everything due before it"""
+        if self._capture_pending:
+            from manimlib.camera.camera import flush_pending_captures
+            flush_pending_captures()
+
+    def advance(self, dt: float) -> None:
+        if self._closed or self._paused:
+            return
+
+        remaining = max(0.0, float(dt))
+        if remaining <= 1e-9 and self._latest_frame is not None:
+            return
+
+        self._total_time += remaining
+        did_step = False
+
+        if not self._finished or (self.loop and self._has_non_zero_duration and remaining > 1e-9):
+            while True:
+                if self._finished:
+                    if self.loop and self._has_non_zero_duration and remaining > 1e-9:
+                        self._restart_scene()
+                    else:
+                        break
+
+                with self._cond:
+                    self._dt_budget = remaining
+                    self._step_pending = True
+                    self._cond.notify_all()
+                    while self._step_pending and not self._finished and not self._closed:
+                        self._cond.wait()
+                    consumed = remaining - self._dt_budget
+                    remaining = self._dt_budget
+                    self._dt_budget = 0.0
+
+                if self._error is not None:
+                    raise self._error
+
+                if consumed > 1e-9:
+                    did_step = True
+
+                if (
+                    self._finished
+                    and remaining > 1e-9
+                    and self.loop
+                    and self._has_non_zero_duration
+                ):
+                    self._restart_scene()
+                    continue
+                break
+        elif remaining > 1e-9 and self._scene is not None and (
+            self._scene.should_update_mobjects()
+            or self._scene.has_vfx()
+            or any(m.has_vfx() for m in self._scene.get_mobject_family_members())
+        ):
+            self._scene.increment_time(remaining)
+            self._scene.update_mobjects(remaining)
+            did_step = True
+
+        if self._step_interactive_animations(dt):
+            did_step = True
+
+        if did_step or self._latest_frame is None:
+            self.capture_frame()
+        if not self._suppress_audio_flush:
+            self.flush_sound_events()
+
+    def _start_audio_run(self) -> None:
+        sink = self._audio_sink_scene
+        if sink is None or sink.window is not None or self._scene is None:
+            return
+        self._active_audio_run = {
+            "start_sink": float(sink.get_time()),
+            "start_sub": float(self.time),
+            "sub_fw": self._scene.file_writer,
+            "gain": self._audio_gain,
+            "gain_to_background": self._audio_gain_to_background,
+            "speed": self.playback_speed,
+            "segment": None,
+        }
+        self._audio_runs.append(self._active_audio_run)
+
+    def _finalize_active_audio_run(self, cutoff_at_sink: bool = False) -> None:
+        run = self._active_audio_run
+        self._active_audio_run = None
+        if run is None:
+            return
+        sub_fw = run["sub_fw"]
+        if sub_fw is None or not getattr(sub_fw, "includes_sound", False):
+            return
+        _apply_all_opacity_envelopes_to_file_writer(sub_fw)
+        seg = getattr(sub_fw, "audio_segment", None)
+        if seg is None or len(seg) == 0:
+            return
+        speed = float(run.get("speed", self.playback_speed))
+        if speed == 0.0:
+            return
+        start_ms = max(0, int(round(run["start_sub"] * 1000)))
+        if start_ms >= len(seg):
+            return
+        if cutoff_at_sink and self._audio_sink_scene is not None:
+            elapsed_sink = max(0.0, float(self._audio_sink_scene.get_time()) - run["start_sink"])
+            end_ms = int(round((run["start_sub"] + elapsed_sink * abs(speed)) * 1000))
+            sliced = seg[start_ms:end_ms]
+        else:
+            sliced = seg[start_ms:]
+        if len(sliced) <= 0:
+            return
+        if run["gain"]:
+            sliced = sliced.apply_gain(run["gain"])
+        sliced = _scale_audio_segment_speed(sliced, speed)
+        if sliced is None or len(sliced) <= 0:
+            return
+        run["segment"] = sliced
+
+    def commit_headless_audio_runs(
+        self,
+        sink_scene,
+        cutoff_at_sink: bool = False,
+        envelope: list[tuple[float, float]] | None = None,
+    ) -> None:
+        if sink_scene is None or sink_scene.window is not None:
+            return
+        self._finalize_active_audio_run(cutoff_at_sink=cutoff_at_sink)
+        if not self._audio_runs:
+            return
+        fw = getattr(sink_scene, "file_writer", None)
+        if fw is None or getattr(sink_scene, "skip_animations", False):
+            self._audio_runs.clear()
+            return
+        for run in self._audio_runs:
+            seg = run.get("segment")
+            if seg is None or len(seg) <= 0:
+                continue
+            scene_time = run["start_sink"] - getattr(fw, "audio_time_offset", 0.0)
+            if envelope:
+                seg = _scale_audio_segment_by_envelope(seg, scene_time, envelope)
+            gain_bg = run["gain_to_background"]
+            if hasattr(fw, "audio_events"):
+                fw.audio_events.append((scene_time, seg, gain_bg))
+                self._tracked_fw_events.append(fw.audio_events[-1])
+            if not hasattr(fw, "audio_segment") and hasattr(fw, "create_audio_segment"):
+                fw.create_audio_segment()
+            fw.add_audio_segment(
+                seg,
+                scene_time - getattr(fw, "audio_time_offset", 0.0),
+                gain_bg,
+            )
+        self._audio_runs.clear()
+
+    def set_audio_scene(
+        self,
+        scene,
+        gain: float | None = None,
+        gain_to_background: float | None = None,
+    ) -> None:
+        self._audio_sink_scene = scene
+        self._audio_gain = gain
+        self._audio_gain_to_background = gain_to_background
+        if self._scene is not None:
+            self._scene._scene_source_interactive_audio = bool(
+                scene is not None and scene.window is not None
+            )
+        if scene is not None:
+            if scene.window is None:
+                self._pending_sound_events.clear()
+                self._audio_runs.clear()
+                self._active_audio_run = None
+                if self._scene is not None and getattr(self._scene.file_writer, "includes_sound", False):
+                    fw = getattr(scene, "file_writer", None)
+                    if fw is not None:
+                        if not hasattr(fw, "audio_segment") and hasattr(fw, "create_audio_segment"):
+                            fw.create_audio_segment()
+                        fw.includes_sound = True
+                self._start_audio_run()
+            else:
+                self.flush_sound_events(target_time=self.time)
+
+    def remove_audio(self, envelope: list[tuple[float, float]] | None = None) -> None:
+        sink = self._audio_sink_scene
+        if sink is not None and sink.window is None:
+            self.commit_headless_audio_runs(sink, cutoff_at_sink=True, envelope=envelope)
+        self._audio_sink_scene = None
+        self._pending_sound_events.clear()
+        self._audio_runs.clear()
+        self._active_audio_run = None
+        if self._scene is not None:
+            self._scene._scene_source_interactive_audio = False
+        if sink is None:
+            return
+        if sink.window is not None:
+            _stop_video_audio_in_scene(sink, self._tracked_fw_events, self._tracked_processes)
+        self._tracked_fw_events.clear()
+        self._tracked_processes.clear()
+
+    def _get_sliced_sound_file(
+        self,
+        sound_file: str,
+        start_ms: int,
+        speed: float = 1.0,
+    ) -> str | None:
+        key = (sound_file, start_ms, round(float(speed), 6))
+        if key in self._sliced_sound_cache:
+            return self._sliced_sound_cache[key]
+        try:
+            from pydub import AudioSegment
+            from manimlib.utils.sounds import get_full_sound_file_path
+            seg = AudioSegment.from_file(get_full_sound_file_path(sound_file))
+        except Exception:
+            return None
+        if start_ms >= len(seg):
+            return None
+        sliced = seg[start_ms:]
+        sliced = _scale_audio_segment_speed(sliced, speed)
+        if sliced is None or len(sliced) <= 0:
+            return None
+        wav_path = _export_audio_segment_wav(sliced)
+        self._sliced_sound_cache[key] = wav_path
+        return wav_path
+
+    def flush_sound_events(self, target_time: float | None = None) -> None:
+        sink = self._audio_sink_scene
+        if sink is None:
+            return
+        if sink.window is None:
+            if self._scene is not None and getattr(self._scene.file_writer, "includes_sound", False):
+                fw = getattr(sink, "file_writer", None)
+                if fw is not None:
+                    if not hasattr(fw, "audio_segment") and hasattr(fw, "create_audio_segment"):
+                        fw.create_audio_segment()
+                    fw.includes_sound = True
+            return
+        if not self._pending_sound_events:
+            return
+        speed = float(self.playback_speed)
+        if speed == 0.0:
+            return
+        events = list(self._pending_sound_events)
+        self._pending_sound_events.clear()
+        ref_time = self.time if target_time is None else float(target_time)
+        for sound_file, event_time, ev_gain, ev_gain_bg in events:
+            gain = self._audio_gain if self._audio_gain is not None else ev_gain
+            gain_bg = (
+                self._audio_gain_to_background
+                if self._audio_gain_to_background is not None
+                else ev_gain_bg
+            )
+            if target_time is not None and event_time < ref_time - 1e-6:
+                start_ms = int(round((ref_time - event_time) * 1000))
+                sliced_path = self._get_sliced_sound_file(sound_file, start_ms, speed=speed)
+                if sliced_path is not None:
+                    _add_tracked_sound(
+                        sink,
+                        sliced_path,
+                        0.0,
+                        gain,
+                        gain_bg,
+                        self._tracked_fw_events,
+                        self._tracked_processes,
+                    )
+            else:
+                offset = (event_time - ref_time) / abs(speed)
+                if sink.get_time() + offset < 0:
+                    offset = -sink.get_time()
+                if abs(speed - 1.0) > 1e-6 or speed < 0:
+                    scaled_path = self._get_sliced_sound_file(sound_file, 0, speed=speed)
+                    if scaled_path is None:
+                        continue
+                    sound_to_play = scaled_path
+                else:
+                    sound_to_play = sound_file
+                _add_tracked_sound(
+                    sink,
+                    sound_to_play,
+                    offset,
+                    gain,
+                    gain_bg,
+                    self._tracked_fw_events,
+                    self._tracked_processes,
+                )
+
+    def set_time(self, time: float) -> None:
+        target = max(0.0, float(time))
+        current = self.time
+        sink = self._audio_sink_scene
+        is_headless_sink = sink is not None and sink.window is None
+        if is_headless_sink:
+            if (
+                self._active_audio_run is not None
+                and abs(float(sink.get_time()) - self._active_audio_run["start_sink"]) < 1e-6
+                and target >= current - 1e-9
+            ):
+                pass
+            else:
+                self._finalize_active_audio_run(cutoff_at_sink=True)
+        self._suppress_audio_flush = True
+        try:
+            if target < current - 1e-9:
+                self._restart_scene()
+                current = 0.0
+            dt = target - current
+            if dt > 1e-9:
+                was_paused = self._paused
+                self._paused = False
+                try:
+                    self.advance(dt)
+                finally:
+                    self._paused = was_paused
+            elif self._latest_frame is None:
+                self.capture_frame()
+        finally:
+            self._suppress_audio_flush = False
+        if is_headless_sink:
+            if self._active_audio_run is not None:
+                self._active_audio_run["start_sub"] = float(self.time)
+            else:
+                self._start_audio_run()
+        self.flush_sound_events(target_time=target)
+
+    def close(self) -> None:
+        self._stop_worker()
+        if getattr(self, "_capture_pending", False):
+            from manimlib.camera.camera import PENDING_CAPTURES
+            self._capture_pending = False
+            if self in PENDING_CAPTURES:
+                PENDING_CAPTURES.remove(self)
+        if self._scene is not None:
+            try:
+                self._scene.stop_sound_processes()
+            except Exception:
+                pass
+
+
+class SceneGpuTexture(Texture):
+    """GPU texture updated via direct GPU-to-GPU copy from the embedded scene's camera."""
+
+    def __init__(self, source: SceneVideoFrames, gpu: Gpu):
+        import wgpu
+
+        self.gpu = gpu
+        self.video = source.video
+        self.width = int(self.video.width)
+        self.height = int(self.video.height)
+        self.copied_index = -1
+        self.texture = gpu.device.create_texture(
+            size=(self.width, self.height, 1),
+            dimension=wgpu.TextureDimension.d2,
+            format=wgpu.TextureFormat.rgba8unorm,
+            usage=wgpu.TextureUsage.TEXTURE_BINDING | wgpu.TextureUsage.COPY_DST,
+        )
+        super().__init__(source, stack_view(self.texture))
+
+    def accepts(self, source) -> bool:
+        return (
+            source is self.source
+            and int(self.video.width) == self.width
+            and int(self.video.height) == self.height
+        )
+
+    def refresh(self) -> None:
+        latest = self.video.latest_index
+        if latest < 0 or latest == self.copied_index:
+            return
+        self.video.ensure_captured()
+        scene = self.video.scene
+        if scene is None:
+            return
+        src_texture = scene.camera.color_texture
+        if src_texture is None:
+            return
+        encoder = self.gpu.device.create_command_encoder()
+        encoder.copy_texture_to_texture(
+            {"texture": src_texture, "mip_level": 0, "origin": (0, 0, 0)},
+            {"texture": self.texture, "mip_level": 0, "origin": (0, 0, 0)},
+            (self.width, self.height, 1),
+        )
+        self.gpu.queue.submit([encoder.finish()])
+        self.copied_index = latest
+
+
+class SceneVideoFrames(VideoFrames):
+    """VideoFrames that prefers zero-copy GPU texture transfer when sharing a Gpu."""
+
+    def __init__(self, video: SceneVideoSource, loaded: int = -1, layers: np.ndarray | None = None):
+        super().__init__(video, loaded=loaded, layers=layers)
+        self._gpu_copied: bool | None = None
+
+    def copy(self) -> SceneVideoFrames:
+        copied = SceneVideoFrames(self.video, self.loaded, self.layers)
+        copied._gpu_copied = self._gpu_copied
+        return copied
+
+    def realize(self, gpu) -> object:
+        if self.video.gpu is gpu:
+            self._gpu_copied = True
+            return SceneGpuTexture(self, gpu)
+        self._gpu_copied = False
+        if self.loaded != self.video.latest_index:
+            super().load(self.video.latest_index)
+        return super().realize(gpu)
+
+    def load(self, index: int) -> None:
+        if self._gpu_copied is not False:
+            latest_index = self.video.latest_index
+            if latest_index >= 0:
+                self.loaded = latest_index
+            return
+        super().load(index)
+
+    def get_pixels(self, index: int) -> np.ndarray:
+        return self.video.get_frame(index)
 
 
 class VideoMobject(ImageMobject):
@@ -1207,6 +2409,7 @@ class VideoMobject(ImageMobject):
     uniform_dtype: np.dtype = uniform_block_dtype(
         *COMMON_UNIFORMS,
         ("frame", 1),
+        ("recover_alpha", 1),
     )
 
     def __init__(
@@ -1215,6 +2418,7 @@ class VideoMobject(ImageMobject):
         height: float = 4.0,
         time: float = 0.0,
         loop: bool = False,
+        playback_speed: float = 1.0,
         preload: bool | None = None,
         *,
         live: bool = False,
@@ -1225,9 +2429,32 @@ class VideoMobject(ImageMobject):
         flip_horizontal: bool = False,
         flip_vertical: bool = False,
         _browser_source: VideoSource | None = None,
+        _scene_source: SceneVideoSource | None = None,
         **kwargs,
     ):
+        self._scene_source = _scene_source
+        self._playback_updater = None
+        self._dispatching_event: bool = False
+        self._audio_scene = None
+        self._audio_gain: float | None = None
+        self._audio_gain_to_background: float | None = None
+        self._audio_last_video_time: float | None = None
+        self._audio_last_scene_time: float | None = None
+        self._audio_last_process = None
+        self._audio_prev_fw_state = None
+        self._audio_in_increment: bool = False
+        self._audio_loop_index: int = 0
+        self._audio_tracked_fw_events: list[tuple] = []
+        self._audio_tracked_processes: list = []
+        self._sync_volume_with_opacity: bool = False
+        self._audio_opacity_envelope: list[tuple[float, float]] = []
+        self._live_time_acc: float = 0.0
         self.loop = loop
+        self._playback_speed: float = float(playback_speed)
+        if not np.isfinite(self._playback_speed):
+            raise ValueError(f"playback_speed must be finite, got {playback_speed!r}")
+        if self._scene_source is not None:
+            self._scene_source.playback_speed = self._playback_speed
 
         # Used by normal video files.
         self._preload = preload
@@ -1248,7 +2475,129 @@ class VideoMobject(ImageMobject):
             **kwargs,
         )
 
+        self.uniforms["recover_alpha"] = 1.0 if self.is_scene else 0.0
         self.set_time(time)
+
+    def copy(self, deep: bool = False) -> Self:
+        result = super().copy(deep=deep)
+        result._audio_scene = None
+        result._sync_volume_with_opacity = False
+        result._audio_opacity_envelope = []
+        result._audio_tracked_fw_events = []
+        result._audio_tracked_processes = []
+        if result.is_scene and result._playback_updater is not None:
+            super(VideoMobject, result).remove_updater(result._playback_updater)
+            result._playback_updater = None
+        return result
+
+    @property
+    def loop(self) -> bool:
+        return self._loop
+
+    @loop.setter
+    def loop(self, value: bool) -> None:
+        self._loop = bool(value)
+        if getattr(self, "_scene_source", None) is not None:
+            self._scene_source.loop = self._loop
+
+    @property
+    def playback_speed(self) -> float:
+        return self._playback_speed
+
+    @playback_speed.setter
+    def playback_speed(self, value: float) -> None:
+        speed = float(value)
+        if not np.isfinite(speed):
+            raise ValueError(f"playback_speed must be finite, got {value!r}")
+        prev_speed = getattr(self, "_playback_speed", 1.0)
+        self._playback_speed = speed
+        if getattr(self, "_scene_source", None) is not None:
+            sink = self._scene_source._audio_sink_scene
+            is_headless = sink is not None and sink.window is None
+            if is_headless and abs(speed - prev_speed) > 1e-9:
+                self._scene_source._finalize_active_audio_run(cutoff_at_sink=True)
+                self._scene_source.playback_speed = speed
+                if speed != 0.0:
+                    self._scene_source._start_audio_run()
+            else:
+                self._scene_source.playback_speed = speed
+            return
+        if self.textures and self.source.browser_video is not None:
+            self.source.set_browser_playback_speed(speed)
+        if (
+            self._audio_scene is not None
+            and not self.live
+            and not self._audio_in_increment
+            and abs(speed - prev_speed) > 1e-9
+        ):
+            _stop_video_audio_in_scene(
+                self._audio_scene,
+                self._audio_tracked_fw_events,
+                self._audio_tracked_processes,
+            )
+            self._audio_last_scene_time = None
+            if speed != 0.0:
+                self._trigger_video_audio(self.get_time())
+
+    def set_playback_speed(self, playback_speed: float) -> Self:
+        """Set the playback speed multiplier (e.g. 2.0 for 2x, 0.5 for half, 0.0 to pause, <0 for reverse)."""
+        self.playback_speed = playback_speed
+        return self
+
+    @property
+    def is_scene(self) -> bool:
+        return self._scene_source is not None
+
+    @property
+    def scene(self):
+        if self._scene_source is not None:
+            return self._scene_source.scene
+        return None
+
+    @classmethod
+    def from_scene(
+        cls,
+        scene,
+        height: float = 4.0,
+        time: float = 0.0,
+        loop: bool = False,
+        playback_speed: float = 1.0,
+        auto_play: bool = True,
+        camera_config: dict | None = None,
+        scene_kwargs: dict | None = None,
+        flip: bool = False,
+        mirror: bool = False,
+        flip_horizontal: bool = False,
+        flip_vertical: bool = False,
+        **kwargs,
+    ) -> Self:
+        """Create a VideoMobject driven incrementally by a Manim Scene."""
+        source = SceneVideoSource(
+            scene,
+            loop=loop,
+            playback_speed=playback_speed,
+            camera_config=camera_config,
+            scene_kwargs=scene_kwargs,
+        )
+        mob = cls(
+            source.path,
+            height=height,
+            time=time,
+            loop=loop,
+            playback_speed=playback_speed,
+            flip=flip,
+            mirror=mirror,
+            flip_horizontal=flip_horizontal,
+            flip_vertical=flip_vertical,
+            _scene_source=source,
+            **kwargs,
+        )
+        mob._init_scene_event_listeners()
+        if auto_play:
+            mob.play_from(time)
+        else:
+            source.set_paused(True)
+        return mob
 
     @classmethod
     async def create(cls, filename: str, **kwargs):
@@ -1270,6 +2619,9 @@ class VideoMobject(ImageMobject):
         """
         Create the VideoFrames backing this mobject.
         """
+        if self._scene_source is not None:
+            return SceneVideoFrames(self._scene_source)
+
         if self.live:
             return VideoFrames(
                 VideoSource.get(
@@ -1317,7 +2669,7 @@ class VideoMobject(ImageMobject):
 
         For live sources this is the latest frame received from the device.
         """
-        if self.source.live:
+        if self.source.live or self.is_scene:
             return max(
                 0,
                 self.source.latest_index,
@@ -1352,6 +2704,271 @@ class VideoMobject(ImageMobject):
         )
 
     # ======================================================================
+    # Audio setup
+    # ======================================================================
+
+    def _get_source_audio_segment(self):
+        if self.is_scene or self.live:
+            return None
+        source = self.source
+        if getattr(source, "_audio_checked", False):
+            return getattr(source, "_audio_segment", None)
+        source._audio_checked = True
+        source._audio_segment = None
+        source._audio_wav_cache = {}
+        path = getattr(source, "path", None)
+        if not path or not os.path.exists(path):
+            return None
+        try:
+            if av is not None:
+                with av.open(path) as container:
+                    if not container.streams.audio:
+                        return None
+            from pydub import AudioSegment
+            seg = AudioSegment.from_file(path)
+            if len(seg) > 0:
+                source._audio_segment = seg
+        except Exception:
+            source._audio_segment = None
+        return source._audio_segment
+
+    def _get_audio_segment_from(self, start_time: float):
+        seg = self._get_source_audio_segment()
+        if seg is None:
+            return None, 0
+        speed = float(self._playback_speed)
+        if speed == 0.0:
+            return None, 0
+        duration = seg.duration_seconds
+        if duration <= 0:
+            return None, 0
+        t = float(start_time)
+        if self.loop:
+            t = t % duration
+        if speed < 0:
+            if t <= 1e-6:
+                if not self.loop:
+                    return None, 0
+                t = duration
+            end_ms = min(len(seg), max(0, int(round(t * 1000))))
+            if end_ms <= 0:
+                return None, 0
+            sliced = seg[:end_ms]
+            scaled = _scale_audio_segment_speed(sliced, speed)
+            return scaled, end_ms
+        if t < 0 or t >= duration - 1e-6:
+            return None, 0
+        start_ms = max(0, int(round(t * 1000)))
+        if start_ms >= len(seg):
+            return None, 0
+        sliced = seg if start_ms == 0 else seg[start_ms:]
+        scaled = _scale_audio_segment_speed(sliced, speed)
+        return scaled, start_ms
+
+    def _get_audio_wav_from(self, start_time: float) -> str | None:
+        sliced, start_ms = self._get_audio_segment_from(start_time)
+        if sliced is None:
+            return None
+        cache = self.source._audio_wav_cache
+        key = (start_ms, round(float(self._playback_speed), 6))
+        if key in cache and os.path.exists(cache[key]):
+            return cache[key]
+        wav_path = _export_audio_segment_wav(sliced)
+        cache[key] = wav_path
+        return wav_path
+
+    @staticmethod
+    def _audio_mix_goes_nowhere(scene) -> bool:
+        """Whether this video's sound, added to scene, would only be mixed into a dead track"""
+        interactive = scene.window is not None or getattr(scene, "_scene_source_interactive_audio", False)
+        return not interactive and _audio_goes_nowhere(scene)
+
+    def _trigger_video_audio(self, start_video_time: float, time_offset: float = 0.0) -> None:
+        scene = self._audio_scene
+        if scene is None or self.is_scene or self.live:
+            return
+
+        target_scene_time = scene.get_time() + float(time_offset)
+        if target_scene_time < 0:
+            time_offset = -scene.get_time()
+            target_scene_time = 0.0
+
+        interactive_audio = (
+            scene.window is not None
+            or getattr(scene, "_scene_source_interactive_audio", False)
+        )
+        if interactive_audio:
+            wav_path = self._get_audio_wav_from(start_video_time)
+            if wav_path is None:
+                return
+        else:
+            if _audio_goes_nowhere(scene):
+                return
+            sliced, _ = self._get_audio_segment_from(start_video_time)
+            if sliced is None:
+                return
+
+        # If replacing an audio event triggered at the exact same scene timestamp
+        # (e.g. setup_audio() followed immediately by set_time() or play_from()),
+        # undo the previous one cleanly.
+        if (
+            self._audio_last_scene_time is not None
+            and abs(target_scene_time - self._audio_last_scene_time) < 1e-6
+        ):
+            if interactive_audio:
+                proc = self._audio_last_process
+                if proc is not None and proc.poll() is None:
+                    try:
+                        proc.terminate()
+                    except Exception:
+                        pass
+                if getattr(scene, "_interactive_sound_events", None):
+                    scene._interactive_sound_events.pop()
+            elif self._audio_prev_fw_state is not None:
+                fw = scene.file_writer
+                prev_inc, prev_seg, prev_ev_len = self._audio_prev_fw_state
+                fw.includes_sound = prev_inc
+                if prev_seg is not None:
+                    fw.audio_segment = prev_seg
+                if hasattr(fw, "audio_events"):
+                    del fw.audio_events[prev_ev_len:]
+
+        if not interactive_audio:
+            fw = scene.file_writer
+            self._audio_prev_fw_state = (
+                getattr(fw, "includes_sound", False),
+                getattr(fw, "audio_segment", None),
+                len(getattr(fw, "audio_events", [])),
+            )
+            self._audio_last_process = None
+            if not getattr(scene, "skip_animations", False):
+                seg_to_add = sliced
+                if self._audio_gain:
+                    seg_to_add = seg_to_add.apply_gain(self._audio_gain)
+                scene_time = target_scene_time - getattr(fw, "audio_time_offset", 0.0)
+                if hasattr(fw, "audio_events"):
+                    fw.audio_events.append((scene_time, seg_to_add, self._audio_gain_to_background))
+                    self._audio_tracked_fw_events.append(fw.audio_events[-1])
+                fw.add_audio_segment(
+                    seg_to_add,
+                    scene_time - getattr(fw, "audio_time_offset", 0.0),
+                    self._audio_gain_to_background,
+                )
+        else:
+            self._audio_prev_fw_state = None
+            prev_proc_len = len(getattr(scene, "_active_sound_processes", []))
+            scene.add_sound(
+                wav_path,
+                time_offset=time_offset,
+                gain=self._audio_gain,
+                gain_to_background=self._audio_gain_to_background,
+            )
+            procs = getattr(scene, "_active_sound_processes", [])
+            if len(procs) > prev_proc_len:
+                self._audio_last_process = procs[-1]
+                self._audio_tracked_processes.append(procs[-1])
+
+        self._audio_last_scene_time = target_scene_time
+        self._audio_last_video_time = float(start_video_time)
+        duration = self.get_duration()
+        if duration > 0:
+            self._audio_loop_index = int((float(start_video_time) + 1e-6) // duration)
+
+    def _record_audio_opacity(self, opacity: float | None = None, step: bool = False) -> None:
+        if not self._sync_volume_with_opacity or self._audio_scene is None:
+            return
+        t = float(self._audio_scene.get_time())
+        op = float(np.clip(self.get_opacity() if opacity is None else opacity, 0.0, 1.0))
+        env = self._audio_opacity_envelope
+        if step and env and t > env[-1][0] + 1e-6:
+            env.append((t, env[-1][1]))
+        env.append((t, op))
+
+    def get_opacity(self) -> float:
+        return float(np.mean(self.data["opacity"][:, 0]))
+
+    def set_opacity(self, opacity: float, recurse: bool = True):
+        res = super().set_opacity(opacity, recurse=recurse)
+        self._record_audio_opacity(step=True)
+        return res
+
+    def setup_audio(
+        self,
+        scene: Scene,
+        gain: float | None = None,
+        gain_to_background: float | None = None,
+        sync_volume_with_opacity: bool = False,
+    ) -> Self:
+        """
+        Attach this VideoMobject's audio (if any) to `scene`.
+
+        Supports local video files and Scene-backed videos (`VideoMobject.from_scene`),
+        including `loop=True` and `set_time(...)`.
+
+        If `sync_volume_with_opacity=True`, audio amplitude scales linearly with
+        the mobject's opacity (e.g. during `FadeIn`, `FadeOut`, or `set_opacity`).
+        """
+        self._audio_scene = scene
+        self._audio_gain = gain
+        self._audio_gain_to_background = gain_to_background
+        self._sync_volume_with_opacity = bool(sync_volume_with_opacity)
+        self._audio_opacity_envelope.clear()
+
+        if self._sync_volume_with_opacity or self.is_scene:
+            _register_file_writer_envelope_hook(scene, self)
+        if self._sync_volume_with_opacity:
+            self._record_audio_opacity()
+
+        if self.is_scene:
+            self._scene_source.set_audio_scene(
+                scene,
+                gain=gain,
+                gain_to_background=gain_to_background,
+            )
+            return self
+
+        if self.live or getattr(scene, "skip_animations", False):
+            return self
+
+        if self._audio_mix_goes_nowhere(scene):
+            return self
+
+        if self._get_source_audio_segment() is None:
+            return self
+
+        self._trigger_video_audio(self.get_time())
+        return self
+
+    def remove_audio(self) -> Self:
+        """
+        Detach this VideoMobject's audio from its scene and cut off any
+        currently playing or future scheduled audio from this video.
+        """
+        envelope = list(self._audio_opacity_envelope) if self._sync_volume_with_opacity else None
+        self._sync_volume_with_opacity = False
+        self._audio_opacity_envelope.clear()
+        if self.is_scene:
+            self._scene_source.remove_audio(envelope=envelope)
+            self._audio_scene = None
+            return self
+
+        scene = self._audio_scene
+        self._audio_scene = None
+        if scene is not None:
+            _stop_video_audio_in_scene(
+                scene,
+                self._audio_tracked_fw_events,
+                self._audio_tracked_processes,
+            )
+        self._audio_tracked_fw_events.clear()
+        self._audio_tracked_processes.clear()
+        self._audio_last_process = None
+        self._audio_last_scene_time = None
+        self._audio_last_video_time = None
+        self._audio_prev_fw_state = None
+        return self
+
+    # ======================================================================
     # Time/frame control
     # ======================================================================
 
@@ -1365,6 +2982,12 @@ class VideoMobject(ImageMobject):
         For live sources, Manim's time does not control the device. Instead,
         this method simply refreshes the texture with the latest frame.
         """
+        if self.is_scene:
+            self._scene_source.set_time(time)
+            self.uniforms["frame"] = max(0, self._scene_source.latest_index)
+            self.frames.load(self._scene_source.latest_index)
+            return self
+
         if self.live:
             self.uniforms["frame"] = max(
                 0,
@@ -1377,56 +3000,158 @@ class VideoMobject(ImageMobject):
             self.source.request_frame(
                 round(time * float(self.source.frame_rate))
             )
+            if self._audio_scene is not None and not self._audio_in_increment:
+                self._trigger_video_audio(time)
             return self
 
-        return self.set_frame(
+        res = self.set_frame(
             time
             * float(
                 self.source.frame_rate
             )
         )
+        if self._audio_scene is not None and not self._audio_in_increment:
+            self._trigger_video_audio(time)
+        return res
 
     def increment_time(
         self,
         dt: float,
     ):
         """
-        Advance a normal video.
+        Advance a video by `dt * playback_speed`.
 
-        For live sources, dt is deliberately ignored because the capture
-        device has its own clock.
+        For live sources, `playback_speed == 0` freezes the current frame and
+        `0 < |playback_speed| < 1` throttles updates.
         """
+        speed = self._playback_speed
+        scaled_dt = dt * speed
+
+        if self.is_scene:
+            if abs(scaled_dt) <= 1e-9:
+                return self
+            if scaled_dt > 0:
+                self._scene_source.advance(scaled_dt)
+            else:
+                target = max(0.0, self._scene_source.time + scaled_dt)
+                self._scene_source.set_time(target)
+            self.uniforms["frame"] = max(0, self._scene_source.latest_index)
+            self.frames.load(self._scene_source.latest_index)
+            return self
+
         if self.live:
+            if speed == 0.0:
+                return self
+            if 0.0 < abs(speed) < 1.0:
+                self._live_time_acc += dt * abs(speed)
+                frame_period = 1.0 / max(1.0, float(self.source.frame_rate))
+                if self._live_time_acc < frame_period:
+                    return self
+                self._live_time_acc %= frame_period
             self.frames.load(
                 self.source.latest_index
             )
             return self
 
         if self.source.browser_video is not None:
+            if speed < 0.0:
+                new_time = self.get_time() + scaled_dt
+                self.set_time(new_time)
+                return self
             self.source.update_browser_playback()
             self.frames.load(self.source.latest_index)
             return self
 
-        return self.set_time(
-            self.get_time() + dt
+        prev_time = self.get_time()
+        new_time = prev_time + scaled_dt
+        self._audio_in_increment = True
+        try:
+            res = self.set_time(new_time)
+        finally:
+            self._audio_in_increment = False
+
+        if self._audio_scene is not None and self.loop and speed != 0.0:
+            duration = self.get_duration()
+            if duration > 0:
+                actual_time = self.get_time()
+                loop_idx = int((actual_time + 1e-6) // duration)
+                if speed > 0 and loop_idx > self._audio_loop_index:
+                    self._audio_loop_index = loop_idx
+                    wrapped = max(0.0, actual_time - loop_idx * duration)
+                    self._trigger_video_audio(0.0, time_offset=-(wrapped / speed))
+                    self._audio_loop_index = loop_idx
+                elif speed < 0 and loop_idx < self._audio_loop_index:
+                    self._audio_loop_index = loop_idx
+                    wrapped = max(0.0, (loop_idx + 1) * duration - actual_time)
+                    self._trigger_video_audio(duration, time_offset=-(wrapped / abs(speed)))
+                    self._audio_loop_index = loop_idx
+        return res
+
+    def _sync_scene_pause_state(self) -> None:
+        if not self.is_scene:
+            return
+        updater_active = (
+            not self.updating_suspended
+            and self._playback_updater is not None
+            and self._playback_updater in self.get_updaters()
         )
+        self._scene_source.set_paused(not updater_active)
+
+    def add_updater(self, update_func, call: bool = True):
+        res = super().add_updater(update_func, call=call)
+        self._sync_scene_pause_state()
+        return res
+
+    def remove_updater(self, update_func):
+        res = super().remove_updater(update_func)
+        self._sync_scene_pause_state()
+        return res
+
+    def clear_updaters(self, recurse: bool = True):
+        res = super().clear_updaters(recurse=recurse)
+        self._sync_scene_pause_state()
+        return res
+
+    def suspend_updating(self, recurse: bool = True):
+        res = super().suspend_updating(recurse=recurse)
+        self._sync_scene_pause_state()
+        return res
+
+    def resume_updating(self, recurse: bool = True, call_updater: bool = True):
+        res = super().resume_updating(recurse=recurse, call_updater=call_updater)
+        self._sync_scene_pause_state()
+        return res
 
     def play_from(
         self,
         time: float = 0.0,
+        playback_speed: float | None = None,
     ):
         """
         Start playback.
 
         For live sources this simply installs a refresh updater.
         """
+        if playback_speed is not None:
+            self.playback_speed = playback_speed
+
+        if self.is_scene:
+            if abs(time - self.get_time()) > 1e-9:
+                self.set_time(time)
+            if self._playback_updater is None:
+                self._playback_updater = lambda mob, dt: mob.increment_time(dt)
+            if self._playback_updater in self.get_updaters():
+                super().remove_updater(self._playback_updater)
+            self._scene_source.set_paused(False)
+            return self.add_updater(self._playback_updater, call=False)
+
         if self.live:
             return self.add_updater(
                 lambda mob, dt: mob.increment_time(dt)
             )
 
         if self.source.browser_video is not None:
-            self.source.start_browser_playback(time)
+            self.source.start_browser_playback(time, playback_speed=self._playback_speed)
             return self.add_updater(
                 lambda mob, dt: mob.increment_time(dt)
             )
@@ -1457,9 +3182,9 @@ class VideoMobject(ImageMobject):
             )
 
         if run_time is None:
-            run_time = abs(
-                time - self.get_time()
-            )
+            speed = abs(self._playback_speed)
+            diff = abs(time - self.get_time())
+            run_time = diff / speed if speed > 1e-9 else diff
 
         return self.animate(
             run_time=run_time,
@@ -1476,6 +3201,10 @@ class VideoMobject(ImageMobject):
         For live sources the frame number is controlled by the capture
         device, so this operation simply refreshes the latest frame.
         """
+        if self.is_scene:
+            self.frames.load(self._scene_source.latest_index)
+            return self
+
         if self.live:
             self.frames.load(
                 self.source.latest_index
@@ -1497,6 +3226,7 @@ class VideoMobject(ImageMobject):
         self.frames.load(
             self.frame_index
         )
+        self._record_audio_opacity()
 
         return self
 
@@ -1506,6 +3236,9 @@ class VideoMobject(ImageMobject):
 
         A live source has no meaningful timeline controlled by Manim.
         """
+        if self.is_scene:
+            return self._scene_source.time
+
         if self.live:
             return 0.0
 
@@ -1569,9 +3302,19 @@ class VideoMobject(ImageMobject):
             **kwargs,
         )
 
+        if hasattr(mobject1, "_playback_speed") and hasattr(mobject2, "_playback_speed"):
+            self._playback_speed = float(
+                (1.0 - alpha) * mobject1._playback_speed + alpha * mobject2._playback_speed
+            )
+            if getattr(self, "_scene_source", None) is not None:
+                self._scene_source.playback_speed = self._playback_speed
+            elif self.textures and self.source.browser_video is not None:
+                self.source.set_browser_playback_speed(self._playback_speed)
+
         self.frames.load(
             self.frame_index
         )
+        self._record_audio_opacity()
 
         return self
 
@@ -1583,6 +3326,146 @@ class VideoMobject(ImageMobject):
         return Image.fromarray(
             self.get_pixels(),
             mode="RGBA",
+        )
+
+    # ======================================================================
+    # Embedded scene interactive event forwarding
+    # ======================================================================
+
+    def _init_scene_event_listeners(self) -> None:
+        self.add_mouse_motion_listner(self._on_scene_mouse_motion)
+        self.add_mouse_press_listner(self._on_scene_mouse_press)
+        self.add_mouse_release_listner(self._on_scene_mouse_release)
+        self.add_mouse_drag_listner(self._on_scene_mouse_drag)
+        self.add_mouse_scroll_listner(self._on_scene_mouse_scroll)
+        self.add_key_press_listner(self._on_scene_key_press)
+        self.add_key_release_listner(self._on_scene_key_release)
+
+    def _map_point_to_scene(self, point: np.ndarray) -> np.ndarray:
+        scene = self.scene
+        if scene is None:
+            return np.zeros(3)
+        points = self.get_points()
+        p_ul, p_dl, p_ur = points[0], points[1], points[2]
+        vec_u = p_ur - p_ul
+        vec_v = p_dl - p_ul
+        uu = float(np.dot(vec_u, vec_u))
+        vv = float(np.dot(vec_v, vec_v))
+        rel = point - p_ul
+        u = float(np.dot(rel, vec_u)) / uu if uu > 1e-12 else 0.5
+        v = float(np.dot(rel, vec_v)) / vv if vv > 1e-12 else 0.5
+        coords = np.array([
+            (u - 0.5) * FRAME_WIDTH,
+            (0.5 - v) * FRAME_HEIGHT,
+            0.0,
+        ])
+        return scene.camera.frame.from_fixed_frame_point(coords, relative=False)
+
+    def _forward_scene_event(self, method_name: str, *args) -> None:
+        if not self.is_scene or getattr(VideoMobject, "_active_event_target", None) is not None:
+            return
+        scene = self.scene
+        if scene is None:
+            return
+        VideoMobject._active_event_target = self
+        had_window = scene.window is not None
+        if not had_window:
+            scene.window = _InnerWindowProxy(scene)
+        try:
+            getattr(scene, method_name)(*args)
+        finally:
+            if not had_window:
+                scene.window = None
+            VideoMobject._active_event_target = None
+        self._scene_source.capture_frame()
+        self.uniforms["frame"] = max(0, self._scene_source.latest_index)
+        self.frames.load(self._scene_source.latest_index)
+
+    def _on_scene_mouse_motion(self, mob, event_data: dict):
+        if getattr(VideoMobject, "_active_event_target", None) is not None:
+            return None
+        point = event_data["point"]
+        d_point = event_data["d_point"]
+        inner_point = self._map_point_to_scene(point)
+        inner_d_point = self._map_point_to_scene(point + d_point) - inner_point
+        self._forward_scene_event("on_mouse_motion", inner_point, inner_d_point)
+        return False
+
+    def _on_scene_mouse_press(self, mob, event_data: dict):
+        if getattr(VideoMobject, "_active_event_target", None) is not None:
+            return None
+        inner_point = self._map_point_to_scene(event_data["point"])
+        self._forward_scene_event(
+            "on_mouse_press",
+            inner_point,
+            event_data["button"],
+            event_data["mods"],
+        )
+        return False
+
+    def _on_scene_mouse_release(self, mob, event_data: dict):
+        if getattr(VideoMobject, "_active_event_target", None) is not None:
+            return None
+        inner_point = self._map_point_to_scene(event_data["point"])
+        self._forward_scene_event(
+            "on_mouse_release",
+            inner_point,
+            event_data["button"],
+            event_data["mods"],
+        )
+        return False
+
+    def _on_scene_mouse_drag(self, mob, event_data: dict):
+        if getattr(VideoMobject, "_active_event_target", None) is not None:
+            return None
+        point = event_data["point"]
+        d_point = event_data["d_point"]
+        inner_point = self._map_point_to_scene(point)
+        inner_d_point = self._map_point_to_scene(point + d_point) - inner_point
+        self._forward_scene_event(
+            "on_mouse_drag",
+            inner_point,
+            inner_d_point,
+            event_data["buttons"],
+            event_data["modifiers"],
+        )
+        return False
+
+    def _on_scene_mouse_scroll(self, mob, event_data: dict):
+        if getattr(VideoMobject, "_active_event_target", None) is not None:
+            return None
+        scene = self.scene
+        if scene is None:
+            return None
+        point = event_data["point"]
+        offset = event_data["offset"]
+        inner_point = self._map_point_to_scene(point)
+        inner_offset = self._map_point_to_scene(point + offset) - inner_point
+        px_per_unit = (
+            scene.camera.get_pixel_height()
+            / max(1e-6, scene.camera.get_frame_height())
+        )
+        self._forward_scene_event(
+            "on_mouse_scroll",
+            inner_point,
+            inner_offset,
+            float(inner_offset[0] * px_per_unit),
+            float(inner_offset[1] * px_per_unit),
+        )
+        return False
+
+    def _on_scene_key_press(self, mob, event_data: dict) -> None:
+        self._forward_scene_event(
+            "on_key_press",
+            event_data["symbol"],
+            event_data["modifiers"],
+        )
+
+    def _on_scene_key_release(self, mob, event_data: dict) -> None:
+        self._forward_scene_event(
+            "on_key_release",
+            event_data["symbol"],
+            event_data["modifiers"],
         )
 
 

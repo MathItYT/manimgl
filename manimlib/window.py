@@ -17,6 +17,7 @@ from manimlib.constants import FRAME_SHAPE
 from manimlib.event_keys import Keys
 from manimlib.event_keys import Mods
 from manimlib.renderer.gpu import Gpu
+from manimlib.renderer.gpu import prefer_vulkan
 from manimlib.renderer.shader_source import read_shader_file
 
 from typing import TYPE_CHECKING
@@ -108,8 +109,15 @@ class Window(object):
         self.undrawn_event = True
         self.render_size = DEFAULT_RESOLUTION if sys.platform == "emscripten" else None
 
+        # In the browser, no size means the page sizes the canvas itself, see
+        # follow_canvas_attributes
+        self.follows_canvas_attributes = sys.platform == "emscripten" and size is None
+        self.attribute_size: Optional[tuple[int, int]] = None
+
         if sys.platform == "emscripten":
             self.canvas = PyodideRenderCanvas(canvas_id, size=size, update_mode="manual")
+            if self.follows_canvas_attributes:
+                self.follow_canvas_attributes()
             self.canvas.request_draw(self.draw)
             self.context = self.canvas.get_context("wgpu")
             self.gpu = Gpu(adapter=adapter, device=device)
@@ -120,6 +128,8 @@ class Window(object):
             # Asking about monitors needs glfw started, which creating the canvas would otherwise
             # be what did
             glfw.init()
+            # Before the canvas, whose context is what would otherwise create wgpu's instance
+            prefer_vulkan()
             monitor = self.get_monitor(monitor_index)
             self.canvas = RenderCanvas(
                 size=size or self.get_default_size(monitor, full_screen),
@@ -273,27 +283,19 @@ class Window(object):
                     return;
                 }
 
-                let cachedRect = null;
-                const updateRect = () => {
-                    cachedRect = canvas.getBoundingClientRect();
-                };
-                updateRect();
-                window.addEventListener("resize", updateRect, { passive: true });
-                if (canvas.ownerDocument && canvas.ownerDocument.defaultView && canvas.ownerDocument.defaultView !== window) {
-                    canvas.ownerDocument.defaultView.addEventListener("resize", updateRect, { passive: true });
-                }
-
+                // Where the canvas is shown, measured afresh with every event rather than
+                // kept: the page may resize or move it without the window resizing, as on
+                // going full screen, where the canvas is refitted only after the window's
+                // resize has come and gone, and a kept rectangle would then be the old one
                 const update = (event) => {
-                    if (!cachedRect) {
-                        cachedRect = canvas.getBoundingClientRect();
-                    }
+                    const rect = canvas.getBoundingClientRect();
                     canvas.__manimPointer = {
                         clientX: event.clientX,
                         clientY: event.clientY,
-                        left: cachedRect.left,
-                        top: cachedRect.top,
-                        width: cachedRect.width,
-                        height: cachedRect.height,
+                        left: rect.left,
+                        top: rect.top,
+                        width: rect.width,
+                        height: rect.height,
                     };
                 };
 
@@ -315,6 +317,7 @@ class Window(object):
         so the frame is handed over and then asked for.
         """
         self.frame_view = frame_view
+        self.sync_canvas_attributes()
         width, height = self.get_size()
         if width > 0 and height > 0:
             self.canvas.force_draw()
@@ -400,7 +403,44 @@ class Window(object):
         Hands whatever the window has to say to the handlers below, and notices if it has been
         closed. A canvas would do this from its own loop, which manim does not run.
         """
+        self.sync_canvas_attributes()
         self.canvas._process_events()
+
+    def follow_canvas_attributes(self) -> None:
+        """
+        Leaves the canvas's size to the page, which sets it through the element's width and
+        height attributes, and draws that many pixels, displayed one to one.
+
+        Left to itself, rendercanvas sizes the canvas from how large CSS lays it out, writing
+        a width and height into its style where there are none, and sets the attributes from
+        that. Here it is the other way about, so its watch over the layout is taken off, and
+        it is told the size each time the attributes are found to have changed, see
+        sync_canvas_attributes.
+        """
+        view = self.canvas._js_view
+        view._resizeObserver.disconnect()
+        # What the watch would have said on seeing a size, that the canvas has one, which
+        # together with being on screen is what makes it count as visible
+        view._updateVisibleBitmask(2, True)
+        self.sync_canvas_attributes()
+
+    def sync_canvas_attributes(self) -> None:
+        """
+        Where the page sizes the canvas, tells rendercanvas of any change to it. Changing
+        either attribute clears what the canvas shows, so it also counts as something still to
+        be drawn, see has_undrawn_event.
+        """
+        if not self.follows_canvas_attributes:
+            return
+        element = self.canvas._canvas_element
+        if element is None:
+            return
+        size = (int(element.width), int(element.height))
+        if size == self.attribute_size or 0 in size:
+            return
+        self.attribute_size = size
+        self.canvas._on_resize(*size, 1.0)
+        self.note_event()
 
     @property
     def is_closing(self) -> bool:
@@ -659,12 +699,18 @@ if sys.platform == "emscripten":
     async def run_scene_from_class(
         scene_class: type[Scene],
         canvas_id: str,
-        size: tuple[int, int] = (1920, 1080),
+        size: tuple[int, int] | None = (1920, 1080),
         window: Window | None = None,
         adapter=None,
         device=None,
     ) -> Scene:
-        """Build a Manim scene in an HTML canvas without blocking the caller."""
+        """
+        Build a Manim scene in an HTML canvas without blocking the caller.
+
+        With a size, the canvas is laid out at that size. With none, the page sizes it itself,
+        through its width and height attributes, and may change them while the scene runs,
+        see Window.follow_canvas_attributes.
+        """
         import asyncio
 
         if window is None:

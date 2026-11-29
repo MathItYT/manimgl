@@ -3,10 +3,14 @@ from __future__ import annotations
 import wgpu
 import numpy as np
 
-from manimlib.renderer.gpu import Gpu, RenderPass
+from manimlib.renderer.gpu import Gpu, RenderPass, UNIFORM_BLOCKS, RECORDS
 from manimlib.renderer.material import Material
 from manimlib.renderer.post_process import MobjectPostProcessor
+from manimlib.renderer.shared_buffer import SharedBuffer
+from manimlib.utils import native as native_ops
 from manimlib.utils.iterables import batch_by_comparison
+from manimlib.utils.render_geometry import leader_bounds
+from manimlib.utils.render_geometry import order_leaders
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -15,6 +19,43 @@ if TYPE_CHECKING:
     from manimlib.renderer.drawing import Drawing
     from manimlib.renderer.shared_buffer import SharedBuffer
 
+# Imported on first use, see Renderer.get_vfx_group, since importing it here would be circular
+CameraFrame = None
+
+
+def _exact_float(value) -> bool:
+    """Whether a z_index compares as a float64 just as it does as itself"""
+    if type(value) is float:
+        return True
+    return type(value) in (int, bool) and -2**53 <= value <= 2**53
+
+
+def native_leaders_order(
+    z: list,
+    bbs: list[np.ndarray],
+    fixed: list[bool],
+    owner: list[int],
+    r_extras: list[float],
+    camera: tuple[float, float, float] | None,
+    groups: list,
+) -> list[int] | None:
+    """
+    order_leaders of leader_bounds, worked out natively, see manimlib.utils.native: None for
+    what would not come out the same, z_indices which do not compare as float64s do and boxes
+    not held in float64, left to those two.
+    """
+    if not all(_exact_float(v) for v in z):
+        return None
+    if not all(bb.dtype == np.float64 for bb in bbs):
+        return None
+    numbers: dict[int, int] = {}
+    group_numbers = [
+        -1 if g is None else numbers.setdefault(id(g), len(numbers))
+        for g in groups
+    ]
+    return native_ops.leaders_order_from_bounds(
+        [float(v) for v in z], bbs, fixed, owner, r_extras, camera, group_numbers,
+    )
 
 FRAMES_BEFORE_BUNDLING = 2
 
@@ -57,9 +98,43 @@ class Renderer(object):
         self.leaders: list[Drawing] = []
         self.run_lengths: tuple = ()
         self.samples = gpu.samples
+        self.rebinds = 0
+        self.shared_buffers: dict[tuple, SharedBuffer] = dict()
+
+    def uniform_buffer(self, block_size: int) -> SharedBuffer:
+        return self.shared_buffer(
+            ("uniforms", block_size), self.gpu.mobject_layout, wgpu.BufferUsage.UNIFORM,
+            "min-uniform-buffer-offset-alignment", UNIFORM_BLOCKS * block_size,
+        )
+
+    def data_buffer(self, record_size: int) -> SharedBuffer:
+        layout, _ = self.gpu.bind_layouts()
+        return self.shared_buffer(
+            ("records", record_size), layout, wgpu.BufferUsage.STORAGE,
+            "min-storage-buffer-offset-alignment", RECORDS * record_size,
+        )
+
+    def shared_buffer(
+        self, key: tuple, layout: Any, usage: int, limit: str, first_capacity: int,
+    ) -> SharedBuffer:
+        if key not in self.shared_buffers:
+            self.shared_buffers[key] = SharedBuffer(
+                self.gpu, layout, usage, self.gpu.device.limits[limit], first_capacity, owner=self,
+            )
+        return self.shared_buffers[key]
+
+    def begin_writes(self) -> None:
+        for shared in self.shared_buffers.values():
+            shared.reset()
+
+    def end_writes(self) -> None:
+        for shared in self.shared_buffers.values():
+            shared.upload()
 
     def get_vfx_group(self, mob: Mobject) -> Mobject | None:
-        from manimlib.camera.camera_frame import CameraFrame
+        global CameraFrame
+        if CameraFrame is None:
+            from manimlib.camera.camera_frame import CameraFrame
         group = getattr(mob, "_vfx_group", None)
         if group is not None and not isinstance(group, CameraFrame) and getattr(group, "has_vfx", lambda: False)():
             return group
@@ -120,36 +195,30 @@ class Renderer(object):
             cam_c = frame.get_center()
             cam_cx, cam_cy = float(cam_c[0]), float(cam_c[1])
             inv_scale = 1.0 / max(float(frame.get_scale()), 1e-6)
+            camera = (cam_cx, cam_cy, inv_scale)
         else:
-            cam_cx = cam_cy = 0.0
-            inv_scale = 1.0
+            camera = None
 
-        bboxes: list[tuple[np.ndarray, np.ndarray] | None] = []
+        # The bounding box of every member with points, and which leader it belongs to,
+        # gathered into each leader's box by render_geometry.leader_bounds or natively
+        bbs: list[np.ndarray] = []
+        fixed: list[bool] = []
+        owner: list[int] = []
+        r_extras = [0.0] * n
         for idx_ldr, ldr in enumerate(leaders):
             members = ldr.members if ldr.members else (ldr,)
-            bmin: np.ndarray | None = None
-            bmax: np.ndarray | None = None
+            n_before = len(bbs)
             for d in members:
                 mob = d.mobject
                 if not mob.has_points():
                     continue
-                bb = mob.get_bounding_box()
-                mmin = bb[0][:2]
-                mmax = bb[2][:2]
-                is_fixed = (
+                bbs.append(mob.get_bounding_box())
+                fixed.append(
                     "is_fixed_in_frame" in mob.uniforms.array.dtype.names
                     and bool(mob.uniforms.array["is_fixed_in_frame"][0])
                 )
-                if frame is not None and not is_fixed:
-                    mmin = np.array([(mmin[0] - cam_cx) * inv_scale, (mmin[1] - cam_cy) * inv_scale])
-                    mmax = np.array([(mmax[0] - cam_cx) * inv_scale, (mmax[1] - cam_cy) * inv_scale])
-                if bmin is None:
-                    bmin = mmin.copy()
-                    bmax = mmax.copy()
-                else:
-                    np.minimum(bmin, mmin, out=bmin)
-                    np.maximum(bmax, mmax, out=bmax)
-            if bmin is not None:
+                owner.append(idx_ldr)
+            if len(bbs) > n_before:
                 r_extra = 0.0
                 grp = groups[idx_ldr]
                 if grp is not None and hasattr(grp, "get_vfx_list"):
@@ -158,53 +227,16 @@ class Renderer(object):
                         off = getattr(eff, "offset", None)
                         off_mag = float(np.hypot(off[0], off[1])) if off is not None else 0.0
                         r_extra = max(r_extra, (rad + off_mag) * 0.015)
-                bboxes.append((bmin - r_extra, bmax + r_extra))
-            else:
-                bboxes.append(None)
+                r_extras[idx_ldr] = r_extra
 
-        in_degree = [0] * n
-        adj: list[list[int]] = [[] for _ in range(n)]
-
-        for i in range(n):
-            bi = bboxes[i]
-            zi = leaders[i].mobject.z_index
-            for j in range(i + 1, n):
-                zj = leaders[j].mobject.z_index
-                bj = bboxes[j]
-                overlaps = (
-                    bi is not None and bj is not None
-                    and not (bi[1][0] < bj[0][0] or bi[0][0] > bj[1][0]
-                             or bi[1][1] < bj[0][1] or bi[0][1] > bj[1][1])
-                )
-                if (zj > zi) or (zj == zi and overlaps):
-                    adj[i].append(j)
-                    in_degree[j] += 1
-
-        ready = [i for i in range(n) if in_degree[i] == 0]
-        ordered: list[Drawing] = []
-        current_group: Mobject | None = None
-
-        while ready:
-            candidate_idx: int | None = None
-            if current_group is not None:
-                for idx in ready:
-                    if groups[idx] is current_group:
-                        candidate_idx = idx
-                        break
-
-            if candidate_idx is None:
-                candidate_idx = min(ready)
-                current_group = groups[candidate_idx]
-
-            ready.remove(candidate_idx)
-            ordered.append(leaders[candidate_idx])
-
-            for succ in adj[candidate_idx]:
-                in_degree[succ] -= 1
-                if in_degree[succ] == 0:
-                    ready.append(succ)
-
-        return ordered
+        z = [ldr.mobject.z_index for ldr in leaders]
+        order = None
+        if native_ops.leaders_order_from_bounds is not None:
+            order = native_leaders_order(z, bbs, fixed, owner, r_extras, camera, groups)
+        if order is None:
+            bboxes = leader_bounds(bbs, fixed, owner, r_extras, camera)
+            order = order_leaders(z, bboxes, groups)
+        return [leaders[i] for i in order]
 
     def _prepare_offscreen_mobject(
         self,
@@ -293,10 +325,10 @@ class Renderer(object):
     ) -> None:
         leaders = self.offscreen_leaders.get(mobject)
         if leaders is None:
-            self.gpu.begin_writes()
+            self.begin_writes()
             leaders = self._prepare_offscreen_mobject(mobject, self.offscreen_drawings)
             self.offscreen_leaders[mobject] = leaders
-            self.gpu.end_writes()
+            self.end_writes()
 
         if self.samples > 1:
             att = {
@@ -347,8 +379,8 @@ class Renderer(object):
             self.bundling.invalidate()
         self.drawn = drawings
 
-        rebinds = gpu.rebinds
-        gpu.begin_writes()
+        rebinds = self.rebinds
+        self.begin_writes()
         regroup = False
         for drawing in drawings:
             if drawing.write_uniforms():
@@ -376,13 +408,13 @@ class Renderer(object):
             if leader.invalidated:
                 self.bundling.invalidate()
         self.prepare_offscreen_mobjects(mobjects)
-        gpu.end_writes()
+        self.end_writes()
 
-        if gpu.rebinds != rebinds or gpu.samples != self.samples:
+        if self.rebinds != rebinds or gpu.samples != self.samples:
             self.bundling.invalidate()
         self.samples = gpu.samples
 
-        has_any_vfx = any(self.get_vfx_group(leader.mobject) is not None for leader in self.leaders)
+        has_any_vfx = any(leader._vfx_sig[0] is not None for leader in self.leaders)
         frame_effects = self.get_frame_vfx_list(mobjects)
         has_frame_vfx = len(frame_effects) > 0
 
@@ -717,7 +749,12 @@ class Renderer(object):
                     self.post_processor.copy_target_to_bg(encoder, accum_view)
 
                 # Procesar la cadena de efectos del grupo y componer sobre accum_view
-                self.post_processor.process_mobject(encoder, accum_view, group)
+                self.post_processor.process_mobject(
+                    encoder,
+                    accum_view,
+                    group,
+                    batch_mobjects=[ldr.mobject for ldr in batch_leaders],
+                )
 
         if first_draw:
             clear_pass_empty = encoder.begin_render_pass(
@@ -752,10 +789,11 @@ class Renderer(object):
         self.compare_uniforms(drawings)
         runs = batch_by_comparison(
             drawings,
+            # Each drawing's effects as draw settled them this frame, see _vfx_sig there
             lambda prev, drawing: (
                 drawing.can_follow(prev)
-                and self.get_vfx_group(prev.mobject) is self.get_vfx_group(drawing.mobject)
-                and getattr(prev.mobject, "_vfx_local", None) is getattr(drawing.mobject, "_vfx_local", None)
+                and prev._vfx_sig[0] is drawing._vfx_sig[0]
+                and prev._vfx_sig[1] is drawing._vfx_sig[1]
             )
         )
         self.leaders = []
@@ -832,6 +870,6 @@ class Renderer(object):
         key = drawing_class.key(mobject)
         if key not in self.materials:
             self.materials[key] = Material(
-                self.gpu, mobject, drawing_class.module_specs(mobject),
+                self.gpu, mobject, drawing_class.module_specs(mobject), owner=self,
             )
         return self.materials[key]

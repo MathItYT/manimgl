@@ -248,7 +248,7 @@ class PresentationScene(InteractiveScene, ABC):
     Unlike `Scene`, which executes `construct()` linearly to completion and only
     then enters `interact()`, `PresentationScene` runs inside an interactive
     event-driven presentation loop where user-defined `forward` and `backward`
-    slide transitions are triggered on demand without using `Scene.seek()`.
+    slide transitions are triggered on demand.
     """
 
     next_slide_keys: tuple[int, ...] = (Keys.RIGHT, Keys.SPACE)
@@ -487,7 +487,7 @@ class PresentationScene(InteractiveScene, ABC):
                 return False
         return True
 
-    # Disable checkpoint registration & seek API
+    # Slides are driven by next_slide/previous_slide, so plays and waits register nothing
 
     def play(
         self,
@@ -551,18 +551,6 @@ class PresentationScene(InteractiveScene, ABC):
             note=note,
             ignore_presenter_mode=True,
             register=False,
-        )
-
-    def seek(self, t: float, sync_audio: bool = True) -> None:
-        raise RuntimeError(
-            "PresentationScene does not use the seek API. "
-            "Use next_slide() and previous_slide() instead."
-        )
-
-    async def seek_async(self, t: float, sync_audio: bool = True) -> None:
-        raise RuntimeError(
-            "PresentationScene does not use the seek API. "
-            "Use next_slide_async() and previous_slide_async() instead."
         )
 
     # Non-linear presentation lifecycle

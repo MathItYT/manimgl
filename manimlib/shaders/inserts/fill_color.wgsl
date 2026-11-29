@@ -5,6 +5,6 @@ fn fill_color_at(point: vec3f) -> vec4f {
     any difference.
     */
     let axis = mob.gradient_end - mob.gradient_start;
-    let t = dot(point - mob.gradient_start, axis) / max(dot(axis, axis), 1e-8);
+    let t = dot(point - mob.gradient_start, axis) / max(dot(axis, axis), 1e-30);
     return mix(mob.fill_rgba, mob.fill_rgba_end, t);
 }

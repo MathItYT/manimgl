@@ -131,6 +131,7 @@ class Succession(AnimationGroup):
 
     def begin(self) -> None:
         assert len(self.animations) > 0
+        self.active_index = 0
         self.active_animation = self.animations[0]
         self.active_animation.begin()
 
@@ -143,15 +144,33 @@ class Succession(AnimationGroup):
         self.active_animation.update_reference_mobjects(dt, frame_rate)
 
     def interpolate(self, alpha: float) -> None:
-        index, subalpha = integer_interpolate(
-            0, len(self.animations), self.time_spanned_alpha(alpha)
-        )
-        animation = self.animations[index]
-        if animation is not self.active_animation:
+        if self.max_end_time == 0:
+            index = len(self.animations) - 1
+            subalpha = 1.0
+        else:
+            time = self.time_spanned_alpha(alpha) * self.max_end_time
+            index = len(self.anims_with_timings) - 1
+            subalpha = 1.0
+            for i, (anim, start_time, end_time) in enumerate(self.anims_with_timings):
+                if time < end_time or i == len(self.anims_with_timings) - 1:
+                    index = i
+                    anim_time = end_time - start_time
+                    subalpha = 1.0 if anim_time == 0 else clip((time - start_time) / anim_time, 0, 1)
+                    break
+
+        if index != self.active_index:
             self.active_animation.finish()
-            animation.begin()
-            self.active_animation = animation
-        animation.interpolate(subalpha)
+            step = 1 if index > self.active_index else -1
+            for i in range(self.active_index + step, index, step):
+                skipped = self.animations[i]
+                skipped.begin()
+                skipped.interpolate(1.0 if step > 0 else 0.0)
+                skipped.finish()
+            self.active_index = index
+            self.active_animation = self.animations[index]
+            self.active_animation.begin()
+
+        self.active_animation.interpolate(subalpha)
 
 
 class LaggedStart(AnimationGroup):
@@ -169,7 +188,7 @@ class LaggedStartMap(LaggedStart):
         self,
         anim_func: Callable[[Mobject], Animation],
         group: Mobject,
-        run_time: float = 2.0,
+        run_time: Optional[float] = None,
         lag_ratio: float = DEFAULT_LAGGED_START_LAG_RATIO,
         time_span: tuple[float, float] | None = None,
         **kwargs
