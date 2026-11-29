@@ -18,6 +18,9 @@ from manimlib.logger import log
 from manimlib.mobject.mobject import Mobject
 from manimlib.utils.file_ops import guarantee_existence
 from manimlib.camera.camera import FrameStream
+from manimlib.scene.sound import Sound
+from manimlib.scene.sound_clip import SoundClip
+from manimlib.scene.sound_clip import duck_keys_for
 from manimlib.utils.sounds import get_full_sound_file_path
 
 from typing import TYPE_CHECKING
@@ -83,6 +86,11 @@ class SceneFileWriter(object):
         self.output_time: float = 0.0
         self.audio_time_offset: float = 0.0
         self.audio_events: list[tuple[float, object, float | None]] = []
+        # Every sound added, for what is asked of them after, see apply_sound_clip_changes
+        self.sound_clips: list[SoundClip] = []
+        # What the whole of the audio is put through before it goes in the movie, see
+        # Scene.set_master_audio
+        self.master_audio = None
 
         self.init_output_directories()
         self.init_audio()
@@ -176,26 +184,109 @@ class SceneFileWriter(object):
 
     def add_sound(
         self,
-        sound_file: str,
+        sound_file: str | Sound | AudioSegment,
         time: float | None = None,
         gain: float | None = None,
-        gain_to_background: float | None = None
-    ) -> None:
+        gain_to_background: float | None = None,
+        fade_in: float = 0.0,
+        fade_out: float = 0.0,
+        voice: bool = False,
+        duck: bool | float = False,
+        scene_start: float | None = None,
+        loop: bool | int = False,
+    ) -> SoundClip:
+        """
+        Mixes a sound in at `time`, and hands back the SoundClip which can change it later,
+        see manimlib.scene.sound_clip, where what fade_in, fade_out, voice and duck mean is
+        set out. The sound is a file's name, a Sound, or a pydub AudioSegment.
+        `scene_start` is where it starts on the scene's clock, which is what its
+        later changes are timed against, `time` by default. `loop` plays it over and over,
+        until stopped or the scene ends for True, or that many times in all.
+        """
         if sys.platform == "emscripten":
             # Browser audio is handled by BrowserAudio. Scene.add_sound() records
             # the event without decoding it through pydub/audioop.
-            return
-        file_path = get_full_sound_file_path(sound_file)
-        new_segment = AudioSegment.from_file(file_path)
+            return SoundClip()
+        if isinstance(sound_file, Sound):
+            new_segment = sound_file.to_segment()
+        elif isinstance(sound_file, AudioSegment):
+            new_segment = sound_file
+        else:
+            file_path = get_full_sound_file_path(sound_file)
+            new_segment = AudioSegment.from_file(file_path)
         if gain:
             new_segment = new_segment.apply_gain(gain)
+        clip = SoundClip(
+            self, new_segment,
+            scene_start=(time if scene_start is None else scene_start) or 0.0,
+            fade_in=fade_in, fade_out=fade_out, voice=voice, duck=duck, loop=loop,
+        )
+        # What can be known now, its fades, goes in now; the very segment where there are none
+        new_segment = clip.processed()
         if time is not None:
             time -= self.audio_time_offset
         scene_time = time
         if scene_time is not None:
             self.audio_events.append((scene_time, new_segment, gain_to_background))
+            clip.event = self.audio_events[-1]
             time = scene_time - self.audio_time_offset
+        self.sound_clips.append(clip)
         self.add_audio_segment(new_segment, time, gain_to_background)
+        return clip
+
+    def apply_sound_clip_changes(self) -> None:
+        """
+        Mixes in what was asked of sounds after they were added: changes of volume, stopping
+        them, and ducking under narration, which depends on every voice the scene went on to
+        add. Each such sound's event is replaced by the sound as it is now to be heard, and the
+        audio mixed again from the events, as VideoMobject does with what it changes.
+
+        Run again, it does nothing but what has changed since. Scenes asking none of this
+        leave their audio as it is. Audio replayed after a seek, see replay_audio_from, is
+        mixed again from the events like the rest.
+        """
+        clips = [c for c in self.sound_clips if not c.is_null and c.event is not None]
+        if not clips:
+            return
+        # A sound looping until the scene ends loops until now, which is the end of it once
+        # the scene is over, before anything is reckoned from how long the sounds play
+        now = float(self.scene.get_time())
+        for clip in clips:
+            if clip.loops_until_end:
+                clip.loop_until = now - clip.scene_start
+        voices = [c for c in clips if c.voice]
+        replacements = {}
+        for clip in clips:
+            duck = duck_keys_for(clip, voices) if clip.duck_gain is not None else []
+            state = (
+                tuple(clip.gain_keys), clip.stop_at, clip.stop_fade, tuple(duck),
+                clip.loop_until,
+            )
+            applied = getattr(clip, "_applied_state", None)
+            if applied is None:
+                # As added, which is what was mixed in then
+                applied = ((), None, 0.0, (), None)
+            if state == applied:
+                continue
+            clip._applied_state = state
+            ev_time, _, gain_bg = clip.event
+            replacements[id(clip.event)] = (clip, (ev_time, clip.processed(duck), gain_bg))
+        if not replacements:
+            return
+        new_events = []
+        for ev in self.audio_events:
+            found = replacements.get(id(ev))
+            if found is None:
+                new_events.append(ev)
+                continue
+            clip, replacement = found
+            clip.event = replacement
+            new_events.append(replacement)
+        self.audio_events = new_events
+        self.includes_sound = False
+        self.create_audio_segment()
+        for ev_time, seg, gain_bg in self.audio_events:
+            self.add_audio_segment(seg, ev_time - self.audio_time_offset, gain_bg)
 
     def get_output_time(self) -> float:
         return self.output_time
@@ -359,7 +450,21 @@ class SceneFileWriter(object):
         else:
             self.movie_file_path = self.temp_file_path
 
+    def apply_master_audio(self) -> None:
+        """
+        Puts the whole of the audio through master_audio, see Scene.set_master_audio, keeping
+        its length, rate and sample width. Nothing is done to it where there is none.
+        """
+        if self.master_audio is None:
+            return
+        seg = self.audio_segment
+        mixed = self.master_audio(Sound.from_segment(seg))
+        if mixed.sample_rate != seg.frame_rate:
+            mixed = mixed.resample(seg.frame_rate)
+        self.audio_segment = mixed.to_segment(sample_width=seg.sample_width)
+
     def add_sound_to_video(self) -> None:
+        self.apply_sound_clip_changes()
         movie_file_path = self.get_movie_file_path()
         stem, ext = os.path.splitext(movie_file_path)
         sound_file_path = stem + ".wav"
@@ -375,6 +480,7 @@ class SceneFileWriter(object):
 
         # Makes sure sound file length will match video file.
         self.add_audio_segment(AudioSegment.silent(0))
+        self.apply_master_audio()
         self.audio_segment.export(
             sound_file_path,
             format="wav",

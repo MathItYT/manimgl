@@ -46,5 +46,10 @@ def get_sound_dir() -> str:
     return get_directories()["sounds"]
 
 
+def get_sfx_dir() -> str:
+    """Your library of sound effects, see manimlib.scene.sfx"""
+    return get_directories().get("sfx") or "sfx"
+
+
 def get_shader_dir() -> str:
     return os.path.join(get_manim_dir(), "manimlib", "shaders")

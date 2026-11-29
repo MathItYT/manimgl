@@ -27,6 +27,8 @@ directories:
     three_d_models: "three_d_models"
     # If you want to use sounds, manim will look here to find it.
     sounds: "sounds"
+    # Your library of sound effects, which Scene.add_sfx finds by name
+    sfx: "sfx"
     # Place for other forms of data relevant to any projects, like csv's
     data: "data"
     # When downloading, say an image, where will it go?

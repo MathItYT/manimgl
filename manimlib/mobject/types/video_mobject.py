@@ -2032,6 +2032,9 @@ class SceneVideoSource(object):
         if sub_fw is None or not getattr(sub_fw, "includes_sound", False):
             return
         _apply_all_opacity_envelopes_to_file_writer(sub_fw)
+        # The scene's own sounds as they are to be heard, faded, stopped and ducked
+        if hasattr(sub_fw, "apply_sound_clip_changes"):
+            sub_fw.apply_sound_clip_changes()
         seg = getattr(sub_fw, "audio_segment", None)
         if seg is None or len(seg) == 0:
             return

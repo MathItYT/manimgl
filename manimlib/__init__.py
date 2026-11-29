@@ -79,6 +79,8 @@ from manimlib.mobject.vector_field import *
 from manimlib.scene.interactive_scene import *
 from manimlib.scene.presentation_scene import *
 from manimlib.scene.scene import *
+from manimlib.scene.sound import *
+from manimlib.scene.sfx import *
 
 from manimlib.renderer.shader_source import get_colormap_code
 from manimlib.renderer.uniform_block import *

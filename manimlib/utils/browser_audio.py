@@ -47,6 +47,16 @@ class BrowserAudio:
         self._sources[sound_file] = url
         return url
 
+    def register_wav(self, key: str, data: bytes) -> None:
+        """Makes a sound held in memory, as WAV bytes, playable under `key`"""
+        if key not in self._sources:
+            from js import Blob, URL, Uint8Array
+            buffer = Uint8Array.new(len(data))
+            buffer.assign(data)
+            blob = Blob.new([buffer], {"type": "audio/wav"})
+            self._sources[key] = str(URL.createObjectURL(blob))
+        self.register(key)
+
     def register(self, sound_file: str) -> None:
         if sound_file in self._players:
             return

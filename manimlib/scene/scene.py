@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import Counter, OrderedDict
+import os
 import platform
 import random
 import time
@@ -34,6 +35,9 @@ if sys.platform != "emscripten":
     from manimlib.scene.scene_embed import InteractiveSceneEmbed
     from manimlib.scene.scene_embed import CheckpointManager
 from manimlib.scene.scene_file_writer import SceneFileWriter
+from manimlib.scene.sfx import sfx
+from manimlib.scene.sound import Sound
+from manimlib.scene.sound_clip import SoundClip
 from manimlib.utils.dict_ops import merge_dicts_recursively
 from manimlib.utils.family_ops import extract_mobject_family_members
 from manimlib.utils.family_ops import recursive_mobject_remove
@@ -1024,31 +1028,110 @@ class Scene(object):
 
     def add_sound(
         self,
-        sound_file: str,
+        sound_file: str | Sound | np.ndarray,
         time_offset: float = 0,
         gain: float | None = None,
-        gain_to_background: float | None = None
-    ):
+        gain_to_background: float | None = None,
+        fade_in: float = 0.0,
+        fade_out: float = 0.0,
+        voice: bool = False,
+        duck: bool | float = False,
+        loop: bool | int = False,
+        sample_rate: int = 44100,
+    ) -> SoundClip:
+        """
+        Plays a sound from now, or `time_offset` seconds from now, `gain` decibels louder.
+
+        The sound is a file's name, a Sound (see manimlib.scene.sound), which need never have
+        been a file, a pydub AudioSegment, or samples as a numpy array, `sample_rate` a second.
+
+        fade_in, fade_out: seconds it fades in from silence and out to it at its end
+        voice: it is narration, which sounds asked to duck drop under
+        duck: drop under narration while it plays, by 12 decibels, or by as many as given
+        loop: play it over and over, until stopped or the scene ends for True, or that many
+            times in all, fade_out then fading out the end of the whole
+
+        Hands back the SoundClip, which can change its volume or stop it later on, see
+        manimlib.scene.sound_clip. All of this is in the movie written; a window or the browser
+        plays the sound as it is, and while animations are skipped there is no sound at all, the
+        clip handed back then taking the same calls and doing nothing with them.
+        """
         if self.skip_animations:
-            return
+            return SoundClip()
+        if isinstance(sound_file, np.ndarray):
+            sound_file = Sound.from_array(sound_file, sample_rate)
+        elif not isinstance(sound_file, (str, os.PathLike, Sound)):
+            # A pydub AudioSegment
+            sound_file = Sound.from_segment(sound_file)
 
         if self.window is not None:
             event_time = self.get_time() + time_offset
             if sys.platform == "emscripten":
                 # Register browser audio during scene construction. Playback starts
                 # as the scene clock advances through each event's scheduled time.
+                if isinstance(sound_file, Sound):
+                    key = f"manimgl-sound-{id(sound_file)}"
+                    browser_audio.register_wav(key, sound_file.gain(gain or 0).to_wav_bytes())
+                    sound_file = key
+                else:
+                    browser_audio.register(sound_file)
                 self._interactive_sound_events.append((event_time, sound_file, 0.0))
-                browser_audio.register(sound_file)
             else:
-                from pydub import AudioSegment
-                duration = len(AudioSegment.from_file(get_full_sound_file_path(sound_file))) / 1000.0
+                if isinstance(sound_file, Sound):
+                    duration = sound_file.duration
+                    sound_file = sound_file.gain(gain or 0).temp_file()
+                else:
+                    from pydub import AudioSegment
+                    duration = len(AudioSegment.from_file(get_full_sound_file_path(sound_file))) / 1000.0
                 self._interactive_sound_events.append((event_time, sound_file, duration))
                 process = play_sound(sound_file)
                 self._active_sound_processes.append(process)
-            return
+            return SoundClip()
 
         time = self.get_time() + time_offset
-        self.file_writer.add_sound(sound_file, time, gain, gain_to_background)
+        return self.file_writer.add_sound(
+            sound_file, time, gain, gain_to_background,
+            fade_in=fade_in, fade_out=fade_out, voice=voice, duck=duck,
+            scene_start=time, loop=loop,
+        )
+
+    def add_sfx(
+        self,
+        name: str | Sound,
+        time_offset: float = 0,
+        gain: float | None = None,
+        gain_to_background: float | None = None,
+        fade_in: float = 0.0,
+        fade_out: float = 0.0,
+        loop: bool | int = False,
+        **params,
+    ) -> SoundClip:
+        """
+        Plays a sound effect from your library from now, or `time_offset` seconds from now:
+        a sound file in your effects folder called by its name, one registered with
+        register_sfx, or a Sound. See manimlib.scene.sfx.
+
+            self.add_sfx("click")                       # sfx/click.wav, say
+            self.add_sfx("memes/fah", gain=-3)          # sfx/memes/fah.mp3
+
+        `params` go to an effect registered as a function.
+        """
+        sound = name if isinstance(name, Sound) else sfx(name, **params)
+        return self.add_sound(
+            sound, time_offset, gain, gain_to_background,
+            fade_in=fade_in, fade_out=fade_out, loop=loop,
+        )
+
+    def set_master_audio(self, process: Callable[[Sound], Sound] | None) -> None:
+        """
+        Puts the whole of the movie's audio through `process` before it is written, as the
+        master bus of a mixer:
+
+            self.set_master_audio(lambda mix: mix.normalize_loudness(-14).limit(-1))
+
+        None takes it off again. Only the movie written hears it.
+        """
+        self.file_writer.master_audio = process
 
     async def browser_interaction_loop(self) -> None:
         """Keep browser input and mobject updaters alive after playback."""

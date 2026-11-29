@@ -1,0 +1,322 @@
+"""
+Sounds added to a scene, as Scene.add_sound hands them back: each can fade in and out, have its
+volume changed over time, be stopped early, and duck under narration.
+
+    music = self.add_sound("music.mp3", gain=-6, fade_in=2, duck=True)
+    with AudioContextManager(self, "overview1.wav"):       # or add_sound(..., voice=True)
+        ...
+    music.set_gain(-18, duration=1.5)    # from now, over a second and a half
+    ...
+    music.stop(fade_out=3)               # fading out from now, for three seconds
+
+    self.add_sound("loop.wav", loop=True, fade_out=2)   # over and over until the scene ends,
+                                                       # fading out over its last two seconds
+    self.add_sound("ding.wav", loop=3)                  # three times over
+
+All of it is written into the movie's audio, see SceneFileWriter: what can be known when a
+sound is added, its fades, is applied there and then; what depends on what the scene goes on to
+do, changes of volume, stopping it and ducking, once the scene is over, on the same events
+every other sound of the scene is mixed from. A sound none of this is asked of is mixed exactly
+as it always was.
+
+Volumes are in decibels, as gain always has been: 0 is the sound as it was given, -6 about half
+as loud, and a change of volume moves evenly in decibels between where it was and where it goes.
+Fades are even in amplitude, from silence.
+
+Playing a scene in a window, or in the browser, plays its sounds as they are, none of this
+applied.
+"""
+from __future__ import annotations
+
+import numpy as np
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from typing import Sequence
+    from pydub import AudioSegment
+    from manimlib.scene.scene_file_writer import SceneFileWriter
+
+
+# How far a ducked sound drops under narration, in decibels, and how long it takes to get
+# there before the voice comes in and to come back after it stops, in seconds
+DEFAULT_DUCK_GAIN = -12.0
+DEFAULT_DUCK_ATTACK = 0.15
+DEFAULT_DUCK_RELEASE = 0.5
+
+# Below this a sound is taken to be silent, so that a ramp down to "nothing" can be asked for
+SILENT_DB = -120.0
+
+
+class SoundClip(object):
+    """
+    One sound of a scene, from where it starts on the scene's clock.
+
+    Handed back by Scene.add_sound. One made while nothing is being written, as in a window or
+    while animations are being skipped, takes the same calls and does nothing with them.
+    """
+
+    def __init__(
+        self,
+        file_writer: SceneFileWriter | None = None,
+        segment: AudioSegment | None = None,
+        scene_start: float = 0.0,
+        event: tuple | None = None,
+        fade_in: float = 0.0,
+        fade_out: float = 0.0,
+        voice: bool = False,
+        duck: bool | float = False,
+        duck_attack: float = DEFAULT_DUCK_ATTACK,
+        duck_release: float = DEFAULT_DUCK_RELEASE,
+        loop: bool | int = False,
+    ):
+        self.file_writer = file_writer
+        # As given, gain included, before anything here is done to it
+        self.raw = segment
+        self.scene_start = scene_start
+        # Its entry in the file writer's audio_events, replaced whenever it is mixed anew
+        self.event = event
+        self.fade_in = max(float(fade_in), 0.0)
+        self.fade_out = max(float(fade_out), 0.0)
+        self.voice = voice
+        if duck is True:
+            duck = DEFAULT_DUCK_GAIN
+        self.duck_gain: float | None = None if duck is False or duck is None else float(duck)
+        self.duck_attack = max(float(duck_attack), 0.0)
+        self.duck_release = max(float(duck_release), 0.0)
+        # Played over and over, True for until stopped or the scene ends, a number for that
+        # many times in all
+        if loop is True or loop is False:
+            self.loop = loop
+        else:
+            self.loop = max(int(loop), 1)
+        # For loop=True with no stop, how far into the clip the scene ends, set once it has,
+        # see SceneFileWriter.apply_sound_clip_changes
+        self.loop_until: float | None = None
+        # Changes of volume, as (seconds into the clip, decibels), in order. Before the first
+        # the clip plays as given
+        self.gain_keys: list[tuple[float, float]] = []
+        # Where it is cut off and over how long it fades out to there, seconds into the clip
+        self.stop_at: float | None = None
+        self.stop_fade = 0.0
+        # Whether something asked of it since it was added has yet to be mixed in, see
+        # SceneFileWriter.apply_sound_clip_changes
+        self.pending = False
+
+    @property
+    def is_null(self) -> bool:
+        return self.file_writer is None or self.raw is None
+
+    @property
+    def loops_until_end(self) -> bool:
+        """Whether it goes on looping until the scene ends, there being nothing to stop it"""
+        return self.loop is True and self.stop_at is None
+
+    def full_length(self) -> float:
+        """How long it plays for before any stop, looped as many times as it is"""
+        length = self.raw.duration_seconds
+        if self.loop is True:
+            if self.stop_at is not None:
+                return max(self.stop_at, length)
+            if self.loop_until is not None:
+                return max(self.loop_until, 0.0)
+            return length
+        if self.loop:
+            return length * self.loop
+        return length
+
+    @property
+    def duration(self) -> float:
+        """How long it plays for, in seconds, cut short by stop"""
+        if self.raw is None:
+            return 0.0
+        length = self.full_length()
+        if self.stop_at is not None:
+            length = min(length, self.stop_at)
+        return length
+
+    def looped(self) -> AudioSegment:
+        """The segment played over as many times as it is looped, cut to how long that is"""
+        seg = self.raw
+        if not self.loop:
+            return seg
+        target_ms = int(round(self.full_length() * 1000))
+        if target_ms <= len(seg):
+            return seg if self.loop is True and self.loop_until is None else seg[:target_ms]
+        times = -(-target_ms // max(len(seg), 1))
+        return (seg * times)[:target_ms]
+
+    @property
+    def scene_end(self) -> float:
+        return self.scene_start + self.duration
+
+    def now(self) -> float:
+        """How far into the clip the scene now is"""
+        scene = self.file_writer.scene
+        return float(scene.get_time()) - self.scene_start
+
+    # Asked for while the scene runs
+
+    def set_gain(self, gain: float, duration: float = 0.0) -> SoundClip:
+        """
+        Takes the volume from wherever it is now to `gain` decibels, over `duration` seconds,
+        or at once. Whatever was asked for after now is dropped, this being what happens next.
+        """
+        if self.is_null:
+            return self
+        start = max(self.now(), 0.0)
+        current = gain_at(self.gain_keys, start)
+        keys = [key for key in self.gain_keys if key[0] <= start]
+        keys.append((start, current))
+        keys.append((start + max(float(duration), 0.0), float(gain)))
+        self.gain_keys = keys
+        self.pending = True
+        return self
+
+    def fade_to(self, gain: float, duration: float = 1.0) -> SoundClip:
+        """set_gain, over a second unless said otherwise"""
+        return self.set_gain(gain, duration)
+
+    def stop(self, fade_out: float = 0.0) -> SoundClip:
+        """Fades it out from now over `fade_out` seconds, or cuts it off now"""
+        if self.is_null:
+            return self
+        fade_out = max(float(fade_out), 0.0)
+        self.stop_at = max(self.now(), 0.0) + fade_out
+        self.stop_fade = fade_out
+        self.pending = True
+        return self
+
+    # Mixing
+
+    def processed(self, duck_keys: Sequence[tuple[float, float]] = ()) -> AudioSegment:
+        """
+        The clip as it is to be heard: cut short where stopped, its volume changes and any
+        ducking applied, and faded in and out. The very segment it was given where none of
+        that changes anything.
+        """
+        if self.raw is None:
+            return self.raw
+        seg = self.looped()
+        length = self.full_length()
+        if self.stop_at is not None and self.stop_at < length:
+            seg = seg[:int(round(self.stop_at * 1000))]
+        fade_out = self.fade_out
+        if self.stop_at is not None and self.stop_at <= length:
+            fade_out = self.stop_fade
+        elif self.loops_until_end and self.loop_until is None:
+            # Where it ends is not known until the scene has, and its fade out goes there
+            fade_out = 0.0
+        keys = combine_gain_keys(self.gain_keys, duck_keys)
+        if not keys and self.fade_in <= 0 and fade_out <= 0:
+            return seg
+        return apply_envelope(seg, keys, self.fade_in, fade_out)
+
+
+def gain_at(keys: Sequence[tuple[float, float]], t: float) -> float:
+    """The volume, in decibels, `keys` put at `t`: even between keys, held past the last"""
+    if not keys or t < keys[0][0]:
+        return 0.0
+    for (t0, g0), (t1, g1) in zip(keys, keys[1:]):
+        if t0 <= t < t1:
+            return g0 + (g1 - g0) * (t - t0) / (t1 - t0)
+    # Past the last key, or on a step, two keys at one time, where the later one holds
+    value = 0.0
+    for tk, gk in keys:
+        if tk <= t:
+            value = gk
+    return value
+
+
+def combine_gain_keys(
+    a: Sequence[tuple[float, float]],
+    b: Sequence[tuple[float, float]],
+) -> list[tuple[float, float]]:
+    """Two sets of volume changes heard together: their decibels added, at every key of either"""
+    if not a:
+        return list(b)
+    if not b:
+        return list(a)
+    times = sorted({t for t, _ in a} | {t for t, _ in b})
+    return [(t, gain_at(a, t) + gain_at(b, t)) for t in times]
+
+
+def duck_keys_for(
+    clip: SoundClip,
+    voices: Sequence[SoundClip],
+) -> list[tuple[float, float]]:
+    """
+    The volume changes ducking puts on `clip`, in seconds into it: down by its duck gain over
+    its attack before each stretch of narration, back up over its release after. Stretches
+    closer together than that are run together rather than let the sound bob up between them.
+    """
+    if clip.duck_gain is None:
+        return []
+    spans = sorted(
+        (v.scene_start, v.scene_end) for v in voices
+        if v is not clip and not v.is_null and v.duration > 0
+    )
+    merged: list[list[float]] = []
+    gap = clip.duck_attack + clip.duck_release
+    for a, b in spans:
+        if merged and a - merged[-1][1] <= gap:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    keys: list[tuple[float, float]] = []
+    for a, b in merged:
+        a -= clip.scene_start
+        b -= clip.scene_start
+        keys += [
+            (a - clip.duck_attack, 0.0),
+            (a, clip.duck_gain),
+            (b, clip.duck_gain),
+            (b + clip.duck_release, 0.0),
+        ]
+    return keys
+
+
+def apply_envelope(
+    seg: AudioSegment,
+    keys: Sequence[tuple[float, float]],
+    fade_in: float,
+    fade_out: float,
+) -> AudioSegment:
+    """
+    `seg` with its volume taken through `keys` (seconds, decibels), then faded in from silence
+    over `fade_in` seconds and out to silence over its last `fade_out`, each sample scaled and
+    kept within what its sample width can hold.
+    """
+    if seg.sample_width == 3:
+        # numpy has no 24-bit integers
+        seg = seg.set_sample_width(4)
+    dtype = {1: np.int8, 2: np.int16, 4: np.int32}[seg.sample_width]
+    samples = np.frombuffer(seg.raw_data, dtype=dtype).reshape(-1, seg.channels)
+    n = len(samples)
+    if n == 0:
+        return seg
+    t = np.arange(n) / seg.frame_rate
+
+    scale = np.ones(n)
+    if keys:
+        times = np.array([k[0] for k in keys], dtype=float)
+        gains = np.array([k[1] for k in keys], dtype=float)
+        # np.interp wants times strictly increasing: a step, two keys at one time, has the
+        # later one moved a hair later, so that it holds from there on as gain_at has it
+        for i in range(1, len(times)):
+            if times[i] <= times[i - 1]:
+                times[i] = np.nextafter(times[i - 1], np.inf)
+        # Held past the ends; before the first key the clip plays as given
+        db = np.interp(t, times, gains)
+        db[t < times[0]] = 0.0
+        db = np.maximum(db, SILENT_DB)
+        scale *= 10.0 ** (db / 20.0)
+    if fade_in > 0:
+        scale *= np.clip(t / fade_in, 0.0, 1.0)
+    if fade_out > 0:
+        length = n / seg.frame_rate
+        scale *= np.clip((length - t) / fade_out, 0.0, 1.0)
+
+    info = np.iinfo(dtype)
+    out = np.clip(np.round(samples * scale[:, None]), info.min, info.max).astype(dtype)
+    return seg._spawn(out.tobytes())
