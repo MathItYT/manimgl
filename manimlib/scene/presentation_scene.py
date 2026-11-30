@@ -675,7 +675,8 @@ class PresentationScene(InteractiveScene, ABC):
                     previous_time = await next_animation_frame()
                     continue
 
-                current_time = await next_animation_frame()
+                with self.performance.measure("pause"):
+                    current_time = await next_animation_frame()
                 if self.is_window_closing() or self.window is None:
                     break
                 dt = max(0.0, current_time - previous_time)

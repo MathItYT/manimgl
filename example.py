@@ -437,7 +437,6 @@ class BrickWallIntegral(ThreeDScene):
     default_camera_config = {"fps": 60}
 
     def construct(self):
-        self.file_writer.crf = 1
         # Texturas hechas aquí mismo para no depender de archivos; con fotos reales basta
         # PBRMaterial(texture="ladrillos.jpg", bump="ladrillos_alto.png", ...)
         self.camera.background_rgba = [0, 0, 0, 1]

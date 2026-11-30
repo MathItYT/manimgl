@@ -68,6 +68,9 @@ file_writer:
   ffmpeg_bin: "ffmpeg"
   # Parameters to pass into ffmpeg
   video_codec: "libx264"
+  # Where H.264 is encoded: "auto" hands it to the graphics card's encoder where there is one
+  # (NVENC, AMF or Quick Sync), which leaves the processor to the scene; "cpu" keeps it on x264
+  encoder: "auto"
   pixel_format: "yuv420p"
   saturation: 1.0
   gamma: 1.0

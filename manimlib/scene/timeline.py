@@ -5,6 +5,7 @@ with its sound.
     p                            into the past at the frame now is, the bar shown, or back to now
     Shift + R                    record what is done in the window, see manimlib.scene.recording
     Shift + M                    play back what was recorded in the window, or not
+    Shift + P                    where each frame's time goes, see manimlib.scene.performance
     [  /  ]                      mark where a stretch to be written to a movie begins / ends
     Shift + E                    write the stretch marked, or the whole scene, to a movie
     Shift + Delete, in the past  erase the future: what is shown becomes now, and the scene's code
@@ -1471,6 +1472,11 @@ class SceneTimeline(object):
                 return True
             if char == toggle and not shift:
                 self.toggle()
+                return True
+            if char == "p" and shift:
+                performance = getattr(self.scene, "performance", None)
+                if performance is not None:
+                    performance.toggle()
                 return True
             if char == "m" and shift:
                 recorder = getattr(self.scene, "recorder", None)

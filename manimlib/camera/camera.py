@@ -5,6 +5,7 @@ from contextlib import contextmanager
 import queue
 import sys
 import threading
+import time
 
 import numpy as np
 import wgpu
@@ -492,14 +493,21 @@ class Camera(object):
             if width <= 0 or height <= 0:
                 self.window.poll_events()
                 return
+        performance = getattr(self, "performance", None)
+        start = time.perf_counter()
         flush_pending_captures()
         self.resize_target()
         self.collect_lights(mobjects)
         self.refresh_uniforms()
         self.gpu.send_frame_uniforms()
         self.renderer.draw(mobjects, self.get_attachments())
+        drawn = time.perf_counter()
         if self.window is not None:
             self.window.show(self.frame_view)
+        if performance is not None:
+            # Showing waits on the gpu and the screen, see manimlib.scene.performance
+            performance.add("draw", (drawn - start) * 1000)
+            performance.add("present", (time.perf_counter() - drawn) * 1000)
 
     def collect_lights(self, mobjects) -> None:
         """

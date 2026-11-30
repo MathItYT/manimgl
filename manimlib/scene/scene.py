@@ -39,6 +39,7 @@ from manimlib.scene.scene_file_writer import SceneFileWriter
 from manimlib.scene.scene_task import BackgroundAnimation, ScheduledCall, SceneTask, run_tasks
 from manimlib.scene.timeline import PlayRecord, SceneTimeline, caller_source
 from manimlib.scene.recording import InteractionRecorder
+from manimlib.scene.performance import PerformanceMonitor
 from manimlib.scene.sfx import sfx
 from manimlib.scene.sound import Sound
 from manimlib.scene.sound_clip import SoundClip
@@ -163,6 +164,9 @@ class Scene(object):
         self.timeline = SceneTimeline(self, self.max_timeline_snapshots)
         # What is done in the window, recorded and played back, see manimlib.scene.recording
         self.recorder = InteractionRecorder(self)
+        # Where each frame's time goes, see manimlib.scene.performance
+        self.performance = PerformanceMonitor(self)
+        self.camera.performance = self.performance
         # (time, name) of every play and wait, window or none, for the movie's chapters,
         # see SceneFileWriter.write_chapters
         self.chapters: list[tuple[float, str]] = []
@@ -623,18 +627,23 @@ class Scene(object):
             self.window.poll_events()
             return
 
+        self.performance.frame_boundary()
         self.camera.renderer.post_processor.time = self.time
-        self.camera.capture(*self.mobjects, *self.recorder.indicator())
+        self.camera.capture(
+            *self.mobjects, *self.recorder.indicator(), *self.performance.overlay(),
+        )
 
         if self.window and not self.skip_animations:
             vt = self.time - self.virtual_animation_start_time
             rt = time.time() - self.real_animation_start_time
             if sys.platform != "emscripten":
-                time.sleep(max(vt - rt, 0))
+                with self.performance.measure("pause"):
+                    time.sleep(max(vt - rt, 0))
 
     def emit_frame(self) -> None:
         if not self.skip_animations:
-            self.file_writer.write_frame()
+            with self.performance.measure("video"):
+                self.file_writer.write_frame()
 
     # Related to updating
 
@@ -1041,7 +1050,10 @@ class Scene(object):
         if sys.platform != "emscripten":
             return None
         from manimlib.utils.browser_scheduler import next_animation_frame
-        return await next_animation_frame()
+        # Waiting on the browser for the next frame is no work of the scene's, see
+        # manimlib.scene.performance
+        with self.performance.measure("pause"):
+            return await next_animation_frame()
 
     async def play_async(
         self,
@@ -1694,7 +1706,8 @@ class Scene(object):
         while not self.is_window_closing():
             if self.window is None:
                 break
-            current_time = await next_animation_frame()
+            with self.performance.measure("pause"):
+                current_time = await next_animation_frame()
             if self.is_window_closing() or self.window is None:
                 break
             dt = max(0.0, current_time - previous_time)

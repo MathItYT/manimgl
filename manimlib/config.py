@@ -174,6 +174,18 @@ def parse_cli():
                  "the rendering at the second value",
         )
         parser.add_argument(
+            "--quality",
+            choices=["preview", "youtube", "master", "lossless"],
+            help="How the movie is encoded: preview, quick and small; youtube, for uploading; " +
+                 "master, ProRes for editing; lossless, exact rgb",
+        )
+        parser.add_argument(
+            "--encoder",
+            choices=["auto", "gpu", "cpu"],
+            help="Where H.264 is encoded: on the graphics card where it can be (auto, the " +
+                 "default), always there (gpu), or on the processor (cpu)",
+        )
+        parser.add_argument(
             "--chapters",
             action="store_true",
             help="Mark every play and wait as a chapter of the movie, and write each as a " +
@@ -321,6 +333,10 @@ def update_file_writer_config(config: Dict, args: Namespace):
         chapters=args.chapters,
         time_range=parse_time_range(args.time_range),
     )
+    if args.quality:
+        file_writer_config.quality = args.quality
+    if args.encoder:
+        file_writer_config.encoder = args.encoder
 
     if args.vcodec:
         file_writer_config.video_codec = args.vcodec

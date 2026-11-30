@@ -31,6 +31,80 @@ if TYPE_CHECKING:
     from manimlib.scene.scene import Scene
 
 
+# Named ways of encoding a movie, see the --quality flag. Set before the scene runs, so that
+# what the scene sets of its own, its crf say, still has the last word.
+QUALITY_PROFILES: dict[str, dict] = {
+    # Quick to write and small, to look at what was made
+    "preview": dict(video_codec="libx264", pixel_format="yuv420p", crf=28, preset="veryfast"),
+    # For uploading: little lost, playing everywhere, and playable before it has all arrived
+    "youtube": dict(
+        video_codec="libx264", pixel_format="yuv420p", crf=16, preset="slow",
+        container_flags=["-movflags", "+faststart"],
+    ),
+    # For editing further: ProRes 422 HQ, ten bits, as Resolve, Premiere and Final Cut take it
+    "master": dict(
+        video_codec="prores_ks", pixel_format="yuv422p10le", crf=None, preset=None,
+        movie_flags=["-profile:v", "3", "-vendor", "apl0"], movie_file_extension=".mov",
+        note="ProRes for editing, which Windows' own player does not open",
+    ),
+    # Every pixel exactly as drawn, as rgb, for measuring against
+    "lossless": dict(
+        video_codec="libx264rgb", pixel_format="rgb24", crf=0, preset="veryfast", encoder="cpu",
+        note="exact rgb, which players decoding on the graphics card do not open",
+    ),
+}
+# Pixel formats the graphics cards' H.264 encoders take
+HARDWARE_PIXEL_FORMATS = ("yuv420p", "nv12", "yuv444p")
+# The H.264 encoders tried, in order, see hardware_h264_encoder
+HARDWARE_H264_ENCODERS = ("h264_nvenc", "h264_amf", "h264_qsv")
+_hardware_h264: dict[str, str | None] = {}
+# x264's presets, as NVENC's, which run p1, fastest, to p7, best
+NVENC_PRESETS = {
+    "ultrafast": "p1", "superfast": "p1", "veryfast": "p2", "faster": "p3", "fast": "p4",
+    "medium": "p5", "slow": "p6", "slower": "p7", "veryslow": "p7", "placebo": "p7",
+}
+
+
+def hardware_h264_encoder(ffmpeg_bin: str = "ffmpeg") -> str | None:
+    """
+    The first of the graphics card's H.264 encoders ffmpeg has which encodes here, found by
+    having each encode a few frames, once a run. None where there is none.
+    """
+    if ffmpeg_bin in _hardware_h264:
+        return _hardware_h264[ffmpeg_bin]
+    found = None
+    for codec in HARDWARE_H264_ENCODERS:
+        try:
+            result = sp.run(
+                [ffmpeg_bin, "-v", "error", "-f", "lavfi", "-i", "color=size=256x256:rate=30",
+                 "-frames:v", "3", "-c:v", codec, "-f", "null", "-"],
+                capture_output=True, timeout=20,
+            )
+        except (OSError, sp.TimeoutExpired):
+            continue
+        if result.returncode == 0:
+            found = codec
+            break
+    _hardware_h264[ffmpeg_bin] = found
+    return found
+
+
+def hardware_quality_options(codec: str, crf: int | None, preset: str | None) -> list[str]:
+    """crf and preset, as x264 has them, in a graphics card encoder's own terms"""
+    quality = 23 if crf is None else int(crf)
+    if codec == "h264_nvenc":
+        options = ["-preset", NVENC_PRESETS.get(preset or "medium", "p5")]
+        if quality <= 0:
+            return options + ["-tune", "lossless"]
+        return options + ["-tune", "hq", "-rc", "vbr", "-cq", str(quality), "-b:v", "0"]
+    if codec == "h264_amf":
+        return ["-quality", "quality", "-rc", "cqp",
+                "-qp_i", str(quality), "-qp_p", str(quality), "-qp_b", str(quality)]
+    if codec == "h264_qsv":
+        return ["-global_quality", str(max(quality, 1))]
+    return []
+
+
 # What a movie says of its colors. Left unsaid, ffmpeg turns rgb into yuv as BT.601 has it, while
 # players take a movie saying nothing, of HD size, to be BT.709, and turn it back into rgb by
 # another reckoning than it was made with: reds and oranges go towards yellow, and every color's
@@ -76,12 +150,25 @@ class SceneFileWriter(object):
         preset: str | None = "fast",
         saturation: float = 1.0,
         gamma: float = 1.0,
+        # How the movie is encoded, named, see QUALITY_PROFILES; what the scene sets of its
+        # own, its crf say, still has the last word
+        quality: str | None = None,
+        # Where H.264 is encoded: "auto", on the graphics card's encoder where there is one
+        # and on the processor otherwise, "gpu" or "cpu", see hardware_h264_encoder
+        encoder: str = "auto",
         # Every play and wait a chapter of the movie, and each written on its own too
         chapters: bool = False,
         # Only this stretch of the scene, (start, end) in seconds, end below zero for the end
         time_range: tuple[float, float] | None = None,
     ):
         self.scene: Scene = scene
+        self.encoder = encoder
+        self.quality = quality
+        # The ffmpeg encoder the movie was written with, once it is known, see video_options
+        self.encoder_used: str | None = None
+        # Said to the encoder, and to the file every time it is written, see QUALITY_PROFILES
+        self.movie_flags: list[str] = []
+        self.container_flags: list[str] = []
         self.chapters = chapters
         self.time_range = time_range
         if time_range is not None:
@@ -107,6 +194,8 @@ class SceneFileWriter(object):
         self.pixel_format = pixel_format
         self.crf = crf
         self.preset = preset
+        if quality is not None:
+            self.apply_quality(quality)
         self.saturation = saturation
         self.gamma = gamma
 
@@ -379,6 +468,9 @@ class SceneFileWriter(object):
             self.close_movie_pipe()
             if self.includes_sound:
                 self.add_sound_to_video()
+            summary = self.scene.performance.summary() if hasattr(self.scene, "performance") else None
+            if summary and not self.quiet:
+                log.info(f"Written at {summary}, encoded by {self.encoder_used}")
             if not self.ended_with_interrupt:
                 if self.time_range is not None:
                     self.cut_to_time_range()
@@ -425,14 +517,7 @@ class SceneFileWriter(object):
             filters.append('setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv')
         if filters:
             command += ['-vf', ','.join(filters)]
-        if self.video_codec:
-            command += ['-vcodec', self.video_codec]
-            if self.preset and self.video_codec in ("libx264", "libx264rgb", "libx265"):
-                command += ['-preset', self.preset]
-        if self.pixel_format:
-            command += ['-pix_fmt', self.pixel_format]
-        if self.crf is not None:
-            command += ['-crf', str(self.crf)]
+        command += self.video_options()
         if self.is_yuv():
             command += COLOR_TAGS
         if self.pixel_format and self.pixel_format.startswith(("yuv422", "yuv444")):
@@ -603,6 +688,7 @@ class SceneFileWriter(object):
             "-map", "1:a:0",
             '-loglevel', 'error',
             # "-shortest",
+            *self.container_flags,
             temp_file_path,
         ]
         sp.call(commands)
@@ -614,14 +700,49 @@ class SceneFileWriter(object):
     def is_yuv(self) -> bool:
         return (self.pixel_format or "").startswith("yuv")
 
-    def _encode_options(self) -> list[str]:
-        options = ["-c:v", self.video_codec or "libx264"]
+    def apply_quality(self, name: str) -> None:
+        """Encodes as the named profile says, see QUALITY_PROFILES"""
+        profile = QUALITY_PROFILES.get(name)
+        if profile is None:
+            raise ValueError(f"No quality named {name!r}; there are {', '.join(QUALITY_PROFILES)}")
+        for key, value in profile.items():
+            if key == "note":
+                log.info(f"Quality {name}: {value}")
+            else:
+                setattr(self, key, value)
+
+    def video_options(self) -> list[str]:
+        """
+        What ffmpeg is told of the video: its encoder, how hard it tries and how much it keeps,
+        and its pixel format. H.264 is handed to the graphics card's encoder where there is one,
+        see hardware_h264_encoder, crf and preset being turned into its own terms.
+        """
+        codec = self.video_codec
+        options: list[str] = []
+        hardware = None
+        if codec == "libx264" and self.encoder in ("auto", "gpu"):
+            if (self.pixel_format or "yuv420p") in HARDWARE_PIXEL_FORMATS:
+                hardware = hardware_h264_encoder(self.ffmpeg_bin)
+            if hardware is None and self.encoder == "gpu":
+                log.warning("No graphics card encoder for H.264 here, so it is the processor's")
+        if hardware is not None:
+            codec = hardware
+            options += ["-vcodec", codec] + hardware_quality_options(codec, self.crf, self.preset)
+        elif codec:
+            options += ["-vcodec", codec]
+            if self.preset and codec in ("libx264", "libx264rgb", "libx265"):
+                options += ["-preset", self.preset]
+            if self.crf is not None:
+                options += ["-crf", str(self.crf)]
         if self.pixel_format:
             options += ["-pix_fmt", self.pixel_format]
+        self.encoder_used = codec
+        return options + list(self.movie_flags) + list(self.container_flags)
+
+    def _encode_options(self) -> list[str]:
+        options = self.video_options()
         if self.is_yuv():
             options += COLOR_TAGS
-        if self.crf is not None:
-            options += ["-crf", str(self.crf)]
         return options + ["-c:a", "aac", "-b:a", "320k"]
 
     def _cut(self, source: str, start: float, end: float, target: str) -> None:
@@ -702,7 +823,8 @@ class SceneFileWriter(object):
         temp = stem + "_marked" + ext
         sp.call([
             self.ffmpeg_bin, "-y", "-loglevel", "error", "-i", path, "-i", meta_path,
-            "-map", "0", "-map_metadata", "1", "-map_chapters", "1", "-c", "copy", temp,
+            "-map", "0", "-map_metadata", "1", "-map_chapters", "1", "-c", "copy",
+            *self.container_flags, temp,
         ])
         os.remove(meta_path)
         if os.path.exists(temp):
