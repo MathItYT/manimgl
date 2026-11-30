@@ -100,14 +100,19 @@ class PostProcessEffect:
 # Preset: Fast Separable Gaussian Blur
 # =====================================================================
 
-GAUSSIAN_BLUR_PASS1_WGSL = """
+GAUSSIAN_BLUR_TEMPLATE_WGSL = """
 @group(0) @binding(0) var in_tex: texture_2d<f32>;
 @group(0) @binding(1) var in_smp: sampler;
 
 struct BlurParams {
+    // How far it blurs and its spread, in texels of what is read
     radius: f32,
-    _pad0: f32,
+    sigma: f32,
+    // The size of what is read, in texels
     resolution: vec2f,
+    // Along x, (1, 0), or along y, (0, 1)
+    direction: vec2f,
+    _pad: vec2f,
 };
 @group(1) @binding(0) var<uniform> params: BlurParams;
 
@@ -116,89 +121,57 @@ struct VertexOutput {
     @location(0) uv: vec2f,
 };
 
-const SAMPLES: i32 = 16;
+// Texels either side, read two at a time: so many that a radius of 128 is still read at every
+// texel, see below
+const MAX_PAIRS: i32 = 64;
 
-@fragment
-fn fs_main(in: VertexOutput) -> @location(0) vec4f {
-    let r = max(params.radius, 0.0);
-    if (r <= 1e-3) {
-        return textureSample(in_tex, in_smp, in.uv);
-    }
-    let step_px = r / f32(SAMPLES);
-    let sigma = max(r * 0.38, 1e-3);
-    let two_sigma_sq = 2.0 * sigma * sigma;
-
-    let inv_res_x = 1.0 / params.resolution.x;
-    var accum = vec4f(0.0);
-    var total_weight = 0.0;
-
-    for (var i = -SAMPLES; i <= SAMPLES; i = i + 1) {
-        let offset_px = f32(i) * step_px;
-        let weight = exp(-(offset_px * offset_px) / two_sigma_sq);
-        let sample_uv = in.uv + vec2f(offset_px * inv_res_x, 0.0);
-
-        let col = textureSample(in_tex, in_smp, sample_uv);
-        accum += col * weight;
-        total_weight += weight;
-    }
-
-    return accum / max(total_weight, 1e-4);
+fn gauss(x: f32) -> f32 {
+    return exp(-(x * x) / (2.0 * params.sigma * params.sigma));
 }
-"""
-
-GAUSSIAN_BLUR_PASS2_WGSL = """
-@group(0) @binding(0) var in_tex: texture_2d<f32>;
-@group(0) @binding(1) var in_smp: sampler;
-
-struct BlurParams {
-    radius: f32,
-    _pad0: f32,
-    resolution: vec2f,
-};
-@group(1) @binding(0) var<uniform> params: BlurParams;
-
-struct VertexOutput {
-    @builtin(position) position: vec4f,
-    @location(0) uv: vec2f,
-};
-
-const SAMPLES: i32 = 16;
 
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4f {
     let r = max(params.radius, 0.0);
     if (r <= 1e-3) {
         let col = textureSample(in_tex, in_smp, in.uv);
-        if (col.a <= 1e-5 && dot(col.rgb, vec3f(1.0)) <= 1e-5) {
-            discard;
-        }
+        __DISCARD__
         return col;
     }
-    let step_px = r / f32(SAMPLES);
-    let sigma = max(r * 0.38, 1e-3);
-    let two_sigma_sq = 2.0 * sigma * sigma;
-
-    let inv_res_y = 1.0 / params.resolution.y;
-    var accum = vec4f(0.0);
-    var total_weight = 0.0;
-
-    for (var i = -SAMPLES; i <= SAMPLES; i = i + 1) {
-        let offset_px = f32(i) * step_px;
-        let weight = exp(-(offset_px * offset_px) / two_sigma_sq);
-        let sample_uv = in.uv + vec2f(0.0, offset_px * inv_res_y);
-
-        let col = textureSample(in_tex, in_smp, sample_uv);
-        accum += col * weight;
-        total_weight += weight;
+    /*
+    Every texel within the radius counts, none skipped: a kernel stepping over texels copies
+    an edge or a thin line into stripes, which is what aliasing in a blur looks like. Two
+    neighbouring texels are read at once, a linear sampler blending them, from between them
+    at the point their two weights balance on, which halves the reads for the same result.
+    */
+    let texel = params.direction / params.resolution;
+    var accum = textureSample(in_tex, in_smp, in.uv);
+    var total = 1.0;
+    let pairs = min(i32(ceil(r / 2.0)), MAX_PAIRS);
+    for (var i = 1; i <= pairs; i = i + 1) {
+        let o1 = f32(2 * i - 1);
+        let o2 = f32(2 * i);
+        let w1 = gauss(o1);
+        let w2 = gauss(o2);
+        let w = w1 + w2;
+        let offset = (o1 * w1 + o2 * w2) / max(w, 1e-8);
+        accum += (textureSample(in_tex, in_smp, in.uv + offset * texel)
+                + textureSample(in_tex, in_smp, in.uv - offset * texel)) * w;
+        total += 2.0 * w;
     }
-
-    let final_col = accum / max(total_weight, 1e-4);
-    if (final_col.a <= 1e-5 && dot(final_col.rgb, vec3f(1.0)) <= 1e-5) {
-        discard;
-    }
-    return final_col;
+    let col = accum / total;
+    __DISCARD__
+    return col;
 }
 """
+
+GAUSSIAN_BLUR_PASS1_WGSL = GAUSSIAN_BLUR_TEMPLATE_WGSL.replace("__DISCARD__", "")
+GAUSSIAN_BLUR_PASS2_WGSL = GAUSSIAN_BLUR_TEMPLATE_WGSL.replace(
+    "__DISCARD__",
+    "if (col.a <= 1e-5 && dot(col.rgb, vec3f(1.0)) <= 1e-5) { discard; }",
+)
+# A radius past which the blur is worked out at a lower resolution, so that it is still read at
+# every texel there, see GAUSSIAN_BLUR_TEMPLATE_WGSL
+GAUSSIAN_FULL_RESOLUTION_RADIUS = 128.0
 
 
 class GaussianBlur(PostProcessEffect):
@@ -221,8 +194,11 @@ class GaussianBlur(PostProcessEffect):
         self._temp_size: tuple[int, int] = (0, 0)
 
     def _ensure_intermediate_texture(self, processor: Any) -> Any:
-        w = max(1, int(processor.width * self.downscale))
-        h = max(1, int(processor.height * self.downscale))
+        # Past GAUSSIAN_FULL_RESOLUTION_RADIUS, a resolution low enough for it to be read at
+        # every texel, a blur that wide losing nothing by it
+        downscale = min(self.downscale, GAUSSIAN_FULL_RESOLUTION_RADIUS / max(self.radius, 1e-3), 1.0)
+        w = max(1, int(processor.width * downscale))
+        h = max(1, int(processor.height * downscale))
         if self._temp_texture is None or self._temp_size != (w, h):
             self._temp_texture = processor.device.create_texture(
                 size=(w, h, 1),
@@ -241,10 +217,16 @@ class GaussianBlur(PostProcessEffect):
             "buffer": {"type": wgpu.BufferBindingType.uniform},
         }])
 
-        self.buf = device.create_buffer(size=16, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+        # One for each pass, the two reading textures of different sizes along different axes
+        self.buf = device.create_buffer(size=32, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
         self.bg_uniform = device.create_bind_group(
             layout=self.uniform_layout,
-            entries=[{"binding": 0, "resource": {"buffer": self.buf, "offset": 0, "size": 16}}],
+            entries=[{"binding": 0, "resource": {"buffer": self.buf, "offset": 0, "size": 32}}],
+        )
+        self.buf2 = device.create_buffer(size=32, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+        self.bg_uniform2 = device.create_bind_group(
+            layout=self.uniform_layout,
+            entries=[{"binding": 0, "resource": {"buffer": self.buf2, "offset": 0, "size": 32}}],
         )
 
         self.pipeline_p1 = processor.create_fullscreen_pipeline(
@@ -272,15 +254,20 @@ class GaussianBlur(PostProcessEffect):
         if not self._initialized:
             self._init_gpu(processor)
 
-        data = np.array([
-            self.radius,
-            0.0,
-            float(processor.width),
-            float(processor.height),
-        ], dtype=np.float32)
-        self.upload_uniforms_if_changed(processor, self.buf, data)
-
         intermediate_view = self._ensure_intermediate_texture(processor)
+        tw, th = self._temp_size
+        scale = tw / max(processor.width, 1)
+        sigma = max(self.radius * 0.38, 1e-3)
+        # Along x, over the frame as it is; along y, over the texture the first pass wrote,
+        # smaller where it is worked out at a lower resolution
+        self.upload_uniforms_if_changed(processor, self.buf, np.array([
+            self.radius, sigma, float(processor.width), float(processor.height),
+            1.0, 0.0, 0.0, 0.0,
+        ], dtype=np.float32))
+        self.upload_uniforms_if_changed(processor, self.buf2, np.array([
+            self.radius * scale, sigma * scale, float(tw), float(th),
+            0.0, 1.0, 0.0, 0.0,
+        ], dtype=np.float32))
         bg_pass1_tex = processor.get_single_tex_bind_group(input_view)
 
         # Pase 1: Horizontal -> intermediate_view
@@ -324,7 +311,7 @@ class GaussianBlur(PostProcessEffect):
             p2.set_scissor_rect(*scissor)
         p2.set_pipeline(self.pipeline_p2)
         p2.set_bind_group(0, bg_pass2_tex)
-        p2.set_bind_group(1, self.bg_uniform)
+        p2.set_bind_group(1, self.bg_uniform2)
         p2.draw(3)
         p2.end()
 

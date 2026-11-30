@@ -47,6 +47,14 @@ QUALITY_PROFILES: dict[str, dict] = {
         movie_flags=["-profile:v", "3", "-vendor", "apl0"], movie_file_extension=".mov",
         note="ProRes for editing, which Windows' own player does not open",
     ),
+    # With the background left transparent, to be laid over other footage: ProRes 4444 with its
+    # alpha, ten bits, as Resolve, Premiere and Final Cut take it
+    "alpha": dict(
+        video_codec="prores_ks", pixel_format="yuva444p10le", crf=None, preset=None,
+        movie_flags=["-profile:v", "4", "-vendor", "apl0"], movie_file_extension=".mov",
+        transparent=True, png_mode="RGBA",
+        note="ProRes 4444 with a transparent background, for laying over other footage",
+    ),
     # Every pixel exactly as drawn, as rgb, for measuring against
     "lossless": dict(
         video_codec="libx264rgb", pixel_format="rgb24", crf=0, preset="veryfast", encoder="cpu",
@@ -158,6 +166,8 @@ class SceneFileWriter(object):
         encoder: str = "auto",
         # Every play and wait a chapter of the movie, and each written on its own too
         chapters: bool = False,
+        # Only chapters which could have changed drawn again, see manimlib.scene.incremental
+        incremental: bool = False,
         # Only this stretch of the scene, (start, end) in seconds, end below zero for the end
         time_range: tuple[float, float] | None = None,
     ):
@@ -169,7 +179,13 @@ class SceneFileWriter(object):
         # Said to the encoder, and to the file every time it is written, see QUALITY_PROFILES
         self.movie_flags: list[str] = []
         self.container_flags: list[str] = []
+        # The background left transparent whatever the scene sets, see Scene.draw_frame
+        self.transparent = False
         self.chapters = chapters
+        self.incremental = incremental
+        # The pieces of the movie, see begin_chapter: (path, frames written, taken from before)
+        self.pieces: list[list] = []
+        self.piece_dry = False
         self.time_range = time_range
         if time_range is not None:
             start, end = time_range
@@ -443,11 +459,97 @@ class SceneFileWriter(object):
             self.add_audio_segment(segment, output_time, gain_to_background)
 
     # Writers
+    def writes_in_pieces(self) -> bool:
+        return self.incremental and self.write_to_movie and not self.subdivide_output
+
     def begin(self) -> None:
+        if self.writes_in_pieces():
+            # Written a chapter at a time, see begin_chapter
+            return
         if not self.subdivide_output and self.write_to_movie:
             # Opened with the first frame rather than now, so that how the movie is encoded,
             # its crf or pixel format, may still be set in the scene's setup or construct
             self.pending_movie_path = self.get_movie_file_path()
+
+    # Pieces, see manimlib.scene.incremental
+
+    def pieces_dir(self) -> Path:
+        movie = Path(self.get_movie_file_path())
+        folder = Path(movie.parent, ".incremental", movie.stem)
+        guarantee_existence(folder)
+        return folder
+
+    def piece_settings(self) -> tuple:
+        camera = self.scene.camera
+        return (
+            tuple(camera.get_pixel_shape()), camera.fps, getattr(camera, "samples", None),
+            self.video_codec, self.pixel_format, self.crf, self.preset, self.quality,
+            self.encoder, self.saturation, self.gamma, self.movie_file_extension,
+            self.transparent, tuple(self.movie_flags),
+        )
+
+    def end_piece(self) -> None:
+        if self.pieces and not self.pieces[-1][2] and self.writing_process is not None:
+            self.close_movie_pipe(final=False)
+        self.piece_dry = False
+        self.scene.dry_run = False
+
+    def begin_chapter(self, animations: list) -> None:
+        """
+        A chapter is about to be played: written as a piece of its own, or, if a piece with
+        the same fingerprint was written before, played without being drawn and that piece
+        used, see manimlib.scene.incremental
+        """
+        if not self.writes_in_pieces():
+            return
+        self.end_piece()
+        if self.scene.skip_animations:
+            return
+        from manimlib.scene.incremental import chapter_key
+        key = chapter_key(self.scene, animations, self.piece_settings())
+        path = str(Path(self.pieces_dir(), key[:32] + self.movie_file_extension))
+        cached = os.path.exists(path)
+        self.pieces.append([path, 0, cached])
+        if cached:
+            self.piece_dry = True
+            self.scene.dry_run = True
+        else:
+            self.open_movie_pipe(path)
+
+    def finish_pieces(self) -> None:
+        """The pieces put together, without encoding them again, as the movie"""
+        self.end_piece()
+        used = [p for p in self.pieces if p[1] > 0]
+        movie = self.get_movie_file_path()
+        folder = self.pieces_dir()
+        if not used:
+            return
+        list_path = Path(folder, "pieces.txt")
+        with open(list_path, "w", encoding="utf-8") as file:
+            for path, _, _ in used:
+                file.write("file '" + str(path).replace("\\", "/").replace("'", "'\\''") + "'\n")
+        stem, ext = os.path.splitext(movie)
+        temp = stem + "_temp" + ext
+        sp.call([
+            self.ffmpeg_bin, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
+            "-i", str(list_path), "-c", "copy", *self.container_flags, temp,
+        ])
+        os.remove(list_path)
+        shutil.move(temp, movie)
+        self.movie_file_path = movie
+        if not self.ended_with_interrupt:
+            # Pieces no longer part of the scene go
+            keep = {os.path.normcase(os.path.abspath(p[0])) for p in self.pieces}
+            for name in os.listdir(folder):
+                full = os.path.normcase(os.path.abspath(os.path.join(folder, name)))
+                if name.endswith(self.movie_file_extension) and full not in keep:
+                    os.remove(full)
+        if not self.quiet:
+            reused = sum(1 for p in used if p[2])
+            log.info(
+                f"Incremental: {len(used) - reused} of {len(used)} chapters drawn, "
+                f"{reused} taken from before"
+            )
 
     def open_pending_movie_pipe(self) -> None:
         path = getattr(self, "pending_movie_path", None)
@@ -465,7 +567,13 @@ class SceneFileWriter(object):
 
     def finish(self) -> None:
         if not self.subdivide_output and self.write_to_movie:
-            self.close_movie_pipe()
+            if self.writes_in_pieces():
+                self.finish_pieces()
+                if self.progress_display is not None:
+                    self.progress_display.close()
+                    self.progress_display = None
+            else:
+                self.close_movie_pipe()
             if self.includes_sound:
                 self.add_sound_to_video()
             summary = self.scene.performance.summary() if hasattr(self.scene, "performance") else None
@@ -531,7 +639,7 @@ class SceneFileWriter(object):
         # Frames reach the pipe a frame after they were drawn, see FrameStream
         self.frames = FrameStream(self.scene.camera, self.writing_process.stdin)
 
-        if not self.quiet:
+        if not self.quiet and self.progress_display is None:
             self.progress_display = ProgressDisplay(
                 range(self.total_frames),
                 leave=False,
@@ -584,6 +692,17 @@ class SceneFileWriter(object):
         self.progress_display.set_description(full_desc)
 
     def write_frame(self) -> None:
+        if self.write_to_movie and self.writes_in_pieces():
+            if not self.pieces:
+                # A frame before any chapter, a piece of its own
+                self.begin_chapter([])
+            self.pieces[-1][1] += 1
+            if self.piece_dry:
+                # Taken from before: nothing drawn, nothing written, time goes on
+                self.output_time += 1 / self.scene.camera.fps
+                if self.progress_display is not None:
+                    self.progress_display.update()
+                return
         if self.write_to_movie:
             self.open_pending_movie_pipe()
             self.frames.send()
@@ -591,7 +710,7 @@ class SceneFileWriter(object):
             if self.progress_display is not None:
                 self.progress_display.update()
 
-    def close_movie_pipe(self) -> None:
+    def close_movie_pipe(self, final: bool = True) -> None:
         # A movie never written to is opened and closed as it always was
         self.open_pending_movie_pipe()
         # Whatever is still on its way off the gpu, before there is nowhere to put it
@@ -600,8 +719,9 @@ class SceneFileWriter(object):
         self.writing_process.wait()
         self.writing_process.terminate()
         self.writing_process = None
-        if self.progress_display is not None:
+        if self.progress_display is not None and final:
             self.progress_display.close()
+            self.progress_display = None
 
         if not self.ended_with_interrupt:
             shutil.move(self.temp_file_path, self.final_file_path)

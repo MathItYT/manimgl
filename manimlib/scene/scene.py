@@ -170,6 +170,9 @@ class Scene(object):
         # (time, name) of every play and wait, window or none, for the movie's chapters,
         # see SceneFileWriter.write_chapters
         self.chapters: list[tuple[float, str]] = []
+        # Played without being drawn, its frames being taken from before, see
+        # manimlib.scene.incremental
+        self.dry_run: bool = False
 
         if self.start_at_animation_number is not None:
             self.skip_animations = True
@@ -627,7 +630,14 @@ class Scene(object):
             self.window.poll_events()
             return
 
+        if self.dry_run:
+            return
         self.performance.frame_boundary()
+        if self.file_writer.transparent:
+            # Whatever background the scene sets, a movie with its alpha has none, and a clear
+            # one, so that what is drawn over it is not tinted by a color never to be seen
+            self.camera.background_rgba[:] = [0.0, 0.0, 0.0, 0.0]
+            self._unpremultiply_frame()
         self.camera.renderer.post_processor.time = self.time
         self.camera.capture(
             *self.mobjects, *self.recorder.indicator(), *self.performance.overlay(),
@@ -639,6 +649,21 @@ class Scene(object):
             if sys.platform != "emscripten":
                 with self.performance.measure("pause"):
                     time.sleep(max(vt - rt, 0))
+
+    def _unpremultiply_frame(self) -> None:
+        """
+        Drawn over nothing, every pixel's color comes out multiplied by its alpha, and editors
+        take a movie's alpha as straight: the last thing done to each frame is to divide it out
+        """
+        frame = self.camera.frame
+        if any(getattr(e, "name", "") == "Unpremultiply" for e in getattr(frame, "_vfx_effects", [])):
+            return
+        from manimlib.utils.vfx_presets import CustomVFX
+        frame.add_vfx(CustomVFX(
+            "if (color.a > 0.0) { return vec4f(clamp(color.rgb / color.a, vec3f(0.0), vec3f(1.0)), color.a); } "
+            "return vec4f(0.0);",
+            order=10 ** 6, name="Unpremultiply", allow_multiple=False,
+        ))
 
     def emit_frame(self) -> None:
         if not self.skip_animations:
@@ -1039,6 +1064,7 @@ class Scene(object):
         self.timeline.current_play = record
         if register:
             self.chapters.append((self.time, record.label))
+            self.file_writer.begin_chapter(animations)
             self.timeline.record(
                 "play", record.label, play=record, before=before,
                 source=caller_source() if self.timeline.enabled else None,
@@ -1168,6 +1194,7 @@ class Scene(object):
         await self.update_mobjects_async(0)
         if register:
             self.chapters.append((self.time, name or self._wait_label(duration, stop_condition, note)))
+            self.file_writer.begin_chapter([])
             self.timeline.record(
                 "wait", name or self._wait_label(duration, stop_condition, note),
                 source=caller_source() if self.timeline.enabled else None,
@@ -1274,6 +1301,7 @@ class Scene(object):
         self.update_mobjects(dt=0)  # Any problems with this?
         if register:
             self.chapters.append((self.time, name or self._wait_label(duration, stop_condition, note)))
+            self.file_writer.begin_chapter([])
             self.timeline.record(
                 "wait", name or self._wait_label(duration, stop_condition, note),
                 source=caller_source() if self.timeline.enabled else None,

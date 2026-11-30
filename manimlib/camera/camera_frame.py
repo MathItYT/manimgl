@@ -211,6 +211,20 @@ class CameraFrame(Mobject):
     def set_euler_axes(self, seq: str):
         self.euler_axes = seq
 
+    def look_at(self, target, up=OUT):
+        """Turned to look at a point or mobject from where the camera is, see cinematography"""
+        from manimlib.camera.cinematography import look_at
+        return look_at(self, target, up=up)
+
+    def follow(self, mobject, lag: float = 0.3, offset=(0, 0, 0)):
+        """Kept on a mobject as it moves, a little behind it, see cinematography"""
+        from manimlib.camera.cinematography import follow
+        return follow(self, mobject, lag=lag, offset=offset)
+
+    def stop_following(self):
+        from manimlib.camera.cinematography import stop_following
+        return stop_following(self)
+
     def reorient(
         self,
         theta_degrees: float | None = None,

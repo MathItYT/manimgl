@@ -252,3 +252,53 @@ def test_a_movie_always_plays_them(scene_file):
     assert scene.recorder.playback and not scene.recorder.track.muted
     scene.wait(2.5)
     assert scene.frame.get_center()[1] == pytest.approx(1.0, abs=1e-6)
+
+
+# Recordings as code
+
+def test_a_recording_becomes_code_which_moves_as_it_did(scene_file):
+    from manimlib.camera.cinematography import CameraPath, KeyframePath
+    scene = make_scene()
+    dot = Dot()
+    scene.add(dot)
+    scene.wait(1)
+    record_session(scene, dot)
+    recorded = {}
+    replay = make_scene()
+    replay.add(Dot())
+    replay._begin_build()
+    for t in (1.3, 1.6, 2.0):
+        replay.wait(t - replay.time)
+        recorded[t] = (replay.frame.get_center().copy(), replay.mobjects[1].get_center().copy())
+
+    code = scene.recorder.export_code()
+    assert "CameraPath(self.frame" in code and "KeyframePath(self.mobjects[1]" in code
+    # Fewer keyframes than were recorded: a steady drag is a straight line
+    assert code.count("),\n") < 2 * 11
+    # Kept beside the scene's file, the recording itself set aside
+    assert scene_file.with_name("my_scene.Scene.recording.py").read_text() == code
+    assert not scene_file.with_name("my_scene.Scene.recording.json").exists()
+    assert scene_file.with_name("my_scene.Scene.recording.converted.json").exists()
+
+    pasted = make_scene()
+    pasted.add(Dot())
+    pasted._begin_build()
+    assert not pasted.recorder.load()
+    exec(code, {"self": pasted, "CameraPath": CameraPath, "KeyframePath": KeyframePath})
+    for t, (center, dot_center) in recorded.items():
+        pasted.wait(t - pasted.time)
+        assert pasted.frame.get_center() == pytest.approx(center, abs=0.02), t
+        assert pasted.mobjects[1].get_center() == pytest.approx(dot_center, abs=0.02), t
+
+
+def test_shift_o_turns_it_into_code(scene_file):
+    scene = make_scene()
+    scene.wait(1)
+    scene.recorder.start()
+    scene.update_frame(0.5)
+    by_hand(scene, lambda: scene.frame.shift(RIGHT))
+    scene.update_frame(0.5)
+    by_hand(scene, lambda: scene.frame.shift(RIGHT))
+    scene.recorder.stop()
+    assert scene.timeline.handle_input("on_key_press", ord("o"), Mods.SHIFT)
+    assert scene_file.with_name("my_scene.Scene.recording.py").exists()

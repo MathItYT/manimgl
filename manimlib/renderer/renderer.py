@@ -466,6 +466,13 @@ class Renderer(object):
         # 1. Agrupamiento contiguo por grupo de VFX optimizado por DAG
         # -------------------------------------------------------------
         ordered_leaders = self.solid_before_composites(self.optimize_leaders_dag(self.leaders))
+        # Effects which leave what is fixed in the frame alone, a depth of field say, are applied
+        # before it is drawn, and it is laid over what they made, see draw_overlays
+        sparing = [e for e in active_frame_effects if getattr(e, "spares_overlays", False)]
+        overlays: list[Drawing] = []
+        if sparing:
+            overlays = [ldr for ldr in ordered_leaders if self.is_overlay(ldr)]
+            ordered_leaders = [ldr for ldr in ordered_leaders if not self.is_overlay(ldr)]
         batches: list[tuple[list[Drawing], Mobject | None]] = []
         curr_batch: list[Drawing] = []
         curr_group: Mobject | None = None
@@ -821,11 +828,52 @@ class Renderer(object):
         # -------------------------------------------------------------
         # 3. Post-procesamiento del frame final, resolución y envío a GPU
         # -------------------------------------------------------------
-        if active_frame_effects:
+        if active_frame_effects and sparing:
+            rest = [e for e in active_frame_effects if e not in sparing]
+            middle = self.overlay_target(final_target) if rest else final_target
+            self.post_processor.process_frame(encoder, accum_view, middle, sparing)
+            self.draw_overlays(encoder, overlays, middle)
+            if rest:
+                self.post_processor.process_frame(encoder, middle, final_target, rest)
+        elif active_frame_effects:
             self.post_processor.process_frame(encoder, accum_view, final_target, active_frame_effects)
 
         # Un solo buffer de comandos enviado a la cola del dispositivo
         gpu.queue.submit([encoder.finish()])
+
+    def is_overlay(self, ldr) -> bool:
+        """Fixed in the frame and with no effects of its own: drawn over the scene, not in it"""
+        mob = ldr.mobject
+        return (
+            "is_fixed_in_frame" in mob.uniforms.array.dtype.names
+            and bool(mob.uniforms["is_fixed_in_frame"])
+            and self.get_vfx_group(mob) is None
+        )
+
+    def overlay_target(self, like_view: Any) -> Any:
+        """A texture the size of the frame for effects to go on from, once overlays are drawn"""
+        texture = getattr(like_view, "texture", getattr(like_view, "_texture", None))
+        size = (int(texture.size[0]), int(texture.size[1]))
+        if getattr(self, "_overlay_size", None) != size:
+            self._overlay_texture = self.gpu.device.create_texture(
+                size=(*size, 1), format=texture.format,
+                usage=wgpu.TextureUsage.RENDER_ATTACHMENT | wgpu.TextureUsage.TEXTURE_BINDING,
+            )
+            self._overlay_view = self._overlay_texture.create_view()
+            self._overlay_size = size
+        return self._overlay_view
+
+    def draw_overlays(self, encoder: Any, overlays: list, target_view: Any) -> None:
+        """What is fixed in the frame, drawn on a layer of its own and laid over target_view"""
+        if not overlays:
+            return
+        processor = self.post_processor
+        attachments = processor.get_layer_attachments(clear_color=True, depth_load_op=wgpu.LoadOp.clear)
+        render_pass = RenderPass(encoder.begin_render_pass(**attachments), self.gpu.frame_bind_group)
+        for ldr in overlays:
+            ldr.draw(render_pass)
+        render_pass.encoder.end()
+        processor.blit(encoder, processor.layer_view, target_view)
 
     def solid_before_composites(self, leaders: list) -> list:
         """

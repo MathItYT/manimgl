@@ -3,6 +3,8 @@ What is done to a scene in its window, recorded on the scene's clock and played 
 in the window again, in the timeline's past, and in the movie written with -w.
 
     Shift + R        start recording, or stop and keep what was recorded
+    Shift + O        turn what was recorded into code: smooth camera and mobject paths, copied
+                     to the clipboard, see recording_to_code
     Shift + M        in a window, play back what was recorded or not, the scene being looked at
                      as its code alone has it; a movie written always plays it back
 
@@ -396,3 +398,144 @@ class InteractionRecorder(object):
             self._dot = Dot(radius=0.12, fill_color="#FF0033").set_stroke("#FFFFFF", width=2)
             self._dot.move_to([-FRAME_WIDTH / 2 + 0.4, FRAME_HEIGHT / 2 - 0.4, 0]).fix_in_frame()
         return [self._dot]
+
+
+# Recordings as code
+
+def _simplify(times: np.ndarray, values: np.ndarray, tolerance: float) -> list[int]:
+    """
+    Which keyframes to keep, Ramer, Douglas and Peucker's way: the fewest which leave every
+    other within `tolerance` of the straight line between those either side of it
+    """
+    keep = {0, len(times) - 1}
+    stack = [(0, len(times) - 1)]
+    while stack:
+        a, b = stack.pop()
+        if b - a < 2:
+            continue
+        span = max(times[b] - times[a], 1e-9)
+        worst, worst_i = 0.0, None
+        for i in range(a + 1, b):
+            s = (times[i] - times[a]) / span
+            expected = values[a] + s * (values[b] - values[a])
+            error = float(np.max(np.abs(values[i] - expected)))
+            if error > worst:
+                worst, worst_i = error, i
+        if worst_i is not None and worst > tolerance:
+            keep.add(worst_i)
+            stack += [(a, worst_i), (worst_i, b)]
+    return sorted(keep)
+
+
+def _num(x: float) -> str:
+    return f"{x:.3f}".rstrip("0").rstrip(".") if abs(x) >= 5e-4 else "0"
+
+
+def recording_to_code(scene: Scene, recording: Recording, tolerance: float = 0.01) -> str:
+    """
+    A recording as code to put in a scene's construct: a CameraPath for the camera and a
+    KeyframePath for each mobject moved, see manimlib.camera.cinematography, each with as few
+    keyframes as stay within `tolerance` of what was recorded, and each scheduled for the
+    moment it was recorded at, so that it may go anywhere in construct before then
+    """
+    from manimlib.camera.cinematography import quat_to_euler
+    frame = scene.frame
+    lines = []
+    for key, keys in recording.tracks.items():
+        if len(keys) < 2:
+            continue
+        times = np.array([k[0] for k in keys])
+        start = times[0]
+        values = np.array([k[1] for k in keys], dtype=float)
+        if key == FRAME:
+            points = values[:, :15].reshape(-1, 5, 3)
+            centers = points[:, 0]
+            heights = points[:, 4, 1] - points[:, 3, 1]
+            eulers = np.array([quat_to_euler(frame, q) for q in values[:, 15:19]])
+            # Unwound, so that a turn past 180 degrees is not taken for one back the other way
+            eulers = np.degrees(np.unwrap(np.radians(eulers), axis=0))
+            # A degree counted as much as a fiftieth of a unit
+            shape = np.column_stack([centers, heights, eulers / 50])
+            kept = _simplify(times, shape, tolerance)
+            rows = [
+                f"        ({_num(times[i] - start)}, ({', '.join(_num(c) for c in centers[i])}), "
+                f"({', '.join(_num(e) for e in eulers[i])}), {_num(heights[i])}),"
+                for i in kept
+            ]
+            lines += [
+                f"# The camera, as recorded from {start:.2f}s to {times[-1]:.2f}s (Shift + R)",
+                f"self.schedule({_num(start)}, lambda: self.play_background(CameraPath(self.frame, [",
+                *rows,
+                "])))",
+                "",
+            ]
+        else:
+            _, i, j, type_name = key.split(":", 3)
+            kept = _simplify(times, values, tolerance)
+            rows = [
+                f"        ({_num(times[k] - start)}, ({', '.join(_num(c) for c in values[k])})),"
+                for k in kept
+            ]
+            target = f"self.mobjects[{i}].get_family()[{j}]"
+            lines += [
+                f"# A {type_name} dragged, as recorded from {start:.2f}s to {times[-1]:.2f}s;",
+                f"# {target} is where it stood then, which its own name reads better as",
+                f"self.schedule({_num(start)}, lambda: self.play_background(KeyframePath({target}, [",
+                *rows,
+                "])))",
+                "",
+            ]
+    return "\n".join(lines).rstrip() + "\n" if lines else ""
+
+
+def _copy_to_clipboard(text: str) -> bool:
+    if sys.platform == "emscripten":
+        try:
+            from js import navigator
+            navigator.clipboard.writeText(text)
+            return True
+        except Exception:
+            return False
+    try:
+        import pyperclip
+        pyperclip.copy(text)
+        return True
+    except Exception:
+        return False
+
+
+def _export_code(self: InteractionRecorder) -> str | None:
+    """
+    What was recorded as code, copied to the clipboard and kept beside the scene's file, and
+    the recording itself set aside, so that it is not played over the code once pasted.
+    Shift + O, see the module's docstring
+    """
+    if self.recording:
+        self.stop()
+    recording = self.load()
+    code = recording_to_code(self.scene, recording) if recording else ""
+    if not code:
+        log.info("Recording: nothing recorded to turn into code")
+        return None
+    copied = _copy_to_clipboard(code)
+    path = self.path()
+    if path is not None:
+        code_path = path.replace(".recording.json", ".recording.py")
+        with open(code_path, "w", encoding="utf-8") as file:
+            file.write(code)
+        # Kept, renamed, rather than lost, should the code not be pasted after all
+        os.replace(path, path.replace(".recording.json", ".recording.converted.json"))
+        where = f" and written to {code_path}"
+    else:
+        _BROWSER_RECORDINGS.pop(type(self.scene).__name__, None)
+        where = ""
+    if self.track is not None:
+        self.track.muted = True
+    log.info(
+        "Recording turned into code, " + ("copied to the clipboard" if copied else "not copied")
+        + where + "; paste it into construct, before the moment it was recorded at:\n" + code
+    )
+    return code
+
+
+InteractionRecorder.export_code = _export_code

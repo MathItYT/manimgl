@@ -41,6 +41,7 @@ from manimlib.animation.transform_matching_parts import *
 from manimlib.animation.update import *
 
 from manimlib.camera.camera import *
+from manimlib.camera.cinematography import CameraPath, KeyframePath, DepthOfField
 
 from manimlib.mobject.boolean_ops import *
 from manimlib.mobject.changing import *

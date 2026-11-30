@@ -175,15 +175,22 @@ def parse_cli():
         )
         parser.add_argument(
             "--quality",
-            choices=["preview", "youtube", "master", "lossless"],
+            choices=["preview", "youtube", "master", "alpha", "lossless"],
             help="How the movie is encoded: preview, quick and small; youtube, for uploading; " +
-                 "master, ProRes for editing; lossless, exact rgb",
+                 "master, ProRes for editing; alpha, ProRes 4444 with a transparent " +
+                 "background; lossless, exact rgb",
         )
         parser.add_argument(
             "--encoder",
             choices=["auto", "gpu", "cpu"],
             help="Where H.264 is encoded: on the graphics card where it can be (auto, the " +
                  "default), always there (gpu), or on the processor (cpu)",
+        )
+        parser.add_argument(
+            "--incremental",
+            action="store_true",
+            help="Draw again only the chapters, plays and waits, which could have changed " +
+                 "since the movie was last written, taking the rest from then",
         )
         parser.add_argument(
             "--chapters",
@@ -331,6 +338,7 @@ def update_file_writer_config(config: Dict, args: Namespace):
         show_file_location_upon_completion=args.finder,
         quiet=args.quiet,
         chapters=args.chapters,
+        incremental=args.incremental,
         time_range=parse_time_range(args.time_range),
     )
     if args.quality:
@@ -340,9 +348,9 @@ def update_file_writer_config(config: Dict, args: Namespace):
 
     if args.vcodec:
         file_writer_config.video_codec = args.vcodec
-    elif args.transparent:
-        file_writer_config.video_codec = 'prores_ks'
-        file_writer_config.pixel_format = ''
+    elif args.transparent and not args.quality:
+        # ProRes 4444 with its alpha, which plain ProRes has none of
+        file_writer_config.quality = "alpha"
     elif args.gif:
         file_writer_config.video_codec = ''
 

@@ -382,7 +382,8 @@ class Camera(object):
         self.depth_stencil_texture = device.create_texture(
             size=(width, height, 1),
             format=DEPTH_STENCIL_FORMAT,
-            usage=wgpu.TextureUsage.RENDER_ATTACHMENT,
+            # Read back by a depth of field, see manimlib.camera.cinematography
+            usage=wgpu.TextureUsage.RENDER_ATTACHMENT | wgpu.TextureUsage.TEXTURE_BINDING,
             sample_count=samples,
         )
 

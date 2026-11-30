@@ -34,6 +34,20 @@ Materiales, luces y modelos
     LoadingModels             un .glb (como los que exporta Blender) cargado con sus materiales
     ShadowsAndReflections     sombras de focos y del sol, y metal que refleja el entorno
 
+Línea de tiempo (en la ventana: manimgl example.py NamedChapters, sin -w)
+    NamedChapters             capítulos con nombre, ligados a su línea de código, y todas las teclas
+    RecordingTheWindow        grabar lo que haces con el mouse y convertirlo en código
+
+Cámara cinematográfica
+    LookAtAndFollow           la cámara apunta a algo sin moverse, y lo sigue con inercia
+    CameraPaths               recorridos suaves por fotogramas clave, de la cámara y de un objeto
+    RackFocus                 profundidad de campo con cambio de foco entre objetos
+
+Video
+    ChaptersForEditing        capítulos en el video, clips por capítulo, tramos y render incremental
+    TransparentLowerThird     un rótulo con fondo transparente, para poner sobre otro video
+    PerformanceOverlay        una escena pesada para ver adónde se va el tiempo (Shift + P)
+
 Las escenas de audio usan overview1.wav, una narración: "En este video ya nos meteremos un
 poco a la matemática más densa, vamos a ver lo que es una sigma álgebra". La primera vez se
 transcribe con whisper y queda en caché. Para el navegador, escribe la transcripción junto al
@@ -560,3 +574,224 @@ class ShadowsAndReflections(ThreeDScene):
         self.play(spot.animate.move_to([3, -4, 6]), run_time=3)
         self.play(ball.animate.shift(2 * OUT), rate_func=there_and_back, run_time=2)
         self.wait()
+
+
+# Línea de tiempo
+
+class NamedChapters(Scene):
+    """
+    Corre en una ventana (sin -w) y prueba la línea de tiempo:
+
+        p                 al pasado en el cuadro de ahora, con la barra; otra vez, de vuelta a ahora
+        ,  .              un cuadro atrás / adelante
+        Ctrl + ← →        inicio del capítulo anterior / siguiente
+        Home  End         primer capítulo / ahora
+        Espacio           reproducir el pasado, con sonido
+        [  ]              marcar inicio y fin de un tramo; Shift + E lo escribe a video en segundo plano
+        Shift + Supr      borrar el futuro: lo que ves pasa a ser ahora, y el código sigue desde ahí
+        Shift + P         adónde se va el tiempo de cada cuadro
+
+    Pasando el mouse por la barra se ve el nombre de cada capítulo y su línea. Y si guardas este
+    archivo con la ventana abierta, la escena se vuelve a hacer sola, en el mismo instante.
+    """
+
+    def construct(self):
+        title = Text("Capítulos", font_size=60).to_edge(UP)
+        # Un play o wait se llama como sus animaciones, o como se le diga
+        self.play(Write(title), name="Título")
+        circle = Circle(radius=1.5, color=BLUE)
+        square = Square(side_length=2.5, color=YELLOW)
+        self.play(ShowCreation(circle, name="Dibujar el círculo"))
+        self.play(ReplacementTransform(circle, square), name="Círculo a cuadrado")
+        self.wait(1, name="Una pausa")
+        for color in [RED, GREEN, TEAL]:
+            # Una línea dentro de un for es un capítulo por cada vuelta: Ctrl + Shift + Enter
+            # en el editor web, o go_to_line, pasa de una a la siguiente
+            self.play(square.animate.rotate(PI / 4).set_color(color), run_time=0.7)
+        self.play(FadeOut(VGroup(title, square)), name="Cierre")
+
+
+class RecordingTheWindow(InteractiveScene):
+    """
+    Corre en una ventana (sin -w). Shift + R empieza a grabar: gira la cámara (arrastrando, o
+    con d o f apretada) y mueve las piezas (s para elegir, g para agarrar). Shift + R otra vez
+    termina y lo guarda junto a este archivo; a partir de ahí se reproduce cada vez, en la
+    ventana, al navegar el pasado y en el video con -w.
+
+        Shift + M         reproducir la grabación en la ventana o no (el video siempre la tiene)
+        Shift + O         convertirla en código, copiado al portapapeles, como el de CameraPaths
+
+    Para grabar hace falta que el reloj de la escena avance: dentro de un wait, como aquí, o al
+    final de la escena, donde avanza mientras la ventana esté abierta.
+    """
+
+    def construct(self):
+        self.frame.reorient(-20, 60, 0)
+        pieces = VGroup(*(
+            Square(side_length=0.8).set_fill(color, 0.8).move_to([2 * i - 3, 0, 0])
+            for i, color in enumerate([RED, YELLOW, GREEN, BLUE])
+        ))
+        self.add(NumberPlane(), pieces)
+        self.wait(60, name="Para grabar")
+
+
+# Cámara cinematográfica
+
+class LookAtAndFollow(ThreeDScene):
+    def construct(self):
+        self.frame.reorient(-30, 65, 0)
+        self.add(NumberPlane(x_range=(-8, 8), y_range=(-8, 8)))
+        towers = Group(*(
+            Prism(0.6, 0.6, h).set_color(c).move_to([x, y, h / 2])
+            for x, y, h, c in [(-4, 3, 2, BLUE), (4, 3, 3, RED), (0, -4, 1.5, GREEN)]
+        ))
+        self.add(towers)
+        # look_at gira la cámara para mirar algo sin moverla de donde está
+        for tower in towers:
+            self.play(self.frame.animate.look_at(tower), run_time=1.2)
+        self.play(self.frame.animate.reorient(-30, 65, 0).move_to(ORIGIN), run_time=1.5)
+
+        # follow la mantiene sobre algo que se mueve, con algo de retraso: lag es en segundos
+        car = Dot(radius=0.2, color=YELLOW).move_to([-5, 0, 0])
+        self.add(car)
+        self.frame.follow(car, lag=0.5)
+        path = ParametricCurve(lambda t: [5 * np.cos(t), 1.5 * np.sin(2 * t), 0], t_range=(PI, 3 * PI, 0.05))
+        self.play(MoveAlongPath(car, path), run_time=6, rate_func=linear)
+        self.frame.stop_following()
+        self.wait()
+
+
+class CameraPaths(ThreeDScene):
+    def construct(self):
+        cubes = Group(*(
+            Cube(side_length=0.7).set_color(interpolate_color(BLUE, RED, (x + y + 6) / 12)).move_to([x, y, 0])
+            for x in range(-3, 4, 2) for y in range(-3, 4, 2)
+        ))
+        self.add(cubes)
+        ball = Sphere(radius=0.3).set_color(YELLOW).move_to([-4, -4, 1])
+        self.add(ball)
+        # La cámara por fotogramas clave: segundos, centro, (θ, φ, γ) en grados y alto del
+        # cuadro. Pasa justo por cada uno, sin pasarse entre ellos y sin frenar en ellos
+        self.play(
+            CameraPath(self.frame, [
+                (0.0, (0, 0, 0), (0, 0, 0), 8),
+                (2.0, (1, 0, 0), (-30, 60, 0), 7),
+                (4.0, (0, 1, 0.5), (-120, 70, 0), 6),
+                (6.0, (0, 0, 0), (-200, 50, 0), 9),
+            ]),
+            # Y cualquier objeto por los suyos: segundos y punto
+            KeyframePath(ball, [(0, (-4, -4, 1)), (2, (4, -4, 2)), (4, (4, 4, 1)), (6, (-4, 4, 2))]),
+        )
+        # Así queda lo que se graba en la ventana después de Shift + O: un recorrido programado
+        # para el instante en que se grabó, que puede ir en cualquier parte del construct anterior
+        self.schedule(self.time + 0.5, lambda: self.play_background(CameraPath(self.frame, [
+            (0, (0, 0, 0), (-200, 50, 0), 9),
+            (1.5, (0, 0, 0), (-260, 70, 0), 7),
+        ])))
+        self.wait(2.5)
+
+
+class RackFocus(ThreeDScene):
+    def construct(self):
+        self.frame.reorient(-10, 75, 0)
+        near = Sphere(radius=0.6).set_color(RED).move_to([-2.5, -3, 0.6])
+        middle = Cube(side_length=1).set_color(GREEN).move_to([0, 0, 0.5])
+        far = Sphere(radius=0.8).set_color(BLUE).move_to([2.5, 5, 0.8])
+        self.add(NumberPlane(x_range=(-6, 6), y_range=(-6, 10)), near, middle, far)
+        # El foco sigue a un punto invisible: moverlo de un objeto a otro es un cambio de foco.
+        # aperture: qué tan rápido se desenfoca lo que no está en el plano de foco
+        focus = Point(near.get_center())
+        self.add(focus)
+        self.camera.add_vfx(DepthOfField(focus=focus, aperture=2.0, max_radius=16))
+        # Lo fijo al cuadro queda nítido: no tiene profundidad
+        label = Text("Profundidad de campo", font_size=36).to_corner(UL).fix_in_frame()
+        self.add(label)
+        self.wait()
+        for target in (middle, far, near):
+            self.play(focus.animate.move_to(target.get_center()), run_time=1.5)
+            self.wait(0.5)
+
+
+# Video
+
+class ChaptersForEditing(Scene):
+    """
+    Cada play y wait es un capítulo, con el nombre que se le dé. Con
+
+        manimgl example.py ChaptersForEditing -w --chapters
+
+    el video los trae marcados (los reproductores los muestran), y cada uno sale además como clip
+    propio en ChaptersForEditing_chapters/. Otras formas de escribirla:
+
+        --time_range 2,5             solo de 2 s a 5 s, con el sonido como estaba
+        --quality youtube            crf 16, se reproduce antes de bajar entero
+        --quality master             ProRes 422 HQ, para editar en Resolve o Premiere
+        --quality preview            rápida y liviana, para revisar
+        --encoder cpu                x264 en vez de la tarjeta gráfica (NVENC, AMF o Quick Sync)
+        --incremental                vuelve a dibujar solo los capítulos que cambiaron
+
+    Con --incremental, cambia por ejemplo el color del segundo capítulo y escríbela otra vez: el
+    primero se toma del video anterior, y el resultado es el mismo que escribirla entera.
+    """
+
+    def construct(self):
+        self.add_sound(Sound.tone(220, 7).gain(-18))
+        title = Text("Capítulo uno", font_size=56)
+        self.play(Write(title), name="Uno: el título")
+        self.wait(0.5)
+        circle = Circle(radius=1.5, color=TEAL).set_fill(TEAL, 0.4)
+        self.play(ReplacementTransform(title, circle), name="Dos: el círculo")
+        self.play(circle.animate.scale(0.5).to_edge(LEFT), name="Tres: a un lado")
+        self.play(Flash(circle), name="Cuatro: un destello")
+        self.wait(1, name="Cinco: final")
+
+
+class TransparentLowerThird(Scene):
+    """
+    Un rótulo para poner sobre otro video:
+
+        manimgl example.py TransparentLowerThird -w --quality alpha
+
+    sale como ProRes 4444 con el fondo transparente (lo mismo que -t), con el alfa recto que
+    esperan Premiere, Resolve y Final Cut, sea cual sea el fondo que la escena tenga.
+    """
+
+    def construct(self):
+        bar = Rectangle(7, 1.1).set_fill(BLUE_E, 0.85).set_stroke(width=0)
+        accent = Rectangle(0.15, 1.1).set_fill(YELLOW, 1).set_stroke(width=0)
+        name = Text("Nombre Apellido", font_size=40, weight=BOLD)
+        role = Text("matemática y animación", font_size=32).set_fill(GREY_A)
+        texts = VGroup(name, role).arrange(DOWN, aligned_edge=LEFT, buff=0.1)
+        accent.next_to(bar, LEFT, buff=0)
+        texts.move_to(bar).align_to(bar, LEFT).shift(0.4 * RIGHT)
+        card = VGroup(bar, accent, texts).to_corner(DL, buff=0.8)
+        self.play(GrowFromEdge(bar, LEFT), FadeIn(accent, shift=RIGHT), run_time=0.8)
+        self.play(FadeIn(texts, shift=0.3 * UP, lag_ratio=0.2))
+        self.wait(2)
+        self.play(FadeOut(card, shift=0.3 * DOWN))
+
+
+class PerformanceOverlay(ThreeDScene):
+    """
+    Muchos objetos con updaters, para ver con Shift + P (en la ventana) adónde se va el tiempo
+    de cada cuadro: la escena (animaciones y updaters), el dibujo, presentarlo, el video y la
+    pausa que mantiene los fps. Escribiéndola con -w, el resumen sale al final, con lo que la
+    frenó y el codificador que se usó.
+    """
+
+    def construct(self):
+        self.frame.reorient(-20, 60, 0)
+        dots = Group(*(
+            Sphere(radius=0.08, resolution=(9, 5)).set_color(interpolate_color(BLUE, YELLOW, k / 300))
+            for k in range(300)
+        ))
+        for k, dot in enumerate(dots):
+            radius = 1 + 3 * (k / 300)
+            speed = 0.5 + (k % 7) / 5
+            dot.add_updater(lambda m, dt, r=radius, s=speed, k=k: m.move_to([
+                r * np.cos(s * self.time + k), r * np.sin(s * self.time + k), np.sin(self.time + k / 10),
+            ]))
+        self.add(dots)
+        self.play(self.frame.animate.reorient(40, 70, 0), run_time=4)
+        self.wait(2)
+
