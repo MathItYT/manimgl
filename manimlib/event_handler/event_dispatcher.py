@@ -5,6 +5,7 @@ import inspect
 import numpy as np
 
 from manimlib.event_handler.event_listner import EventListener
+from manimlib.event_handler.picking import is_touching
 from manimlib.event_handler.event_type import EventType
 
 
@@ -17,6 +18,8 @@ class EventDispatcher(object):
             for event_type in EventType
         }
         self.mouse_point = np.array((0., 0., 0.))
+        # The last mouse event, ray and all, for telling what the mouse is over, see picking
+        self.mouse_event: dict = {"point": self.mouse_point}
         self.mouse_drag_point = np.array((0., 0., 0.))
         self.pressed_keys: set[int] = set()
         self.draggable_object_listners: list[EventListener] = []
@@ -39,6 +42,7 @@ class EventDispatcher(object):
     def dispatch(self, event_type: EventType, **event_data):
         if event_type == EventType.MouseMotionEvent:
             self.mouse_point = event_data["point"]
+            self.mouse_event = event_data
         elif event_type == EventType.MouseDragEvent:
             self.mouse_drag_point = event_data["point"]
         elif event_type == EventType.KeyPressEvent:
@@ -50,10 +54,11 @@ class EventDispatcher(object):
             # preceding mouse-motion event: on touch/pointer devices and in
             # the browser a press may be the first event we receive.
             self.mouse_point = event_data["point"]
+            self.mouse_event = event_data
             self.draggable_object_listners = [
                 listner
                 for listner in self.event_listners[EventType.MouseDragEvent]
-                if listner.mobject.is_point_touching(self.mouse_point)
+                if is_touching(listner.mobject, self.mouse_event)
             ]
         elif event_type == EventType.MouseReleaseEvent:
             self.draggable_object_listners = []
@@ -69,7 +74,7 @@ class EventDispatcher(object):
 
         elif event_type.value.startswith('mouse'):
             for listner in self.event_listners[event_type]:
-                if listner.mobject.is_point_touching(self.mouse_point):
+                if is_touching(listner.mobject, self.mouse_event):
                     propagate_event = listner.callback(
                         listner.mobject, event_data)
                     if propagate_event is not None and propagate_event is False:
@@ -86,6 +91,7 @@ class EventDispatcher(object):
     async def dispatch_async(self, event_type: EventType, **event_data):
         if event_type == EventType.MouseMotionEvent:
             self.mouse_point = event_data["point"]
+            self.mouse_event = event_data
         elif event_type == EventType.MouseDragEvent:
             self.mouse_drag_point = event_data["point"]
         elif event_type == EventType.KeyPressEvent:
@@ -97,10 +103,11 @@ class EventDispatcher(object):
             # preceding mouse-motion event: on touch/pointer devices and in
             # the browser a press may be the first event we receive.
             self.mouse_point = event_data["point"]
+            self.mouse_event = event_data
             self.draggable_object_listners = [
                 listner
                 for listner in self.event_listners[EventType.MouseDragEvent]
-                if listner.mobject.is_point_touching(self.mouse_point)
+                if is_touching(listner.mobject, self.mouse_event)
             ]
         elif event_type == EventType.MouseReleaseEvent:
             self.draggable_object_listners = []
@@ -118,7 +125,7 @@ class EventDispatcher(object):
 
         elif event_type.value.startswith('mouse'):
             for listner in self.event_listners[event_type]:
-                if listner.mobject.is_point_touching(self.mouse_point):
+                if is_touching(listner.mobject, self.mouse_event):
                     propagate_event = listner.callback(
                         listner.mobject, event_data)
                     if inspect.isawaitable(propagate_event):

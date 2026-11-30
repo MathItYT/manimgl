@@ -44,6 +44,8 @@ KEY_NAMES: dict[str, int] = {
     "Control": Keys.CTRL,
     "Alt": Keys.ALT,
     "Meta": Keys.CMD,
+    "Home": Keys.HOME,
+    "End": Keys.END,
 }
 MOD_NAMES: dict[str, int] = {
     "Shift": Mods.SHIFT,
@@ -602,6 +604,12 @@ class Window(object):
         Keep strong references to outstanding tasks for the lifetime of the window.
         """
         if self.scene is None or getattr(self.scene, "window", None) is None:
+            return None
+        # The scene's timeline has first say over its keys and its bar, whatever the scene
+        # makes of keys and the mouse, see manimlib.scene.timeline
+        timeline = getattr(self.scene, "timeline", None)
+        if timeline is not None and timeline.handle_input(method_name, *args):
+            self.note_event()
             return None
         result = getattr(self.scene, method_name)(*args)
         if sys.platform == "emscripten":

@@ -850,7 +850,7 @@ def char_to_mob(self, char: str):
 
         if not self.in_await and isinstance(node.func, ast.Attribute):
             attr = node.func.attr
-            if attr in ('play', 'wait'):
+            if attr in ('play', 'wait', 'wait_until', 'wait_for_word'):
                 node.func.attr = f'{attr}_async'
                 self.changed = True
                 if self.in_lambda:

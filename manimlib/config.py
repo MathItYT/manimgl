@@ -51,6 +51,18 @@ def initialize_manim_config() -> Dict:
     return config
 
 
+# Modules of manimlib run with python -m which take arguments of their own
+_TOOLS_WITH_THEIR_OWN_ARGUMENTS = {"manimlib.transcribe"}
+
+
+def _running_a_tool() -> bool:
+    argv = getattr(sys, "orig_argv", [])
+    return any(
+        flag == "-m" and module in _TOOLS_WITH_THEIR_OWN_ARGUMENTS
+        for flag, module in zip(argv, argv[1:])
+    )
+
+
 def parse_cli():
     try:
         parser = argparse.ArgumentParser()
@@ -224,7 +236,11 @@ def parse_cli():
             help="Automatically reload Python modules to pick up code changes " +
                  "across different files",
         )
-        args = parser.parse_args()
+        if _running_a_tool():
+            # Run as python -m manimlib.transcribe, say, whose arguments are not these
+            args = parser.parse_args([])
+        else:
+            args = parser.parse_args()
         args.write_file = any([args.write_file, args.open, args.finder])
         return args
     except argparse.ArgumentError as err:

@@ -3,6 +3,7 @@ from __future__ import annotations
 import wgpu
 import numpy as np
 
+from manimlib.constants import FRAME_WIDTH
 from manimlib.renderer.gpu import Gpu, RenderPass, UNIFORM_BLOCKS, RECORDS
 from manimlib.renderer.material import Material
 from manimlib.renderer.post_process import MobjectPostProcessor
@@ -225,6 +226,10 @@ class Renderer(object):
                     for eff in grp.get_vfx_list():
                         rad = float(getattr(eff, "radius", 0.0))
                         off = getattr(eff, "offset", None)
+                        if off is not None and np.ndim(off) == 0:
+                            # A share of the frame, as ChromaticAberration's, not pixels
+                            r_extra = max(r_extra, rad * 0.015 + abs(float(off)) * FRAME_WIDTH)
+                            continue
                         off_mag = float(np.hypot(off[0], off[1])) if off is not None else 0.0
                         r_extra = max(r_extra, (rad + off_mag) * 0.015)
                 r_extras[idx_ldr] = r_extra
@@ -419,6 +424,7 @@ class Renderer(object):
         has_frame_vfx = len(frame_effects) > 0
 
         if not has_any_vfx and not has_frame_vfx:
+            self.render_scene_aux()
             bundle = self.bundling.take(lambda: gpu.bundle(self.make_draws))
             with gpu.render_pass(attachments) as render_pass:
                 if bundle is None:
@@ -445,6 +451,7 @@ class Renderer(object):
         ]
 
         if not has_any_vfx and not active_frame_effects:
+            self.render_scene_aux()
             bundle = self.bundling.take(lambda: gpu.bundle(self.make_draws))
             with gpu.render_pass(attachments) as render_pass:
                 if bundle is None:
@@ -458,7 +465,7 @@ class Renderer(object):
         # -------------------------------------------------------------
         # 1. Agrupamiento contiguo por grupo de VFX optimizado por DAG
         # -------------------------------------------------------------
-        ordered_leaders = self.optimize_leaders_dag(self.leaders)
+        ordered_leaders = self.solid_before_composites(self.optimize_leaders_dag(self.leaders))
         batches: list[tuple[list[Drawing], Mobject | None]] = []
         curr_batch: list[Drawing] = []
         curr_group: Mobject | None = None
@@ -479,11 +486,15 @@ class Renderer(object):
         # 2. UN SOLO COMMAND ENCODER PARA TODO EL FRAME
         # -------------------------------------------------------------
         encoder = gpu.device.create_command_encoder()
+        self.render_shadows(encoder)
+        self.render_reflections(encoder)
         first_draw = True
         clear_color = tuple(attachments["color_attachments"][0]["clear_value"])
-        use_scene_buffer = (self.samples > 1) or bool(active_frame_effects)
-        accum_view = self.post_processor.scene_view if use_scene_buffer else target_view
+        accum_view = self.post_processor.scene_view if active_frame_effects else final_target
         scene_depth_view = attachments["depth_stencil_attachment"]["view"]
+        # What has been drawn so far this frame, for drawing again magnified, see LiquidGlass
+        drawn_before: list = []
+        zoomed_uses = 0
 
         for batch_leaders, group in batches:
             if group is None:
@@ -748,6 +759,43 @@ class Renderer(object):
                 if needs_bg_snapshot:
                     self.post_processor.copy_target_to_bg(encoder, accum_view)
 
+                # A magnifying glass reads what is behind it drawn again magnified, rather than
+                # the frame's pixels stretched, so that it stays sharp
+                zoomed = []
+                for eff in all_candidate_effects:
+                    wants = getattr(eff, "wants_zoomed_background", None)
+                    if wants is None or not wants(self.post_processor):
+                        continue
+                    color, msaa, depth = self.post_processor.zoom_targets()
+                    frame_group = gpu.zoomed_frame_bind_group(
+                        zoomed_uses, eff.mobject.get_center(), eff.zoom,
+                    )
+                    zoomed_uses += 1
+                    zoom_pass = encoder.begin_render_pass(
+                        color_attachments=[{
+                            "view": msaa if msaa is not None else color,
+                            "resolve_target": color if msaa is not None else None,
+                            "load_op": wgpu.LoadOp.clear,
+                            "store_op": wgpu.StoreOp.store,
+                            "clear_value": clear_color,
+                        }],
+                        depth_stencil_attachment={
+                            "view": depth,
+                            "depth_clear_value": 1.0,
+                            "depth_load_op": wgpu.LoadOp.clear,
+                            "depth_store_op": wgpu.StoreOp.store,
+                            "stencil_clear_value": 0,
+                            "stencil_load_op": wgpu.LoadOp.clear,
+                            "stencil_store_op": wgpu.StoreOp.store,
+                        },
+                    )
+                    zoom_rp = RenderPass(zoom_pass, frame_group)
+                    for ldr in drawn_before:
+                        ldr.draw(zoom_rp)
+                    zoom_pass.end()
+                    eff._zoomed_view = color
+                    zoomed.append(eff)
+
                 # Procesar la cadena de efectos del grupo y componer sobre accum_view
                 self.post_processor.process_mobject(
                     encoder,
@@ -755,6 +803,9 @@ class Renderer(object):
                     group,
                     batch_mobjects=[ldr.mobject for ldr in batch_leaders],
                 )
+                for eff in zoomed:
+                    eff._zoomed_view = None
+            drawn_before.extend(batch_leaders)
 
         if first_draw:
             clear_pass_empty = encoder.begin_render_pass(
@@ -772,11 +823,192 @@ class Renderer(object):
         # -------------------------------------------------------------
         if active_frame_effects:
             self.post_processor.process_frame(encoder, accum_view, final_target, active_frame_effects)
-        elif self.samples > 1:
-            self.post_processor.blit_fullscreen(encoder, accum_view, final_target)
 
         # Un solo buffer de comandos enviado a la cola del dispositivo
         gpu.queue.submit([encoder.finish()])
+
+    def solid_before_composites(self, leaders: list) -> list:
+        """
+        Opaque depth tested surfaces moved ahead of any depth tested group with effects before
+        them. Such a group's effects, a glow say, are laid over what is drawn so far without
+        writing depth, so a wall drawn after a glowing mesh in front of it would paint over the
+        glow wherever the mesh itself does not stand; the wall drawn first, depth keeps it behind
+        the mesh and the glow over it. Surfaces tested for depth may be drawn in any order among
+        themselves, and anything not tested for depth keeps its place.
+        """
+        def solid(ldr) -> bool:
+            mob = ldr.mobject
+            return (
+                ldr.depth_test and self.get_vfx_group(mob) is None
+                and getattr(mob, "is_opaque", lambda: False)()
+                and not ("is_fixed_in_frame" in mob.uniforms.array.dtype.names and mob.uniforms["is_fixed_in_frame"])
+            )
+
+        def composite(ldr) -> bool:
+            return ldr.depth_test and self.get_vfx_group(ldr.mobject) is not None
+
+        out: list = []
+        for ldr in leaders:
+            if solid(ldr):
+                at = len(out)
+                while at > 0 and composite(out[at - 1]):
+                    at -= 1
+                out.insert(at, ldr)
+            else:
+                out.append(ldr)
+        return out
+
+    def render_scene_aux(self) -> None:
+        """Runs shadow and scene-reflection pre-passes together in one submission when needed"""
+        encoder = self.gpu.device.create_command_encoder()
+        did_shadows = self.render_shadows(encoder)
+        did_refl = self.render_reflections(encoder)
+        if did_shadows or did_refl:
+            self.gpu.queue.submit([encoder.finish()])
+
+    def render_shadows(self, encoder: Any = None) -> bool:
+        """
+        The shadow maps, each the depth of every shadow casting mesh as its light sees it, see
+        mobject.lights: drawn before the main pass, and only when a light or a mesh has moved
+        since they were last drawn
+        """
+        from manimlib.renderer.gpu import SHADOW_FORMAT
+        from manimlib.renderer.shader_source import MOBJECT_GROUP, RESOURCE_GROUP
+        gpu = self.gpu
+        count = getattr(gpu, "shadow_count", 0)
+        if not count:
+            self._shadow_signature = None
+            return False
+        casters = set(map(id, getattr(gpu, "shadow_casters", [])))
+        leaders = [ldr for ldr in self.leaders if id(ldr.mobject) in casters and ldr.records > 0]
+        signature = (gpu.shadow_signature, tuple(id(ldr) for ldr in leaders))
+        if signature == getattr(self, "_shadow_signature", None):
+            return False
+        self._shadow_signature = signature
+        pipelines = self.__dict__.setdefault("_shadow_pipelines", {})
+        own_encoder = encoder is None
+        if own_encoder:
+            encoder = gpu.device.create_command_encoder()
+        for layer in range(count):
+            native = encoder.begin_render_pass(
+                color_attachments=[],
+                depth_stencil_attachment={
+                    "view": gpu.shadow_layer_views[layer],
+                    "depth_clear_value": 1.0,
+                    "depth_load_op": wgpu.LoadOp.clear,
+                    "depth_store_op": wgpu.StoreOp.store,
+                },
+            )
+            render_pass = RenderPass(native, gpu.shadow_frame_bind_group(layer))
+            for ldr in leaders:
+                material = ldr.material
+                pipeline = pipelines.get(id(material))
+                if pipeline is None:
+                    pipeline = gpu.device.create_render_pipeline(
+                        layout=material.pipeline_layout,
+                        vertex={"module": material.modules["main"], "entry_point": "vs_shadow", "buffers": []},
+                        primitive={"topology": wgpu.PrimitiveTopology.triangle_list},
+                        depth_stencil={
+                            "format": SHADOW_FORMAT,
+                            "depth_write_enabled": True,
+                            "depth_compare": wgpu.CompareFunction.less,
+                            # Pushed a little away from the light, so that a surface does not
+                            # shadow itself in speckles
+                            "depth_bias": 2,
+                            "depth_bias_slope_scale": 2.0,
+                        },
+                        multisample={"count": 1},
+                    )
+                    pipelines[id(material)] = pipeline
+                render_pass.bind(MOBJECT_GROUP, material.uniform_buffer.bind_group, (ldr.uniform_offset,))
+                render_pass.bind(RESOURCE_GROUP, ldr.resource_bind_group(), (ldr.data_offset,))
+                render_pass.draw(pipeline, material.verts_per_record * ldr.records)
+            native.end()
+        if own_encoder:
+            gpu.queue.submit([encoder.finish()])
+        return True
+
+    def render_reflections(self, encoder: Any = None) -> bool:
+        """
+        Draws lit meshes into a low-cost linear HDR color + depth buffer read by screen-space
+        reflections (SSR) in mesh.wgsl, updating only when the camera, lights, or meshes change
+        """
+        from manimlib.renderer.gpu import REFLECTION_FORMAT, SHADOW_FORMAT
+        from manimlib.renderer.pipeline import BLEND
+        from manimlib.renderer.shader_source import MOBJECT_GROUP, RESOURCE_GROUP
+        gpu = self.gpu
+        refl_meshes = getattr(gpu, "reflection_meshes", [])
+        if not refl_meshes:
+            self._reflection_signature = None
+            return False
+        mesh_ids = set(map(id, refl_meshes))
+        leaders = [ldr for ldr in self.leaders if id(ldr.mobject) in mesh_ids and ldr.records > 0]
+        if not leaders:
+            self._reflection_signature = None
+            return False
+        signature = (
+            gpu.frame_uniforms.version,
+            tuple((id(ldr), ldr.data_version, ldr.uniform_version) for ldr in leaders),
+        )
+        if signature == getattr(self, "_reflection_signature", None):
+            return False
+        self._reflection_signature = signature
+        pipelines = self.__dict__.setdefault("_reflection_pipelines", {})
+        own_encoder = encoder is None
+        if own_encoder:
+            encoder = gpu.device.create_command_encoder()
+        clear_col = tuple(getattr(self.camera, "background_rgba", (0.0, 0.0, 0.0, 1.0)))
+        lin_clear = (
+            float(max(clear_col[0], 0.0) ** 2.2),
+            float(max(clear_col[1], 0.0) ** 2.2),
+            float(max(clear_col[2], 0.0) ** 2.2),
+            float(clear_col[3]),
+        )
+        native = encoder.begin_render_pass(
+            color_attachments=[{
+                "view": gpu.reflection_view,
+                "load_op": wgpu.LoadOp.clear,
+                "store_op": wgpu.StoreOp.store,
+                "clear_value": lin_clear,
+            }],
+            depth_stencil_attachment={
+                "view": gpu.reflection_depth_view,
+                "depth_clear_value": 1.0,
+                "depth_load_op": wgpu.LoadOp.clear,
+                "depth_store_op": wgpu.StoreOp.store,
+            },
+        )
+        render_pass = RenderPass(native, gpu.reflection_frame_bind_group())
+        for ldr in leaders:
+            material = ldr.material
+            is_opaque = getattr(ldr.mobject, "is_opaque", lambda: True)()
+            key = (id(material), is_opaque)
+            pipeline = pipelines.get(key)
+            if pipeline is None:
+                pipeline = gpu.device.create_render_pipeline(
+                    layout=material.pipeline_layout,
+                    vertex={"module": material.modules["main"], "entry_point": "vs_main", "buffers": []},
+                    fragment={
+                        "module": material.modules["main"],
+                        "entry_point": "fs_main",
+                        "targets": [{"format": REFLECTION_FORMAT, "blend": BLEND}],
+                    },
+                    primitive={"topology": wgpu.PrimitiveTopology.triangle_list},
+                    depth_stencil={
+                        "format": SHADOW_FORMAT,
+                        "depth_write_enabled": is_opaque,
+                        "depth_compare": wgpu.CompareFunction.less,
+                    },
+                    multisample={"count": 1},
+                )
+                pipelines[key] = pipeline
+            render_pass.bind(MOBJECT_GROUP, material.uniform_buffer.bind_group, (ldr.uniform_offset,))
+            render_pass.bind(RESOURCE_GROUP, ldr.resource_bind_group(), (ldr.data_offset,))
+            render_pass.draw(pipeline, material.verts_per_record * ldr.records)
+        native.end()
+        if own_encoder:
+            gpu.queue.submit([encoder.finish()])
+        return True
 
     def make_draws(self, render_pass: RenderPass) -> None:
         for leader in self.leaders:

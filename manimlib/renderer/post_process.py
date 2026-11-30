@@ -246,14 +246,32 @@ class MobjectPostProcessor:
                     continue
                 seen_ids.add(id(sm))
                 try:
-                    p = sm.get_points()
-                    if p is not None and len(p) > 0:
-                        pts_list.append(p[:, :3])
+                    if sm.has_points():
+                        pts_list.append(sm.get_bounding_box()[:, :3])
                 except Exception:
                     continue
 
         if not pts_list:
             return 0, 0, self.width, self.height
+
+        # The same points seen the same way fall on the same rect: kept while neither they nor
+        # the camera move, projecting every point of a large mesh each frame being costly
+        family = [sm for src in sources for sm in src.get_family()]
+        key = (
+            tuple((id(sm), sm.data.version) for sm in family),
+            frame.get_view_matrix().tobytes(), float(frame.get_field_of_view()),
+            bool(any("is_fixed_in_frame" in sm.uniforms.array.dtype.names and sm.uniforms["is_fixed_in_frame"] for sm in family)),
+            self.width, self.height, padding,
+        )
+        cache = self.__dict__.setdefault("_scissor_cache", {})
+        if key in cache:
+            return cache[key]
+        if len(cache) > 256:
+            cache.clear()
+        cache[key] = self._scissor_rect_uncached(frame, pts_list, mobject, sources, padding)
+        return cache[key]
+
+    def _scissor_rect_uncached(self, frame, pts_list, mobject, sources, padding):
 
         # 2. Determinar si el objeto está fijado al marco (HUD 2D)
         is_fixed = False
@@ -287,6 +305,30 @@ class MobjectPostProcessor:
         if full:
             return 0, 0, self.width, self.height
         return self.clamp_scissor(min_px, min_py, max_px, max_py, self.width, self.height)
+
+    def zoom_targets(self) -> tuple[Any, Any, Any]:
+        """
+        What a magnified background is drawn into, see LiquidGlass: the texture read, the
+        multisampled one drawn into first where there is multisampling, and a depth buffer of
+        its own, the scene's being still in use.
+        """
+        key = (self.width, self.height, self.samples)
+        if getattr(self, "_zoom_key", None) != key:
+            usage = wgpu.TextureUsage.RENDER_ATTACHMENT | wgpu.TextureUsage.TEXTURE_BINDING
+            size = (self.width, self.height, 1)
+            self._zoom_view = self.device.create_texture(size=size, format=COLOR_FORMAT, usage=usage).create_view()
+            self._zoom_msaa_view = None
+            if self.samples > 1:
+                self._zoom_msaa_view = self.device.create_texture(
+                    size=size, format=COLOR_FORMAT, sample_count=self.samples,
+                    usage=wgpu.TextureUsage.RENDER_ATTACHMENT,
+                ).create_view()
+            self._zoom_depth_view = self.device.create_texture(
+                size=size, format=DEPTH_STENCIL_FORMAT, sample_count=self.samples,
+                usage=wgpu.TextureUsage.RENDER_ATTACHMENT,
+            ).create_view()
+            self._zoom_key = key
+        return self._zoom_view, self._zoom_msaa_view, self._zoom_depth_view
 
     def copy_target_to_bg(self, encoder: Any, target_view: Any) -> None:
         color_tex = getattr(target_view, "texture", getattr(target_view, "_texture", None))
@@ -445,7 +487,10 @@ class MobjectPostProcessor:
             if r > 0:
                 pad = max(pad, int(r * 2.2))
             offset = getattr(e, "offset", None)
-            if offset is not None:
+            if offset is not None and np.ndim(offset) == 0:
+                # A share of the frame, as ChromaticAberration's, not pixels
+                pad = max(pad, int(abs(float(offset)) * max(self.width, self.height) + r * 2.2) + 2)
+            elif offset is not None:
                 pad = max(pad, int(np.hypot(offset[0], offset[1]) + r * 2.2))
             blur_strength = float(getattr(e, "_cached_strength", 0.0))
             if blur_strength > 0:

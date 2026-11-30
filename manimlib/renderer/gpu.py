@@ -42,8 +42,30 @@ FRAME_UNIFORMS = (
     ("camera_position", 3),
     ("pixel_size", 1),
     ("light_position", 3),
+    # The scene's lights, see mobject.lights: ambient light, and whether there is any light
+    # at all; how many others; and each of those
+    ("ambient_light", 4),
+    ("light_count", 4),
+    ("lights_position", 4, 12),
+    ("lights_color", 4, 12),
+    ("lights_direction", 4, 12),
+    ("lights_cone", 4, 12),
+    # Each shadow casting light's view, see mobject.lights.shadow_matrices: four columns each
+    ("shadow_matrices", 4, 16),
+    # x which shadow map a shadow pass draws, -1 in every other pass; y how many there are;
+    # z 1 in the scene reflection pass; w 1 when scene reflections are available
+    ("shadow_info", 4),
+    # x whether there is an environment, y how bright, z its levels of detail, w its turn
+    ("environment", 4),
 )
 FRAME_DTYPE = uniform_block_dtype(*FRAME_UNIFORMS)
+
+# Shadow maps, one layer each for this many lights, see mobject.lights and renderer.Renderer
+MAX_SHADOWS = 4
+SHADOW_MAP_SIZE = 1024
+SHADOW_FORMAT = wgpu.TextureFormat.depth32float
+REFLECTION_SIZE = (384, 216)
+REFLECTION_FORMAT = wgpu.TextureFormat.rgba16float
 
 # How many mobjects' worth of room a shared buffer starts with, doubling from there
 UNIFORM_BLOCKS = 256
@@ -199,17 +221,36 @@ class Gpu(object):
             size=self.frame_uniforms.array.nbytes,
             usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST,
         )
-        self.frame_layout = self.device.create_bind_group_layout(entries=[{
-            "binding": 0,
-            "visibility": wgpu.ShaderStage.VERTEX | wgpu.ShaderStage.FRAGMENT,
-            "buffer": {"type": wgpu.BufferBindingType.uniform},
-        }])
-        self.frame_bind_group = self.device.create_bind_group(
-            layout=self.frame_layout,
-            entries=[{"binding": 0, "resource": {
-                "buffer": self.frame_buffer, "offset": 0, "size": self.frame_buffer.size,
-            }}],
-        )
+        # Beside the frame's values, what every shader may read of the whole scene: the shadow
+        # maps, see mobject.lights, and the environment, see Scene.set_environment
+        fragment = wgpu.ShaderStage.FRAGMENT
+        self.frame_layout = self.device.create_bind_group_layout(entries=[
+            {
+                "binding": 0,
+                "visibility": wgpu.ShaderStage.VERTEX | wgpu.ShaderStage.FRAGMENT,
+                "buffer": {"type": wgpu.BufferBindingType.uniform},
+            },
+            {"binding": 1, "visibility": fragment, "texture": {
+                "sample_type": wgpu.TextureSampleType.depth,
+                "view_dimension": wgpu.TextureViewDimension.d2_array,
+            }},
+            {"binding": 2, "visibility": fragment, "sampler": {"type": wgpu.SamplerBindingType.comparison}},
+            {"binding": 3, "visibility": fragment, "texture": {
+                "sample_type": wgpu.TextureSampleType.float,
+                "view_dimension": wgpu.TextureViewDimension.d2,
+            }},
+            {"binding": 4, "visibility": fragment, "sampler": {"type": wgpu.SamplerBindingType.filtering}},
+            {"binding": 5, "visibility": fragment, "texture": {
+                "sample_type": wgpu.TextureSampleType.float,
+                "view_dimension": wgpu.TextureViewDimension.d2,
+            }},
+            {"binding": 6, "visibility": fragment, "texture": {
+                "sample_type": wgpu.TextureSampleType.depth,
+                "view_dimension": wgpu.TextureViewDimension.d2,
+            }},
+        ])
+        self.init_scene_textures()
+        self.frame_bind_group = self.frame_group(self.frame_buffer)
         # One stretch of a shared buffer at a time, see SharedBuffer. Shared by every
         # mobject, so that a pipeline built against it is too.
         self.mobject_layout = self.device.create_bind_group_layout(entries=[{
@@ -306,19 +347,24 @@ class Gpu(object):
             self.stacks[key] = stack_view(texture)
         return self.stacks[key]
 
-    def sampler(self, texture_filter: str = "linear") -> Any:
+    def sampler(self, texture_filter: str = "linear", repeat: bool = False) -> Any:
         """
         How an image is read between its pixels: "linear" blends, "nearest" takes the nearest
-        pixel, keeping pixel art crisp when scaled up. One sampler per mode.
+        pixel, keeping pixel art crisp when scaled up. With `repeat` the image tiles past its
+        edges rather than stretching its last pixels, see materials.PBRMaterial.uv_scale. One
+        sampler per mode.
         """
-        if texture_filter not in self.samplers:
+        key = (texture_filter, repeat)
+        if key not in self.samplers:
             mode = FILTER_MODES[check_texture_filter(texture_filter)]
+            address = wgpu.AddressMode.repeat if repeat else wgpu.AddressMode.clamp_to_edge
             # Between two sizes of an image drawn small, see texture, it blends the two as it
             # blends between pixels. Something with only the one size reads only that.
-            self.samplers[texture_filter] = self.device.create_sampler(
+            self.samplers[key] = self.device.create_sampler(
                 mag_filter=mode, min_filter=mode, mipmap_filter=mode,
+                address_mode_u=address, address_mode_v=address,
             )
-        return self.samplers[texture_filter]
+        return self.samplers[key]
 
     def bind_layouts(self, texture_kinds: tuple[str, ...] = ()) -> tuple[Any, Any]:
         """
@@ -409,6 +455,182 @@ class Gpu(object):
     def end_writes(self) -> None:
         for shared in self.shared_buffers.values():
             shared.upload()
+
+    # The scene's shadow maps and environment
+
+    def init_scene_textures(self) -> None:
+        size = (SHADOW_MAP_SIZE, SHADOW_MAP_SIZE, MAX_SHADOWS)
+        self.shadow_texture = self.device.create_texture(
+            size=size, format=SHADOW_FORMAT,
+            usage=wgpu.TextureUsage.RENDER_ATTACHMENT | wgpu.TextureUsage.TEXTURE_BINDING,
+        )
+        self.shadow_view = self.shadow_texture.create_view(dimension=wgpu.TextureViewDimension.d2_array)
+        self.shadow_layer_views = [
+            self.shadow_texture.create_view(
+                dimension=wgpu.TextureViewDimension.d2, base_array_layer=i, array_layer_count=1,
+            )
+            for i in range(MAX_SHADOWS)
+        ]
+        # Bound in place of the shadow maps while they are being drawn into, which a pass may
+        # not read and write at once
+        stand_in = self.device.create_texture(
+            size=(1, 1, 1), format=SHADOW_FORMAT,
+            usage=wgpu.TextureUsage.RENDER_ATTACHMENT | wgpu.TextureUsage.TEXTURE_BINDING,
+        )
+        self.shadow_stand_in_view = stand_in.create_view(dimension=wgpu.TextureViewDimension.d2_array)
+        self.shadow_sampler = self.device.create_sampler(
+            mag_filter=wgpu.FilterMode.linear, min_filter=wgpu.FilterMode.linear,
+            compare=wgpu.CompareFunction.less_equal,
+        )
+        black = self.device.create_texture(
+            size=(1, 1, 1), format=wgpu.TextureFormat.rgba8unorm,
+            usage=wgpu.TextureUsage.TEXTURE_BINDING | wgpu.TextureUsage.COPY_DST,
+        )
+        self.queue.write_texture(
+            {"texture": black, "mip_level": 0, "origin": (0, 0, 0)},
+            np.zeros((1, 1, 4), dtype=np.uint8),
+            {"offset": 0, "bytes_per_row": 4, "rows_per_image": 1}, (1, 1, 1),
+        )
+        self.no_environment_view = black.create_view()
+        self.environment_view = self.no_environment_view
+        self.environment_path: str | None = None
+        self.environment_levels = 1
+        self.environment_sampler = self.device.create_sampler(
+            mag_filter=wgpu.FilterMode.linear, min_filter=wgpu.FilterMode.linear,
+            mipmap_filter=wgpu.FilterMode.linear,
+            address_mode_u=wgpu.AddressMode.repeat, address_mode_v=wgpu.AddressMode.clamp_to_edge,
+        )
+        # Offscreen low-cost linear HDR color + depth of the scene for screen-space reflections
+        rw, rh = REFLECTION_SIZE
+        self.reflection_texture = self.device.create_texture(
+            size=(rw, rh, 1), format=REFLECTION_FORMAT,
+            usage=wgpu.TextureUsage.RENDER_ATTACHMENT | wgpu.TextureUsage.TEXTURE_BINDING,
+        )
+        self.reflection_view = self.reflection_texture.create_view()
+        self.reflection_depth_texture = self.device.create_texture(
+            size=(rw, rh, 1), format=SHADOW_FORMAT,
+            usage=wgpu.TextureUsage.RENDER_ATTACHMENT | wgpu.TextureUsage.TEXTURE_BINDING,
+        )
+        self.reflection_depth_view = self.reflection_depth_texture.create_view()
+        refl_color_stand_in = self.device.create_texture(
+            size=(1, 1, 1), format=REFLECTION_FORMAT,
+            usage=wgpu.TextureUsage.RENDER_ATTACHMENT | wgpu.TextureUsage.TEXTURE_BINDING,
+        )
+        self.reflection_stand_in_view = refl_color_stand_in.create_view()
+        refl_depth_stand_in = self.device.create_texture(
+            size=(1, 1, 1), format=SHADOW_FORMAT,
+            usage=wgpu.TextureUsage.RENDER_ATTACHMENT | wgpu.TextureUsage.TEXTURE_BINDING,
+        )
+        self.reflection_depth_stand_in_view = refl_depth_stand_in.create_view()
+        self._shadow_frames: list = []
+        self._reflection_frame: tuple | None = None
+
+    def frame_group(
+        self,
+        buffer: Any,
+        shadows: Any = None,
+        reflection_color: Any = None,
+        reflection_depth: Any = None,
+    ) -> Any:
+        """A bind group of the frame's values in `buffer`, with the scene's textures"""
+        return self.device.create_bind_group(layout=self.frame_layout, entries=[
+            {"binding": 0, "resource": {"buffer": buffer, "offset": 0, "size": buffer.size}},
+            {"binding": 1, "resource": shadows or self.shadow_view},
+            {"binding": 2, "resource": self.shadow_sampler},
+            {"binding": 3, "resource": self.environment_view},
+            {"binding": 4, "resource": self.environment_sampler},
+            {"binding": 5, "resource": reflection_color or self.reflection_view},
+            {"binding": 6, "resource": reflection_depth or self.reflection_depth_view},
+        ])
+
+    def set_environment(self, path: str | None) -> None:
+        """The image surroundings are reflected from, see Scene.set_environment, or none"""
+        if path == self.environment_path:
+            return
+        self.environment_path = path
+        if path is None:
+            self.environment_view = self.no_environment_view
+            self.environment_levels = 1
+        else:
+            texture = self.texture(path)
+            self.environment_view = texture.create_view()
+            self.environment_levels = texture.mip_level_count
+        self.frame_bind_group = self.frame_group(self.frame_buffer)
+        # Groups made against the old one are made again, with it
+        self.__dict__.pop("_zoomed_frames", None)
+        self._shadow_frames = []
+        self._reflection_frame = None
+
+    def reflection_frame_bind_group(self) -> Any:
+        """The frame's values for the pass drawing the scene reflection buffer, with stand-ins
+        bound in place of the reflection textures so a pass does not read and write them at once"""
+        if self._reflection_frame is None:
+            buffer = self.device.create_buffer(
+                size=self.frame_uniforms.array.nbytes,
+                usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST,
+            )
+            bg = self.frame_group(
+                buffer,
+                reflection_color=self.reflection_stand_in_view,
+                reflection_depth=self.reflection_depth_stand_in_view,
+            )
+            self._reflection_frame = (buffer, bg)
+        buffer, bind_group = self._reflection_frame
+        array = self.frame_uniforms.array.copy()
+        info = np.array(array["shadow_info"][0])
+        info[0] = -1.0
+        info[2] = 1.0
+        info[3] = 0.0
+        array["shadow_info"][0] = info
+        self.queue.write_buffer(buffer, 0, array)
+        return bind_group
+
+    def shadow_frame_bind_group(self, layer: int) -> Any:
+        """The frame's values for the pass drawing shadow map `layer`, the maps themselves not
+        bound, see init_scene_textures"""
+        while len(self._shadow_frames) <= layer:
+            buffer = self.device.create_buffer(
+                size=self.frame_uniforms.array.nbytes,
+                usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST,
+            )
+            self._shadow_frames.append((buffer, self.frame_group(buffer, self.shadow_stand_in_view)))
+        buffer, bind_group = self._shadow_frames[layer]
+        array = self.frame_uniforms.array.copy()
+        info = np.array(array["shadow_info"][0])
+        info[0] = layer
+        array["shadow_info"][0] = info
+        self.queue.write_buffer(buffer, 0, array)
+        return bind_group
+
+    def zoomed_frame_bind_group(self, index: int, center: np.ndarray, zoom: float) -> Any:
+        """
+        The frame's uniforms with everything magnified `zoom` times about `center`, a point of
+        the scene, for drawing what is behind a magnifying glass at full sharpness, see
+        LiquidGlass. Each use in a frame, `index`, has a buffer of its own: what is written to
+        buffers lands before any of the frame's passes run.
+        """
+        pool = self.__dict__.setdefault("_zoomed_frames", [])
+        while len(pool) <= index:
+            buffer = self.device.create_buffer(
+                size=self.frame_uniforms.array.nbytes,
+                usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST,
+            )
+            bind_group = self.frame_group(buffer)
+            pool.append((buffer, bind_group))
+        buffer, bind_group = pool[index]
+        array = self.frame_uniforms.array.copy()
+        # Sent transposed, see Camera.refresh_uniforms
+        view = np.asarray(array["view"][0], dtype=np.float64).reshape(4, 4).T
+        c = view @ np.append(np.asarray(center, dtype=np.float64)[:3], 1.0)
+        magnify = np.eye(4)
+        magnify[0, 0] = magnify[1, 1] = zoom
+        magnify[0, 3] = c[0] * (1.0 - zoom)
+        magnify[1, 3] = c[1] * (1.0 - zoom)
+        array["view"][0] = (magnify @ view).T.reshape(array["view"][0].shape)
+        # A pixel covers that much less of the scene, which keeps edges as sharp as ever
+        array["pixel_size"][0] = array["pixel_size"][0] / zoom
+        self.queue.write_buffer(buffer, 0, array)
+        return bind_group
 
     def send_frame_uniforms(self) -> None:
         """The frame's uniforms, if they have been written to since they were last sent"""

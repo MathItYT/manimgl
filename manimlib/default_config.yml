@@ -143,6 +143,11 @@ key_bindings:
   color: "c"
   information: "i"
   cursor: "k"
+  # One frame back / forward through the scene's past, see manimlib/scene/timeline.py
+  timeline_back: ","
+  timeline_forward: "."
+  # Into the past with the timeline's bar shown, or back to now
+  timeline_toggle: "p"
 colors:
   blue_e: "#1C758A"
   blue_d: "#29ABCA"

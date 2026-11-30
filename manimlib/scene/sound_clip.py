@@ -9,6 +9,10 @@ volume changed over time, be stopped early, and duck under narration.
     ...
     music.stop(fade_out=3)               # fading out from now, for three seconds
 
+    voice = self.add_sound("overview1.wav", voice=True)
+    voice.process_words("clave", lambda s: s.reverb(room=0.95, wet=0.6))   # as in a cathedral
+    voice.process(lambda s: s.highpass(120), start=3.0, end=5.5)          # scene clock times
+
     self.add_sound("loop.wav", loop=True, fade_out=2)   # over and over until the scene ends,
                                                        # fading out over its last two seconds
     self.add_sound("ding.wav", loop=3)                  # three times over
@@ -24,7 +28,8 @@ as loud, and a change of volume moves evenly in decibels between where it was an
 Fades are even in amplitude, from silence.
 
 Playing a scene in a window, or in the browser, plays its sounds as they are, none of this
-applied.
+applied; but for process and process_words, which the browser hears too, for a sound which is a
+WAV file or a Sound, asked of it before it starts playing.
 """
 from __future__ import annotations
 
@@ -33,7 +38,8 @@ import numpy as np
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from typing import Sequence
+    from typing import Callable, Sequence
+    from manimlib.scene.sound import Sound
     from pydub import AudioSegment
     from manimlib.scene.scene_file_writer import SceneFileWriter
 
@@ -71,6 +77,7 @@ class SoundClip(object):
         loop: bool | int = False,
         source=None,
         transcription: dict | None = None,
+        transcript=None,
     ):
         self.file_writer = file_writer
         # What it was made from, a file's name or a Sound, for transcribing it, see transcript
@@ -78,6 +85,13 @@ class SoundClip(object):
         # How to transcribe it unless told otherwise, see Scene.set_transcription
         self.transcription: dict = dict(transcription or {})
         self._transcripts: dict = {}
+        # One handed over, a Transcript or a JSON file's name, used instead of transcribing
+        self.given_transcript = transcript
+        # In the browser, what plays it, so that what process does is heard there too: the
+        # scene, and its entry in the scene's sound events, see Scene.add_sound
+        self.browser_scene = None
+        self.browser_event: tuple | None = None
+        self.browser_gain: float = 0.0
         # As given, gain included, before anything here is done to it
         self.raw = segment
         self.scene_start = scene_start
@@ -106,6 +120,10 @@ class SoundClip(object):
         # Where it is cut off and over how long it fades out to there, seconds into the clip
         self.stop_at: float | None = None
         self.stop_fade = 0.0
+        # Stretches of it put through a function, see process: (from, to, function,
+        # crossfade), seconds into the clip, in the order asked
+        self.edits: list[tuple[float, float, Callable, float]] = []
+        self._edited: tuple[int, AudioSegment] | None = None
         # Whether something asked of it since it was added has yet to be mixed in, see
         # SceneFileWriter.apply_sound_clip_changes
         self.pending = False
@@ -156,9 +174,27 @@ class SoundClip(object):
             length = min(length, self.stop_at)
         return length
 
+    def edited(self) -> AudioSegment:
+        """
+        The segment with every stretch asked for put through its function, see process: the
+        very segment it was given where none was.
+        """
+        if not self.edits or self.raw is None:
+            return self.raw
+        if self._edited is not None and self._edited[0] == len(self.edits):
+            return self._edited[1]
+        from manimlib.scene.sound import Sound
+        sound = Sound.from_segment(self.raw)
+        for start, end, function, crossfade in self.edits:
+            sound = process_stretch(sound, start, end, function, crossfade)
+        width = 4 if self.raw.sample_width >= 3 else self.raw.sample_width
+        seg = sound.to_segment(width)
+        self._edited = (len(self.edits), seg)
+        return seg
+
     def looped(self) -> AudioSegment:
         """The segment played over as many times as it is looped, cut to how long that is"""
-        seg = self.raw
+        seg = self.edited()
         if not self.loop:
             return seg
         target_ms = int(round(self.full_length() * 1000))
@@ -182,6 +218,14 @@ class SoundClip(object):
         """
         from manimlib.scene.sound import Sound
         from manimlib.scene.transcript import transcribe
+        if self.given_transcript is not None:
+            from manimlib.scene.transcript import Transcript
+            if not isinstance(self.given_transcript, Transcript):
+                self.given_transcript = Transcript.load(self.given_transcript)
+            result = self.given_transcript
+            if self.stop_at is not None and self.raw is not None:
+                result = result.until(self.duration)
+            return result
         if self.source is None:
             raise ValueError("A sound with nothing to transcribe")
         opts = {**self.transcription, **options}
@@ -197,13 +241,22 @@ class SoundClip(object):
             result = result.until(self.duration)
         return result
 
-    def at(self, phrase: str, occurrence: int = 1, end: bool = False, **options) -> float:
+    def at(
+        self,
+        phrase: str,
+        occurrence: int = 1,
+        end: bool = False,
+        after: float | None = None,
+        **options,
+    ) -> float:
         """
         When on the scene's clock `phrase` begins to be said in it, or when it has been for
         end=True: what to hand Scene.wait_until. Found regardless of case, accents and
-        punctuation; `occurrence` picks which time it is said, counting from 1.
+        punctuation; `occurrence` picks which time it is said, counting from 1, from `after`
+        on the scene's clock where given.
         """
-        return self.scene_start + self.transcript(**options).at(phrase, occurrence, end)
+        within = 0.0 if after is None else max(after - self.scene_start, 0.0)
+        return self.scene_start + self.transcript(**options).at(phrase, occurrence, end, after=within)
 
     def now(self) -> float:
         """How far into the clip the scene now is"""
@@ -231,6 +284,89 @@ class SoundClip(object):
     def fade_to(self, gain: float, duration: float = 1.0) -> SoundClip:
         """set_gain, over a second unless said otherwise"""
         return self.set_gain(gain, duration)
+
+    def process(
+        self,
+        function: Callable[[Sound], Sound],
+        start: float | None = None,
+        end: float | None = None,
+        crossfade: float = 0.01,
+    ) -> SoundClip:
+        """
+        Puts the stretch of it from `start` to `end` on the scene's clock, as `at` hands back,
+        through `function`, from Sound to Sound, see manimlib.scene.sound; the whole of it where
+        neither is given:
+
+            voice.process(lambda s: s.reverb(room=0.9, wet=0.5), voice.at("es la"), voice.at("clave", end=True))
+
+        What `function` hands back takes the stretch's place, crossfaded in and out over
+        `crossfade` seconds just outside it so that nothing clicks, and may be longer, a
+        reverb's tail say, which is then heard over what follows. Asked again, each is put
+        through in turn. The movie written hears it, and the browser, for a WAV file or a Sound
+        asked of before it starts playing; a window plays it as it was.
+        """
+        if self.is_null and self.browser_scene is None:
+            return self
+        a = 0.0 if start is None else max(float(start) - self.scene_start, 0.0)
+        b = self.source_length() if end is None else float(end) - self.scene_start
+        if b <= a:
+            return self
+        self.edits.append((a, b, function, max(float(crossfade), 0.0)))
+        self.pending = True
+        if self.browser_scene is not None:
+            self._play_edited_in_browser()
+        return self
+
+    def _play_edited_in_browser(self) -> None:
+        """Has the browser play the sound with every edit, in place of what it was to play"""
+        from manimlib.logger import log
+        from manimlib.scene.sound import Sound
+        scene = self.browser_scene
+        if float(scene.get_time()) > self.scene_start + 1e-6:
+            log.warning(
+                "The browser has begun playing this sound, and plays it as it was: process it "
+                "right after adding it"
+            )
+            return
+        source = self.source
+        if isinstance(source, Sound):
+            sound = source.gain(self.browser_gain)
+        else:
+            sound = Sound.from_file(source)
+        for start, end, function, crossfade in self.edits:
+            sound = process_stretch(sound, start, end, function, crossfade)
+        key = f"manimgl-sound-{id(self)}-edit-{len(self.edits)}"
+        from manimlib.utils.browser_audio import browser_audio
+        browser_audio.register_wav(key, sound.to_wav_bytes())
+        events = scene._interactive_sound_events
+        for i, event in enumerate(events):
+            if event is self.browser_event:
+                self.browser_event = (event[0], key, event[2])
+                events[i] = self.browser_event
+                break
+
+    def process_words(
+        self,
+        phrase: str,
+        function: Callable[[Sound], Sound],
+        occurrence: int = 1,
+        pad: float = 0.03,
+        crossfade: float = 0.01,
+        **options,
+    ) -> SoundClip:
+        """
+        Puts what is said where `phrase` is through `function`, see process, from `pad` seconds
+        before it begins to `pad` after it ends; `occurrence` picks which time it is said:
+
+            voice.process_words("clave", lambda s: s.reverb(room=0.95, wet=0.6))
+
+        Found as `at` finds it, transcribing the clip with `options` if it is not yet.
+        """
+        if self.is_null and self.browser_scene is None:
+            return self
+        start = self.at(phrase, occurrence, **options) - pad
+        end = self.at(phrase, occurrence, end=True, **options) + pad
+        return self.process(function, start, end, crossfade)
 
     def stop(self, fade_out: float = 0.0) -> SoundClip:
         """Fades it out from now over `fade_out` seconds, or cuts it off now"""
@@ -266,6 +402,39 @@ class SoundClip(object):
         if not keys and self.fade_in <= 0 and fade_out <= 0:
             return seg
         return apply_envelope(seg, keys, self.fade_in, fade_out)
+
+
+def process_stretch(
+    sound: Sound,
+    start: float,
+    end: float,
+    function: Callable[[Sound], Sound],
+    crossfade: float = 0.01,
+) -> Sound:
+    """
+    `sound` with what it has from `start` to `end` seconds in put through `function`, see
+    SoundClip.process: the stretch, faded in and out over `crossfade` seconds outside it, is
+    taken out of the sound and what `function` makes of it put back in its place, overlaid from
+    where it was taken, so that the two fades add up to the sound as it was wherever `function`
+    leaves it alone.
+    """
+    from manimlib.scene.sound import Sound
+    rate = sound.sample_rate
+    n = len(sound)
+    t = np.arange(n) / rate
+    if crossfade > 0:
+        mask = np.clip((t - (start - crossfade)) / crossfade, 0.0, 1.0)
+        mask *= np.clip(((end + crossfade) - t) / crossfade, 0.0, 1.0)
+    else:
+        mask = ((t >= start) & (t < end)).astype(float)
+    lo = max(int(np.floor((start - crossfade) * rate)), 0)
+    hi = min(int(np.ceil((end + crossfade) * rate)), n)
+    if hi <= lo:
+        return sound
+    samples = sound.samples.astype(np.float64)
+    piece = Sound(samples[lo:hi] * mask[lo:hi, None], rate)
+    rest = Sound(samples * (1.0 - mask[:, None]), rate)
+    return rest.overlay(function(piece), at=lo / rate)
 
 
 def _length_of(source) -> float:

@@ -47,7 +47,11 @@ class MotionMobject(Mobject):
         self.add(mobject)
 
     def mob_on_mouse_drag(self, mob: Mobject, event_data: dict[str, np.ndarray]) -> bool:
-        mob.move_to(event_data["point"])
+        # Along the plane it lies in, wherever the camera looks at it from, see picking
+        from manimlib.event_handler.picking import point_on
+        point = point_on(mob, event_data)
+        if point is not None:
+            mob.move_to(point)
         return False
 
 

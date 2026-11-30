@@ -582,7 +582,7 @@ class Sound(object):
             wet_sig = _allpass(wet_sig, max(int(ms * 44.1 * scale), 1), g)
         out = Sound(wet_sig, rate)
         if damping > 0:
-            out = out.lowpass(max(20000 * (1 - damping) ** 2, 800), order=1)
+            out = out.lowpass(min(max(20000 * (1 - damping) ** 2, 800), 0.45 * rate), order=1)
         return Sound(x * (1 - wet) + out.samples * wet, rate)
 
     def saturate(self, drive: float = 12.0, mix: float = 1.0) -> Sound:

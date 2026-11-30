@@ -318,7 +318,8 @@ class Drawing(object):
             texture.refresh()
 
         sampler = gpu.sampler(
-            self.mobject.texture_filter
+            self.mobject.texture_filter,
+            getattr(self.mobject, "texture_repeat", False),
         )
 
         if (

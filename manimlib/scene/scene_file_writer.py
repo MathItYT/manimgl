@@ -56,6 +56,7 @@ class SceneFileWriter(object):
         # unsaid the encoder's default stands, which throws away a good deal, so it is worth
         # setting for anything a frame will be measured against.
         crf: int | None = None,
+        preset: str | None = "fast",
         saturation: float = 1.0,
         gamma: float = 1.0,
     ):
@@ -76,6 +77,7 @@ class SceneFileWriter(object):
         self.video_codec = video_codec
         self.pixel_format = pixel_format
         self.crf = crf
+        self.preset = preset
         self.saturation = saturation
         self.gamma = gamma
 
@@ -197,6 +199,7 @@ class SceneFileWriter(object):
         scene_start: float | None = None,
         loop: bool | int = False,
         transcription: dict | None = None,
+        transcript=None,
     ) -> SoundClip:
         """
         Mixes a sound in at `time`, and hands back the SoundClip which can change it later,
@@ -211,7 +214,7 @@ class SceneFileWriter(object):
             # the event without decoding it through pydub/audioop.
             return SoundClip(
                 source=sound_file, scene_start=scene_start or time or 0.0,
-                transcription=transcription,
+                transcription=transcription, transcript=transcript,
             )
         if isinstance(sound_file, Sound):
             new_segment = sound_file.to_segment()
@@ -226,7 +229,7 @@ class SceneFileWriter(object):
             self, new_segment,
             scene_start=(time if scene_start is None else scene_start) or 0.0,
             fade_in=fade_in, fade_out=fade_out, voice=voice, duck=duck, loop=loop,
-            source=sound_file, transcription=transcription,
+            source=sound_file, transcription=transcription, transcript=transcript,
         )
         # What can be known now, its fades, goes in now; the very segment where there are none
         new_segment = clip.processed()
@@ -267,12 +270,12 @@ class SceneFileWriter(object):
             duck = duck_keys_for(clip, voices) if clip.duck_gain is not None else []
             state = (
                 tuple(clip.gain_keys), clip.stop_at, clip.stop_fade, tuple(duck),
-                clip.loop_until,
+                clip.loop_until, len(clip.edits),
             )
             applied = getattr(clip, "_applied_state", None)
             if applied is None:
                 # As added, which is what was mixed in then
-                applied = ((), None, 0.0, (), None)
+                applied = ((), None, 0.0, (), None, 0)
             if state == applied:
                 continue
             clip._applied_state = state
@@ -376,6 +379,8 @@ class SceneFileWriter(object):
             ]
         if self.video_codec:
             command += ['-vcodec', self.video_codec]
+            if self.preset and self.video_codec in ("libx264", "libx264rgb", "libx265"):
+                command += ['-preset', self.preset]
         if self.pixel_format:
             command += ['-pix_fmt', self.pixel_format]
         if self.crf is not None:

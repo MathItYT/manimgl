@@ -22,6 +22,7 @@ from manimlib.camera.camera_frame import CameraFrame
 from manimlib.config import manim_config
 from manimlib.event_handler import EVENT_DISPATCHER
 from manimlib.event_handler.event_type import EventType
+from manimlib.event_handler.picking import mouse_event_data
 from manimlib.event_keys import Keys
 from manimlib.event_keys import Mods
 from manimlib.logger import log
@@ -35,6 +36,8 @@ if sys.platform != "emscripten":
     from manimlib.scene.scene_embed import InteractiveSceneEmbed
     from manimlib.scene.scene_embed import CheckpointManager
 from manimlib.scene.scene_file_writer import SceneFileWriter
+from manimlib.scene.scene_task import BackgroundAnimation, ScheduledCall, SceneTask, run_tasks
+from manimlib.scene.timeline import PlayRecord, SceneTimeline
 from manimlib.scene.sfx import sfx
 from manimlib.scene.sound import Sound
 from manimlib.scene.sound_clip import SoundClip
@@ -68,6 +71,10 @@ class Scene(object):
     scroll_sensitivity: float = 20
     drag_to_pan: bool = True
     max_num_saved_states: int = 50
+    # Keep the scene's past, for a window to go back to any moment of, see
+    # manimlib.scene.timeline, and how many snapshots of it at most
+    keep_timeline: bool = True
+    max_timeline_snapshots: int | None = 4000
     default_camera_config: dict = dict()
     default_file_writer_config: dict = dict()
     samples = 0
@@ -138,6 +145,7 @@ class Scene(object):
         self.original_skipping_status: bool = self.skip_animations
         self.undo_stack = []
         self.redo_stack = []
+        self.timeline = SceneTimeline(self, self.max_timeline_snapshots)
 
         if self.start_at_animation_number is not None:
             self.skip_animations = True
@@ -151,6 +159,9 @@ class Scene(object):
         self.quit_interaction = False
         self._active_sound_processes: list[subprocess.Popen] = []
         self._interactive_sound_events: list[tuple[float, str, float]] = []
+        # Background animations and scheduled calls, see manimlib.scene.scene_task
+        self.tasks: list[SceneTask] = []
+        self._in_task: bool = False
 
         # Much nicer to work with deterministic scenes
         if self.random_seed is not None:
@@ -283,7 +294,8 @@ class Scene(object):
 
         for event_time, sound_file, duration in self._interactive_sound_events:
             elapsed = scene_time - event_time
-            if elapsed >= duration:
+            if elapsed >= duration or elapsed < 0:
+                # Over, or still to come, which the scene's clock starts when it gets there
                 continue
             process = play_sound(sound_file, max(0.0, elapsed))
             self._active_sound_processes.append(process)
@@ -391,9 +403,13 @@ class Scene(object):
         self.get_image().show()
 
     def update_frame(self, dt: float = 0, force_draw: bool = False) -> None:
+        if self.timeline.browsing:
+            self._update_frame_in_past(dt, force_draw)
+            return
         if not self.paused:
             self.increment_time(dt)
             self.update_mobjects(dt)
+            self.timeline.note_frame(dt)
         self.draw_frame(dt, force_draw)
 
     def update_mobjects_in_steps(self, dt: float) -> None:
@@ -422,13 +438,29 @@ class Scene(object):
             await self.update_mobjects_async(step)
             remaining -= step
 
+    def _update_frame_in_past(self, dt: float, force_draw: bool) -> None:
+        # In the past the scene's clock is the timeline's, which moves only while it plays,
+        # but the window goes on answering, and a loop which counted on drawing to pace it
+        # is paced here instead
+        if self.timeline.playing:
+            self.timeline.tick()
+        else:
+            self.draw_frame(0, force_draw)
+        if dt > 0 and self.window is not None and sys.platform != "emscripten":
+            time.sleep(dt)
+
     async def update_frame_async(self, dt: float = 0, force_draw: bool = False) -> None:
+        if self.timeline.browsing:
+            self._update_frame_in_past(dt, force_draw)
+            return
         if not self.paused:
             self.increment_time(dt)
-            if sys.platform == "emscripten" and dt > 1.0 / max(1.0, float(self.camera.fps)):
+            stepped = sys.platform == "emscripten" and dt > 1.0 / max(1.0, float(self.camera.fps))
+            if stepped:
                 await self.update_mobjects_in_steps_async(dt)
             else:
                 await self.update_mobjects_async(dt)
+            self.timeline.note_frame(dt, stepped=stepped)
         self.draw_frame(dt, force_draw)
 
     def draw_frame(self, dt: float = 0, force_draw: bool = False) -> None:
@@ -483,8 +515,18 @@ class Scene(object):
         return self.time
 
     def increment_time(self, dt: float) -> None:
+        start = self.time
         self.time += dt
         self.max_time = max(self.max_time, self.time)
+        if self.tasks and not self.timeline.browsing:
+            timeline = self.timeline
+            before = timeline.task_signature(self.tasks) if timeline.enabled else None
+            run_tasks(self, self.tasks, start, self.time)
+            if before is not None and before != timeline.task_signature(self.tasks):
+                timeline.record(
+                    "event", "scheduled", play=timeline.current_play,
+                    pending_dt=self.time - start,
+                )
 
     # Related to internal mobject organization
 
@@ -745,6 +787,10 @@ class Scene(object):
                 all_mobjects = all_mobjects.union(family)
 
     def progress_through_animations(self, animations: Iterable[Animation]) -> bool:
+        with self.timeline.advancing_time():
+            return self._progress_through_animations(animations)
+
+    def _progress_through_animations(self, animations: Iterable[Animation]) -> bool:
         last_t = 0
         for t in self.get_animation_time_progression(animations):
             if self.should_end_playing:
@@ -764,6 +810,7 @@ class Scene(object):
             # Updaters on the mobjects themselves have the last word, applied
             # on top of whatever the animations just interpolated
             self.update_mobjects(dt)
+            self.timeline.note_frame(dt, t)
             self.draw_frame(dt)
             self.emit_frame()
         return True
@@ -794,6 +841,7 @@ class Scene(object):
         if len(proto_animations) == 0:
             log.warning("Called Scene.play with no animations")
             return
+        self._refuse_inside_task("play")
         animations = list(map(prepare_animation, proto_animations))
         for anim in animations:
             anim.update_rate_info(run_time, rate_func, lag_ratio)
@@ -801,13 +849,31 @@ class Scene(object):
         # enter the same hold loop twice through pre_play().
         if self.presenter_mode and self.num_plays == 0:
             self.hold_loop()
+        if register:
+            self.timeline.go_live()
         self.pre_play()
         self.begin_animations(animations)
-        no_interrupt = self.progress_through_animations(animations)
+        play_record = self._record_play(animations, register)
+        try:
+            no_interrupt = self.progress_through_animations(animations)
+        finally:
+            self.timeline.current_play = None
         if not no_interrupt and register:
             return
         self.finish_animations(animations)
+        if register:
+            self.timeline.record("end", f"end of {play_record.label}" if play_record else "")
         self.post_play()
+
+    def _record_play(self, animations: list[Animation], register: bool):
+        # Kept just after the animations have begun, so that any moment of the play can be
+        # worked out from here, see manimlib.scene.timeline
+        record = PlayRecord(animations, self.time)
+        record.label = self._animations_label(animations)
+        self.timeline.current_play = record
+        if register:
+            self.timeline.record("play", record.label, play=record)
+        return record
 
     async def _browser_frame(self) -> float | None:
         """Yield to the browser and return the frame timestamp in seconds."""
@@ -836,13 +902,17 @@ class Scene(object):
             anim.update_rate_info(run_time, rate_func, lag_ratio)
         if self.presenter_mode and self.num_plays == 0:
             await self.hold_loop_async()
+        if register:
+            self.timeline.go_live()
         self.pre_play()
         self.begin_animations(animations)
+        play_record = self._record_play(animations, register)
         duration = run_time or self.get_run_time(animations)
         # requestAnimationFrame is the browser clock. The configured render FPS
         # controls update granularity, not elapsed wall-clock time.
         last_frame_time = await self._browser_frame()
         elapsed = 0.0
+        self.timeline._advancing += 1
         while elapsed < duration:
             if self.is_window_closing() or self.window is None:
                 break
@@ -872,10 +942,15 @@ class Scene(object):
                 animation.update_reference_mobjects(dt, frame_rate=self.camera.fps)
                 animation.interpolate(float(elapsed) / animation.run_time)
             await self.update_mobjects_in_steps_async(dt)
+            self.timeline.note_frame(dt, elapsed, stepped=True)
             browser_audio.sync(self.time, self._interactive_sound_events)
             self.draw_frame(dt, force_draw=True)
             self.emit_frame()
+        self.timeline._advancing -= 1
+        self.timeline.current_play = None
         self.finish_animations(animations)
+        if register:
+            self.timeline.record("end", f"end of {play_record.label}")
         self.post_play()
 
     async def wait_async(
@@ -899,8 +974,12 @@ class Scene(object):
         duration = self.default_wait_time if duration is None else max(0.0, duration)
         if self.presenter_mode and self.num_plays == 0:
             await self.hold_loop_async()
+        if register:
+            self.timeline.go_live()
         self.pre_play()
         await self.update_mobjects_async(0)
+        if register:
+            self.timeline.record("wait", self._wait_label(duration, stop_condition, note))
 
         presenter_wait = (
             self.presenter_mode
@@ -917,12 +996,14 @@ class Scene(object):
             # 60 Hz while camera.fps is 30), which made waits finish too early.
             last_frame_time = await self._browser_frame()
             elapsed = 0.0
+            self.timeline._advancing += 1
             while elapsed < duration:
                 if self.is_window_closing() or self.window is None:
                     break
                 self.window.poll_events()
                 if self.should_end_playing and register:
                     self.should_end_playing = False
+                    self.timeline._advancing -= 1
                     await self._browser_frame()
                     self.post_play()
                     return
@@ -945,6 +1026,7 @@ class Scene(object):
                 self.emit_frame()
                 if stop_condition is not None and stop_condition():
                     break
+            self.timeline._advancing -= 1
         self.post_play()
 
     async def hold_loop_async(self) -> None:
@@ -970,6 +1052,8 @@ class Scene(object):
             await self.update_frame_async(dt=dt, force_draw=True)
             browser_audio.sync(self.time, self._interactive_sound_events)
         self.hold_on_wait = True
+        # The scene's code goes on from now
+        self.timeline.go_live()
 
     def wait(
         self,
@@ -979,12 +1063,17 @@ class Scene(object):
         ignore_presenter_mode: bool = False,
         register: bool = True
     ):
+        self._refuse_inside_task("wait")
         if duration is None:
             duration = self.default_wait_time
         if duration <= 0 and stop_condition is None and not (self.presenter_mode and not self.skip_animations and not ignore_presenter_mode):
             return
+        if register:
+            self.timeline.go_live()
         self.pre_play()
         self.update_mobjects(dt=0)  # Any problems with this?
+        if register:
+            self.timeline.record("wait", self._wait_label(duration, stop_condition, note))
         if self.presenter_mode and not self.skip_animations and not ignore_presenter_mode:
             if note:
                 log.info(note)
@@ -992,29 +1081,45 @@ class Scene(object):
         else:
             time_progression = self.get_wait_time_progression(duration, stop_condition)
             last_t = 0
-            for t in time_progression:
-                if self.should_end_playing and register:
-                    self.should_end_playing = False
-                    return
-                dt = t - last_t
-                last_t = t
-                self.update_frame(dt)
-                self.emit_frame()
-                if stop_condition is not None and stop_condition():
-                    break
+            with self.timeline.advancing_time():
+                for t in time_progression:
+                    if self.should_end_playing and register:
+                        self.should_end_playing = False
+                        return
+                    dt = t - last_t
+                    last_t = t
+                    self.update_frame(dt)
+                    self.emit_frame()
+                    if stop_condition is not None and stop_condition():
+                        break
         self.post_play()
+
+    def _animations_label(self, animations: list[Animation]) -> str:
+        first = animations[0]
+        methods = getattr(first, "methods", None)
+        if methods:
+            # mob.animate.shift(...).scale(...) reads as Mesh3D.animate.shift.scale
+            names = ".".join(getattr(m, "__name__", "?") for m in methods)
+            label = f"{type(first.mobject).__name__}.animate.{names}"
+        else:
+            label = str(first)
+        if len(animations) > 1:
+            label += f" (+{len(animations) - 1})"
+        return label
+
+    def _wait_label(self, duration, stop_condition, note) -> str:
+        if note:
+            return f"Wait: {note}"
+        if stop_condition is not None:
+            return "Wait (until condition)"
+        return f"Wait({duration:g})"
 
     def hold_loop(self):
         while self.hold_on_wait:
             self.update_frame(dt=1 / self.camera.fps)
         self.hold_on_wait = True
-
-    def wait_until(
-        self,
-        stop_condition: Callable[[], bool],
-        max_time: float = 60
-    ):
-        self.wait(max_time, stop_condition=stop_condition)
+        # The scene's code goes on from now
+        self.timeline.go_live()
 
     def force_skipping(self):
         self.original_skipping_status = self.skip_animations
@@ -1038,6 +1143,8 @@ class Scene(object):
         duck: bool | float = False,
         loop: bool | int = False,
         sample_rate: int = 44100,
+        at: float | None = None,
+        transcript=None,
     ) -> SoundClip:
         """
         Plays a sound from now, or `time_offset` seconds from now, `gain` decibels louder.
@@ -1050,13 +1157,18 @@ class Scene(object):
         duck: drop under narration while it plays, by 12 decibels, or by as many as given
         loop: play it over and over, until stopped or the scene ends for True, or that many
             times in all, fade_out then fading out the end of the whole
+        at: when on the scene's clock it starts, as SoundClip.at hands back, over time_offset:
+            add_sound("boom.wav", at=voice.at("clave"))
+        transcript: what is said in it, a Transcript or a JSON file's name, used rather than
+            transcribing it, see manimlib.scene.transcript; one beside the sound file is
+            found on its own
 
         Hands back the SoundClip, which can change its volume or stop it later on, see
         manimlib.scene.sound_clip. All of this is in the movie written; a window or the browser
         plays the sound as it is, and while animations are skipped there is no sound at all, the
         clip handed back then taking the same calls and doing nothing with them.
         """
-        time = self.get_time() + time_offset
+        time = self.get_time() + time_offset if at is None else float(at)
         transcription = getattr(self, "transcription_options", None)
         if isinstance(sound_file, np.ndarray):
             sound_file = Sound.from_array(sound_file, sample_rate)
@@ -1064,7 +1176,10 @@ class Scene(object):
             # A pydub AudioSegment
             sound_file = Sound.from_segment(sound_file)
         # What a clip handed back while nothing is written knows: enough to wait on its words
-        quiet_clip = SoundClip(source=sound_file, scene_start=time, transcription=transcription)
+        quiet_clip = SoundClip(
+            source=sound_file, scene_start=time, transcription=transcription,
+            transcript=transcript,
+        )
         if self.skip_animations:
             return self._note_voice(quiet_clip, voice)
 
@@ -1080,6 +1195,10 @@ class Scene(object):
                 else:
                     browser_audio.register(sound_file)
                 self._interactive_sound_events.append((event_time, sound_file, 0.0))
+                # So that what process does to it is heard here too
+                quiet_clip.browser_scene = self
+                quiet_clip.browser_event = self._interactive_sound_events[-1]
+                quiet_clip.browser_gain = gain or 0.0
             else:
                 if isinstance(sound_file, Sound):
                     duration = sound_file.duration
@@ -1088,14 +1207,21 @@ class Scene(object):
                     from pydub import AudioSegment
                     duration = len(AudioSegment.from_file(get_full_sound_file_path(sound_file))) / 1000.0
                 self._interactive_sound_events.append((event_time, sound_file, duration))
-                process = play_sound(sound_file)
-                self._active_sound_processes.append(process)
+
+                def start_playing(sound_file=sound_file):
+                    self._active_sound_processes.append(play_sound(sound_file))
+
+                if event_time > self.get_time() + 1.0 / self.camera.fps:
+                    # Played when the scene's clock gets there
+                    self.tasks.append(ScheduledCall(self, event_time, start_playing))
+                else:
+                    start_playing()
             return self._note_voice(quiet_clip, voice)
 
         return self._note_voice(self.file_writer.add_sound(
             sound_file, time, gain, gain_to_background,
             fade_in=fade_in, fade_out=fade_out, voice=voice, duck=duck,
-            scene_start=time, loop=loop, transcription=transcription,
+            scene_start=time, loop=loop, transcription=transcription, transcript=transcript,
         ), voice)
 
     def _note_voice(self, clip: SoundClip, voice: bool) -> SoundClip:
@@ -1116,6 +1242,7 @@ class Scene(object):
         fade_in: float = 0.0,
         fade_out: float = 0.0,
         loop: bool | int = False,
+        at: float | None = None,
         **params,
     ) -> SoundClip:
         """
@@ -1125,16 +1252,22 @@ class Scene(object):
 
             self.add_sfx("click")                       # sfx/click.wav, say
             self.add_sfx("memes/fah", gain=-3)          # sfx/memes/fah.mp3
+            self.add_sfx("boom", at=voice.at("clave"))  # right as it is said
 
         `params` go to an effect registered as a function.
         """
         sound = name if isinstance(name, Sound) else sfx(name, **params)
         return self.add_sound(
             sound, time_offset, gain, gain_to_background,
-            fade_in=fade_in, fade_out=fade_out, loop=loop,
+            fade_in=fade_in, fade_out=fade_out, loop=loop, at=at,
         )
 
-    def wait_until(self, time: float, note: str | None = None) -> None:
+    def wait_until(
+        self,
+        time: float | Callable[[], bool],
+        max_time: float = 60,
+        note: str | None = None,
+    ) -> None:
         """
         Waits until `time` on the scene's clock, as handed back by SoundClip.at, to start
         something right as it is said:
@@ -1144,12 +1277,157 @@ class Scene(object):
             self.play(Write(title))
 
         A time already past is not waited for, and said so if it is past by more than a frame.
+        Handed a function instead, waits until it is true, for `max_time` seconds at most.
         """
+        if callable(time):
+            self.wait(max_time, stop_condition=time, note=note)
+            return
         remaining = float(time) - self.get_time()
         if remaining > 1e-9:
             self.wait(remaining, note=note)
         elif remaining < -1.0 / self.camera.fps:
             log.warning(f"Asked to wait until {time:.2f}s, but the scene is already at {self.get_time():.2f}s")
+
+    async def wait_until_async(
+        self,
+        time: float | Callable[[], bool],
+        max_time: float = 60,
+        note: str | None = None,
+    ) -> None:
+        """wait_until, without blocking the browser"""
+        if callable(time):
+            await self.wait_async(max_time, stop_condition=time, note=note)
+            return
+        remaining = float(time) - self.get_time()
+        if remaining > 1e-9:
+            await self.wait_async(remaining, note=note)
+        elif remaining < -1.0 / self.camera.fps:
+            log.warning(f"Asked to wait until {time:.2f}s, but the scene is already at {self.get_time():.2f}s")
+
+    async def wait_for_word_async(
+        self,
+        phrase: str,
+        clip: SoundClip | None = None,
+        occurrence: int | None = None,
+        end: bool = False,
+        note: str | None = None,
+    ) -> float:
+        """wait_for_word, without blocking the browser"""
+        time = self.time_of_word(phrase, clip, occurrence, end)
+        await self.wait_until_async(time, note=note)
+        self._word_waited_for = time
+        return time
+
+    def wait_for_word(
+        self,
+        phrase: str,
+        clip: SoundClip | None = None,
+        occurrence: int | None = None,
+        end: bool = False,
+        note: str | None = None,
+    ) -> float:
+        """
+        Waits until `phrase` is said, the next time it is from now in any voice of the scene,
+        see add_sound's voice=True, or in `clip`:
+
+            voice = self.add_sound("overview1.wav", voice=True)
+            self.play_background(Write(formula))
+            self.wait_for_word("clave")
+            self.play(Indicate(formula))
+
+        `occurrence` picks which time it is said in `clip`, or in the latest voice, counting
+        from 1, rather than the next; end=True waits until it has been said. Found regardless of
+        case, accents and punctuation, see Transcript.find. Hands back the time waited until.
+        """
+        time = self.time_of_word(phrase, clip, occurrence, end)
+        self.wait_until(time, note=note)
+        # Asked again, the next time it is said, not this one the clock is now on
+        self._word_waited_for = time
+        return time
+
+    def time_of_word(
+        self,
+        phrase: str,
+        clip: SoundClip | None = None,
+        occurrence: int | None = None,
+        end: bool = False,
+    ) -> float:
+        """When on the scene's clock wait_for_word would wait until, see there"""
+        clips = [clip] if clip is not None else list(getattr(self, "voice_clips", []))
+        if not clips:
+            raise ValueError(
+                "No narration to listen to: add it with add_sound(..., voice=True), or hand "
+                "wait_for_word the clip"
+            )
+        if occurrence is not None:
+            return clips[-1].at(phrase, occurrence, end)
+        now = self.get_time()
+        after = max(now - 1e-6, getattr(self, "_word_waited_for", -1.0) + 1e-6)
+        found = []
+        for c in clips:
+            try:
+                found.append(c.at(phrase, end=end, after=after))
+            except KeyError:
+                pass
+        if not found:
+            raise KeyError(f"{phrase!r} is not said from {now:.2f}s on in the scene's narration")
+        return min(found)
+
+    def schedule(self, time: float, function: Callable[[], object]) -> ScheduledCall:
+        """
+        Calls `function` at `time` on the scene's clock, as handed back by SoundClip.at, while
+        the scene plays and waits meanwhile, see manimlib.scene.scene_task:
+
+            self.schedule(voice.at("clave"), lambda: self.add_sfx("boom"))
+            self.play(Write(formula), run_time=5)    # "clave" is said somewhere in here
+
+        Made right away for a time already past. Hands back the task, which cancel() calls off.
+        """
+        task = ScheduledCall(self, max(float(time), self.get_time()), function)
+        if task.start <= self.get_time():
+            task.advance(task.start)
+            return task
+        self.tasks.append(task)
+        return task
+
+    def play_background(
+        self,
+        *proto_animations: Animation | _AnimationBuilder,
+        run_time: float | None = None,
+        rate_func: Callable[[float], float] | None = None,
+        lag_ratio: float | None = None,
+        at: float | None = None,
+    ) -> BackgroundAnimation:
+        """
+        Plays animations while the scene goes on, rather than waiting for them to end as play
+        does, from now or from `at` on the scene's clock, see manimlib.scene.scene_task:
+
+            gear_turning = self.play_background(Rotate(gear, TAU, run_time=8))
+            self.play(Write(title))                     # the gear turns meanwhile
+            self.play_background(Flash(dot), at=voice.at("clave"))
+            gear_turning.wait()                         # until it is done
+
+        Each animation runs as long as it is, and is finished and cleaned up from the scene at
+        its own end, as play would. Hands back the task: wait() waits for it, finish() puts it
+        at its end at once, cancel() stops it where it is.
+        """
+        animations = list(map(prepare_animation, proto_animations))
+        for anim in animations:
+            anim.update_rate_info(run_time, rate_func, lag_ratio)
+        start = self.get_time() if at is None else max(float(at), self.get_time())
+        task = BackgroundAnimation(self, start, animations)
+        if start <= self.get_time():
+            task.advance(start)
+        if not task.done:
+            self.tasks.append(task)
+        return task
+
+    def _refuse_inside_task(self, what: str) -> None:
+        if self._in_task:
+            raise RuntimeError(
+                f"Scene.{what} can't be called from a scheduled call, the scene being in the "
+                "middle of a frame: play in the background with play_background instead"
+            )
 
     def set_transcription(self, **options) -> None:
         """
@@ -1239,7 +1517,7 @@ class Scene(object):
             # requestAnimationFrame is the browser clock. Update animated scenes
             # as usual, and also draw every browser frame while recording so the
             # capture callback receives a continuous video timeline.
-            if self.should_update_mobjects() or recording_active:
+            if self.should_update_mobjects() or recording_active or self.timeline.playing:
                 await self.update_frame_async(dt=dt, force_draw=True)
             elif has_undrawn_event:
                 postprocess_settle_until = (
@@ -1252,8 +1530,12 @@ class Scene(object):
 
     # Helpers for interactive development
 
-    def get_state(self, ignore: list[Mobject] | None = None) -> SceneState:
-        return SceneState(self, ignore=ignore)
+    def get_state(
+        self,
+        ignore: list[Mobject] | None = None,
+        previous: SceneState | None = None,
+    ) -> SceneState:
+        return SceneState(self, ignore=ignore, previous=previous)
 
     @affects_mobject_list
     def restore_state(self, scene_state: SceneState):
@@ -1343,7 +1625,7 @@ class Scene(object):
             return
         self.mouse_point.move_to(point)
 
-        event_data = {"point": point, "d_point": d_point}
+        event_data = {"point": point, "d_point": d_point, **mouse_event_data(self.frame, point)}
         propagate_event = EVENT_DISPATCHER.dispatch(EventType.MouseMotionEvent, **event_data)
         if propagate_event is not None and propagate_event is False:
             return
@@ -1369,7 +1651,7 @@ class Scene(object):
             return
         self.mouse_point.move_to(point)
 
-        event_data = {"point": point, "d_point": d_point}
+        event_data = {"point": point, "d_point": d_point, **mouse_event_data(self.frame, point)}
         propagate_event = await EVENT_DISPATCHER.dispatch_async(EventType.MouseMotionEvent, **event_data)
         if propagate_event is not None and propagate_event is False:
             return
@@ -1398,7 +1680,7 @@ class Scene(object):
         if self.drag_to_pan:
             self.frame.shift(-d_point)
 
-        event_data = {"point": point, "d_point": d_point, "buttons": buttons, "modifiers": modifiers}
+        event_data = {"point": point, "d_point": d_point, "buttons": buttons, "modifiers": modifiers, **mouse_event_data(self.frame, point)}
         propagate_event = EVENT_DISPATCHER.dispatch(EventType.MouseDragEvent, **event_data)
         if propagate_event is not None and propagate_event is False:
             return
@@ -1415,7 +1697,7 @@ class Scene(object):
         if self.drag_to_pan:
             self.frame.shift(-d_point)
 
-        event_data = {"point": point, "d_point": d_point, "buttons": buttons, "modifiers": modifiers}
+        event_data = {"point": point, "d_point": d_point, "buttons": buttons, "modifiers": modifiers, **mouse_event_data(self.frame, point)}
         propagate_event = await EVENT_DISPATCHER.dispatch_async(EventType.MouseDragEvent, **event_data)
         if propagate_event is not None and propagate_event is False:
             return
@@ -1430,7 +1712,7 @@ class Scene(object):
         if sys.platform == "emscripten":
             return self.on_mouse_press_async(point, button, mods)
         self.mouse_drag_point.move_to(point)
-        event_data = {"point": point, "button": button, "mods": mods}
+        event_data = {"point": point, "button": button, "mods": mods, **mouse_event_data(self.frame, point)}
         propagate_event = EVENT_DISPATCHER.dispatch(EventType.MousePressEvent, **event_data)
         if propagate_event is not None and propagate_event is False:
             return
@@ -1443,7 +1725,7 @@ class Scene(object):
         mods: int
     ) -> None:
         self.mouse_drag_point.move_to(point)
-        event_data = {"point": point, "button": button, "mods": mods}
+        event_data = {"point": point, "button": button, "mods": mods, **mouse_event_data(self.frame, point)}
         propagate_event = await EVENT_DISPATCHER.dispatch_async(EventType.MousePressEvent, **event_data)
         if propagate_event is not None and propagate_event is False:
             return
@@ -1457,7 +1739,7 @@ class Scene(object):
     ) -> None:
         if sys.platform == "emscripten":
             return self.on_mouse_release_async(point, button, mods)
-        event_data = {"point": point, "button": button, "mods": mods}
+        event_data = {"point": point, "button": button, "mods": mods, **mouse_event_data(self.frame, point)}
         propagate_event = EVENT_DISPATCHER.dispatch(EventType.MouseReleaseEvent, **event_data)
         if propagate_event is not None and propagate_event is False:
             return
@@ -1469,7 +1751,7 @@ class Scene(object):
         button: int,
         mods: int
     ) -> None:
-        event_data = {"point": point, "button": button, "mods": mods}
+        event_data = {"point": point, "button": button, "mods": mods, **mouse_event_data(self.frame, point)}
         propagate_event = await EVENT_DISPATCHER.dispatch_async(EventType.MouseReleaseEvent, **event_data)
         if propagate_event is not None and propagate_event is False:
             return
@@ -1484,7 +1766,7 @@ class Scene(object):
     ) -> None:
         if sys.platform == "emscripten":
             return self.on_mouse_scroll_async(point, offset, x_pixel_offset, y_pixel_offset)
-        event_data = {"point": point, "offset": offset}
+        event_data = {"point": point, "offset": offset, **mouse_event_data(self.frame, point)}
         propagate_event = EVENT_DISPATCHER.dispatch(EventType.MouseScrollEvent, **event_data)
         if propagate_event is not None and propagate_event is False:
             return
@@ -1505,7 +1787,7 @@ class Scene(object):
         x_pixel_offset: float,
         y_pixel_offset: float
     ) -> None:
-        event_data = {"point": point, "offset": offset}
+        event_data = {"point": point, "offset": offset, **mouse_event_data(self.frame, point)}
         propagate_event = await EVENT_DISPATCHER.dispatch_async(EventType.MouseScrollEvent, **event_data)
         if propagate_event is not None and propagate_event is False:
             return
@@ -1641,6 +1923,20 @@ class Scene(object):
         if not self.window:
             return
         self.window.focus()
+
+    def set_environment(self, image=None, intensity: float = 1.0, rotation: float = 0.0) -> Scene:
+        """
+        Surroundings for Mesh3D to reflect and be lit by from all round, as an
+        equirectangular image, the sky at the top and the ground at the bottom, see
+        mobject.materials: a file, a PIL image or an array, or gradient_environment(...).
+        Shiny and metallic meshes mirror it, blurred as they are rough; every mesh takes some
+        of its light. None takes it away.
+
+            self.set_environment("studio.hdr.png", intensity=1.2)
+            self.set_environment(gradient_environment(zenith="#334466", ground="#221811"))
+        """
+        self.camera.set_environment(image, intensity, rotation)
+        return self
 
     def set_background_color(self, background_color, background_opacity=1) -> None:
         self.camera.background_rgba = list(color_to_rgba(
@@ -1798,8 +2094,20 @@ class Scene(object):
         return self
 
 
+# The kinds of attribute SceneState compares and puts back beside a mobject's arrays
+SIMPLE_ATTRIBUTE_TYPES = (bool, int, float, complex, str, tuple, np.ndarray, np.generic)
+# Not state but what is worked out from it and kept, which putting back would leave out of step
+# with what it was worked out from. Private attributes are left alone for the same reason.
+DERIVED_ATTRIBUTES = {"view_matrix", "id4x4", "opaque", "opaque_version", "skip_box_interpolation"}
+
+
 class SceneState():
-    def __init__(self, scene: Scene, ignore: list[Mobject] | None = None):
+    def __init__(
+        self,
+        scene: Scene,
+        ignore: list[Mobject] | None = None,
+        previous: SceneState | None = None,
+    ):
         self.time = scene.time
         self.num_plays = scene.num_plays
         self.mobjects_to_copies = OrderedDict.fromkeys(scene.mobjects)
@@ -1807,11 +2115,15 @@ class SceneState():
             for mob in ignore:
                 self.mobjects_to_copies.pop(mob, None)
 
-        last_m2c = scene.undo_stack[-1].mobjects_to_copies if scene.undo_stack else dict()
+        # A mobject unchanged since the previous state, the last undo unless another is
+        # given, shares its copy rather than being copied again
+        if previous is None and scene.undo_stack:
+            previous = scene.undo_stack[-1]
+        last_m2c = previous.mobjects_to_copies if previous is not None else dict()
         for mob in self.mobjects_to_copies:
             # If it hasn't changed since the last state, just point to the
             # same copy as before
-            if mob in last_m2c and last_m2c[mob].looks_identical(mob):
+            if mob in last_m2c and self.unchanged(mob, last_m2c[mob]):
                 self.mobjects_to_copies[mob] = last_m2c[mob]
             else:
                 self.mobjects_to_copies[mob] = mob.copy()
@@ -1837,9 +2149,67 @@ class SceneState():
         scene.time = self.time
         scene.num_plays = self.num_plays
         scene.mobjects = [
-            mob.become(mob_copy, match_updaters=True)
+            self.restore_mobject(mob, mob_copy)
             for mob, mob_copy in self.mobjects_to_copies.items()
         ]
+
+    @staticmethod
+    def _simple_attributes(mob: Mobject) -> dict:
+        """
+        What a mobject holds of its own beside its arrays, and which become leaves alone: a
+        light's intensity, a decimal number's number, a mesh's time, a tracker's value
+        """
+        return {
+            key: value for key, value in mob.__dict__.items()
+            if isinstance(value, SIMPLE_ATTRIBUTE_TYPES)
+            and not key.startswith("_") and key not in DERIVED_ATTRIBUTES
+        }
+
+    @classmethod
+    def unchanged(cls, mob: Mobject, mob_copy: Mobject) -> bool:
+        """Whether mob is still exactly as mob_copy has it"""
+        fam1 = mob.get_family()
+        fam2 = mob_copy.get_family()
+        if len(fam1) != len(fam2):
+            return False
+        for m1, m2 in zip(fam1, fam2):
+            if type(m1) is not type(m2) or len(m1.updaters) != len(m2.updaters):
+                return False
+            for a1, a2 in ((m1.data, m2.data), (m1.uniforms, m2.uniforms)):
+                if a1.array.dtype != a2.array.dtype or not np.array_equal(a1.array, a2.array):
+                    return False
+            attrs1 = cls._simple_attributes(m1)
+            attrs2 = cls._simple_attributes(m2)
+            if attrs1.keys() != attrs2.keys():
+                return False
+            for key, v1 in attrs1.items():
+                v2 = attrs2[key]
+                if isinstance(v1, np.ndarray) or isinstance(v2, np.ndarray):
+                    if not (isinstance(v1, np.ndarray) and isinstance(v2, np.ndarray)):
+                        return False
+                    if v1.shape != v2.shape or not np.array_equal(v1, v2):
+                        return False
+                elif type(v1) is not type(v2) or not bool(v1 == v2):
+                    return False
+        return True
+
+    @classmethod
+    def restore_mobject(cls, mob: Mobject, mob_copy: Mobject) -> Mobject:
+        """Puts mob back as mob_copy has it, exactly"""
+        mob.become(mob_copy, match_updaters=True)
+        for sm, sm_copy in zip(mob.get_family(), mob_copy.get_family()):
+            for key, value in cls._simple_attributes(sm_copy).items():
+                setattr(sm, key, value.copy() if isinstance(value, np.ndarray) else value)
+            # Whether updaters were held off, as an animation under way holds off those of
+            # what it moves, which become leaves as it was
+            sm.updating_suspended = sm_copy.updating_suspended
+            # Exactly the data kept, what become works out again from the points included:
+            # a partly drawn path's subpath ranges are blended rather than found from its
+            # points, see VMobject.set_subpath_range
+            if len(sm.data) == len(sm_copy.data) and sm.data.dtype == sm_copy.data.dtype:
+                if not np.array_equal(sm.data.array, sm_copy.data.array):
+                    sm.data[:] = sm_copy.data.array
+        return mob
 
 
 class EndScene(Exception):

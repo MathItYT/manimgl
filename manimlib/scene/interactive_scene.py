@@ -254,10 +254,14 @@ class InteractiveScene(Scene):
         time_label.add_updater(lambda m, dt: m.increment_value(dt))
         return VGroup(loc_label, time_label)
 
-    def get_state(self, ignore: list[Mobject] | None = None) -> SceneState:
+    def get_state(
+        self,
+        ignore: list[Mobject] | None = None,
+        previous: SceneState | None = None,
+    ) -> SceneState:
         return SceneState(self, ignore=[
             self.selection_highlight, self.selection_rectangle, self.crosshair, *(ignore if ignore is not None else [])
-        ])
+        ], previous=previous)
 
     def restore_state(self, scene_state: SceneState):
         super().restore_state(scene_state)
@@ -586,7 +590,8 @@ class InteractiveScene(Scene):
             self.copy_frame_positioning()
         elif char == "c" and (modifiers & Mods.SHIFT):
             self.copy_cursor_position()
-        elif symbol in ARROW_SYMBOLS:
+        elif symbol in ARROW_SYMBOLS and not (modifiers & Mods.CTRL_OR_CMD):
+            # With Ctrl, arrows go through the scene's timeline instead
             self.nudge_selection(
                 vect=[LEFT, UP, RIGHT, DOWN][ARROW_SYMBOLS.index(symbol)],
                 large=(modifiers & Mods.SHIFT),

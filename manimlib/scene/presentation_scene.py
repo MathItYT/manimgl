@@ -254,6 +254,8 @@ class PresentationScene(InteractiveScene, ABC):
     next_slide_keys: tuple[int, ...] = (Keys.RIGHT, Keys.SPACE)
     previous_slide_keys: tuple[int, ...] = (Keys.LEFT,)
     play_first_slide_on_start: bool = False
+    # Slides go back and forth on their own terms, so no timeline of checkpoints is kept
+    keep_timeline: bool = False
 
     def __init__(self, **kwargs):
         if type(self) is PresentationScene:

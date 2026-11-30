@@ -76,6 +76,10 @@ from manimlib.mobject.types.video_mobject import *
 from manimlib.mobject.types.vectorized_mobject import *
 from manimlib.mobject.value_tracker import *
 from manimlib.mobject.vector_field import *
+from manimlib.mobject.mesh3d import *
+from manimlib.mobject.materials import *
+from manimlib.mobject.lights import *
+from manimlib.mobject.model import *
 
 from manimlib.scene.interactive_scene import *
 from manimlib.scene.presentation_scene import *
@@ -83,6 +87,7 @@ from manimlib.scene.scene import *
 from manimlib.scene.sound import *
 from manimlib.scene.sfx import *
 from manimlib.scene.transcript import *
+from manimlib.scene.scene_task import *
 
 from manimlib.renderer.shader_source import get_colormap_code
 from manimlib.renderer.uniform_block import *

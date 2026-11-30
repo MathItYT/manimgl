@@ -2991,6 +2991,11 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
 # It is the exact shader file supplied for this renderer and imports
 # frame_units.wgsl itself. The custom mob struct below deliberately exposes the
 # members that project_point() reads.
+def _rgb(color: Any) -> tuple[float, float, float]:
+    from manimlib.utils.color import color_to_rgb
+    return tuple(float(c) for c in color_to_rgb(color))
+
+
 LIQUID_GLASS_PROJECTED_WGSL = """
 #INSERT frame_uniforms.wgsl
 
@@ -3023,6 +3028,16 @@ struct GlassParams {
     layer_mix: f32,
     clip_layer: f32,
     resolution: vec2f,
+    // A shadow along the inside of the rim: how opaque it is, and how far in it reaches, in
+    // the glass's own units, 1 being from the middle to the rim
+    inner_shadow_opacity: f32,
+    inner_shadow_width: f32,
+    // A soft brightening of the middle, and how far out it reaches, in the same units
+    highlight: f32,
+    highlight_size: f32,
+    inner_shadow_color: vec4f,
+    // How much larger what is behind the glass shows through it, about its middle
+    zoom: f32,
 };
 @group(2) @binding(0) var<uniform> params: GlassParams;
 
@@ -3093,7 +3108,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
 
     let dist = -d;
     let f = pow(f_curve(dist), params.f_power);
-    let sample_p = p * f;
+    let sample_p = p * f / max(params.zoom, 1e-3);
     let local_delta = (sample_p - p) * 0.5;
 
     // Map the original local displacement through the projected surface.
@@ -3126,7 +3141,17 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
     let glow = sin(atan2(p.y, p.x) - 0.5);
     let mul = glow * params.glow_weight * edge + 1.0 + params.glow_bias;
 
-    let glass = (bg + vec3f(n * params.noise)) * mul;
+    var glass = (bg + vec3f(n * params.noise)) * mul;
+
+    // Shade along the inside of the rim, where the glass curves away; dist is the distance
+    // to the rim near it, which is all this asks of it
+    let rim = 1.0 - smoothstep(0.0, max(params.inner_shadow_width, 1e-4), dist);
+    glass = mix(glass, params.inner_shadow_color.rgb, params.inner_shadow_opacity * rim * rim);
+
+    // And a little light pooled in the middle, falling off smoothly to nothing
+    let r = length(p) / max(params.highlight_size, 1e-4);
+    let pool = 1.0 - smoothstep(0.0, 1.0, r);
+    glass += vec3f(params.highlight * pool * pool);
 
     // Manim integration only; disabled by default, so there is no additional
     // Fresnel/specular/dome material beyond the original OverShifted shader.
@@ -3202,6 +3227,19 @@ class LiquidGlass(PostProcessEffect):
     def is_active(self, processor: Any) -> bool:
         return self.opacity > 1e-4
 
+    def _sharp(self) -> bool:
+        return self.blur_iterations == 0 or self.blur_radius < 0.5
+
+    def wants_zoomed_background(self, processor: Any) -> bool:
+        """
+        Whether what is behind it is to be drawn again magnified for it to read, rather than
+        stretching the frame's pixels: when it magnifies and there is no blur to hide them
+        """
+        return (
+            self.mobject is not None and self.zoom > 1.0001 and self._sharp()
+            and self.is_active(processor)
+        )
+
     def __init__(
         self,
         power: float = 3.0,
@@ -3221,7 +3259,24 @@ class LiquidGlass(PostProcessEffect):
         opacity: float = 1.0,
         show_mobject: bool = False,
         clip_to_layer: bool = False,
+        inner_shadow_opacity: float = 0.15,
+        inner_shadow_width: float = 0.2,
+        inner_shadow_color: Any = "#000000",
+        highlight: float = 0.08,
+        highlight_size: float = 0.75,
+        zoom: float = 1.1,
     ):
+        """
+        inner_shadow_opacity: how opaque the shadow along the inside of the rim is, at the rim
+            itself, 0 for none, 1 for all of inner_shadow_color
+        inner_shadow_width: how far in from the rim it reaches, 1 being the middle
+        inner_shadow_color: its color
+        zoom: how much larger what is behind it shows through it, about its middle, 1 for
+            only the bending at the rim; read at full resolution where there is no blur, so
+            that it stays sharp
+        highlight: how much light is added in the middle, 0 for none
+        highlight_size: how far out from the middle it reaches, 1 being the rim
+        """
         super().__init__(name="LiquidGlass", allow_multiple=False)
         self.power = max(float(power), 1.001)
         self.refraction_power = float(refraction_power)
@@ -3240,6 +3295,15 @@ class LiquidGlass(PostProcessEffect):
         self.opacity = float(opacity)
         self.show_mobject = bool(show_mobject)
         self.clip_to_layer = bool(clip_to_layer)
+        self.inner_shadow_opacity = float(inner_shadow_opacity)
+        self.inner_shadow_width = float(inner_shadow_width)
+        self.inner_shadow_color = inner_shadow_color
+        self.zoom = float(zoom)
+        # What is behind it drawn magnified this frame, set by the renderer just before it
+        # is applied, see wants_zoomed_background
+        self._zoomed_view = None
+        self.highlight = float(highlight)
+        self.highlight_size = float(highlight_size)
 
         self._initialized = False
         self._blur_size: tuple[int, int] = (0, 0)
@@ -3454,7 +3518,7 @@ class LiquidGlass(PostProcessEffect):
             }],
         )
 
-        self.buf_glass, self.bg_glass = make_uniform(64)
+        self.buf_glass, self.bg_glass = make_uniform(112)
         self.upload_uniforms_if_changed(processor, self.buf_zero, np.zeros(4, dtype=np.float32))
 
         self.pipeline_blur = processor.create_fullscreen_pipeline(
@@ -3552,6 +3616,11 @@ class LiquidGlass(PostProcessEffect):
         if not self._initialized:
             self._init_gpu(processor)
 
+        # Without blur to speak of, what is behind the glass is read as it is, at full
+        # resolution: the reduced texture blurring works on would show soft through the
+        # refraction's magnification
+        sharp = self._sharp()
+        zoomed_view = self._zoomed_view if sharp else None
         # Pases de blur sobre la textura del fondo acumulado
         view_a, view_b = self._ensure_blur_textures(processor)
         full_w = max(float(processor.width), 1.0)
@@ -3565,8 +3634,8 @@ class LiquidGlass(PostProcessEffect):
         q.write_buffer(self.buf_h, 0, np.array([r / blur_w, 0.0, 0.0, 0.0], dtype=np.float32))
         q.write_buffer(self.buf_v, 0, np.array([0.0, r / blur_h, 0.0, 0.0], dtype=np.float32))
 
-        if self.blur_iterations == 0:
-            self._blur_pass(processor, encoder, processor.bg_view, view_b, self.bg_zero)
+        if sharp:
+            pass
         else:
             for i in range(self.blur_iterations):
                 src = processor.bg_view if i == 0 else view_b
@@ -3585,11 +3654,20 @@ class LiquidGlass(PostProcessEffect):
             self.glow_weight, self.glow_bias, self.glow_edge0, self.glow_edge1,
             self.opacity, 1.0 if self.show_mobject else 0.0, 1.0 if self.clip_to_layer else 0.0,
             float(processor.width), float(processor.height),
+            self.inner_shadow_opacity, self.inner_shadow_width, self.highlight, self.highlight_size,
+            *_rgb(self.inner_shadow_color), 1.0,
+            1.0 if zoomed_view is not None else self.zoom, 0.0, 0.0, 0.0,
         ], dtype=np.float32)
         q.write_buffer(self.buf_glass, 0, glass_data)
 
         bg_mob = processor.get_single_tex_bind_group(input_view)
-        bg_blur = processor.get_single_tex_bind_group(view_b)
+        if zoomed_view is not None:
+            behind = zoomed_view
+        elif sharp:
+            behind = processor.bg_view
+        else:
+            behind = view_b
+        bg_blur = processor.get_single_tex_bind_group(behind)
 
         gpu = processor.gpu
         p = encoder.begin_render_pass(color_attachments=[{
@@ -3628,6 +3706,12 @@ class LiquidGlass(PostProcessEffect):
             opacity=self.opacity,
             show_mobject=self.show_mobject,
             clip_to_layer=self.clip_to_layer,
+            inner_shadow_opacity=self.inner_shadow_opacity,
+            inner_shadow_width=self.inner_shadow_width,
+            inner_shadow_color=self.inner_shadow_color,
+            zoom=self.zoom,
+            highlight=self.highlight,
+            highlight_size=self.highlight_size,
         )
 
     def copy(self) -> LiquidGlass:

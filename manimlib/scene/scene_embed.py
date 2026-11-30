@@ -34,6 +34,7 @@ class InteractiveSceneEmbed:
         self.shell = self.get_ipython_shell_for_embedded_scene()
         self.enable_gui()
         self.ensure_frame_update_post_cell()
+        self.ensure_live_before_cell()
         self.ensure_flash_on_error()
         if manim_config.embed.autoreload:
             self.auto_reload()
@@ -112,6 +113,17 @@ class InteractiveSceneEmbed:
                 self.scene.update_frame(dt=0, force_draw=True)
 
         self.shell.events.register("post_run_cell", post_cell_func)
+
+    def ensure_live_before_cell(self):
+        """
+        Code typed into the shell always runs on the scene as it is now: a window looking at
+        one of the scene's checkpoints is brought back first, see manimlib.scene.timeline
+        """
+        def pre_cell_func(*args, **kwargs):
+            if self.scene.timeline.browsing:
+                self.scene.timeline.go_live()
+
+        self.shell.events.register("pre_run_cell", pre_cell_func)
 
     def ensure_flash_on_error(self):
         """Flash border, and potentially play sound, on exceptions"""

@@ -11,6 +11,17 @@ A transcript is worked out once for each sound, model and language and kept in m
 so that rendering again takes no time and gives the same timings: what the scene waits for does
 not shift between renders.
 
+A transcript can also go with the sound, as a file beside it named after it, overview1.wav's
+being overview1.transcript.json, which is then used instead of whisper wherever it is found.
+Whisper does not run in the browser, where this is how a scene knows what its narration says:
+write one on the desktop and bring it along with the sound, into the editor's assets say,
+
+    python -m manimlib.transcribe overview1.wav --language es
+
+or hand one to add_sound(..., transcript="narration.json") under any name. One written of
+other audio than the sound's, the sound having been edited since say, is said to be so; on the
+desktop whisper then works the sound out anew.
+
 faster-whisper is not a dependency of manimgl. Install it with
 
     pip install faster-whisper
@@ -35,6 +46,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import unicodedata
 from dataclasses import dataclass
 
@@ -46,7 +58,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from typing import Iterable
 
-__all__ = ["Word", "Transcript", "transcribe"]
+__all__ = ["Word", "Transcript", "transcribe", "transcript_file_for", "write_transcript_file"]
 
 # Bumped whenever what is cached changes meaning, so that old entries are worked out again
 CACHE_VERSION = 1
@@ -218,6 +230,30 @@ class Transcript(object):
             "words": [[w.text, w.start, w.end, w.probability] for w in self.words],
         }
 
+    def save(self, path: str, source_sha256: str | None = None) -> str:
+        """Writes it to `path` as JSON, noting what audio it is of where given; hands back `path`"""
+        data = self.to_json()
+        if source_sha256 is not None:
+            data["source_sha256"] = source_sha256
+        # A word to a line, for a word misheard to be put right by hand
+        words = data.pop("words")
+        head = json.dumps(data, ensure_ascii=False)[1:-1]
+        lines = ",\n".join("  " + json.dumps(w, ensure_ascii=False) for w in words)
+        with open(path, "w", encoding="utf-8") as file:
+            file.write("{" + head + ',\n "words": [\n' + lines + "\n ]}\n")
+        return path
+
+    @classmethod
+    def load(cls, path: str) -> Transcript:
+        """One written by save, or found beside a sound, see the module's docstring"""
+        from manimlib.utils.sounds import get_full_sound_file_path
+        try:
+            path = os.fspath(get_full_sound_file_path(os.fspath(path)))
+        except OSError:
+            pass
+        with open(path, encoding="utf-8") as file:
+            return cls.from_json(json.load(file))
+
     @classmethod
     def from_json(cls, data: dict) -> Transcript:
         return cls(
@@ -274,6 +310,51 @@ def _source_key(source: str | Sound) -> tuple[str, Sound | None]:
         for chunk in iter(lambda: file.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest(), None
+
+
+def transcript_file_for(source) -> str | None:
+    """
+    Where the transcript going with sound file `source` is, beside it and named after it,
+    overview1.wav's being overview1.transcript.json; None for a Sound, or a file not found.
+    """
+    if isinstance(source, Sound) or not isinstance(source, (str, os.PathLike)):
+        return None
+    from manimlib.utils.sounds import get_full_sound_file_path
+    try:
+        path = os.fspath(get_full_sound_file_path(os.fspath(source)))
+    except OSError:
+        return None
+    return os.path.splitext(path)[0] + ".transcript.json"
+
+
+def write_transcript_file(source: str, **options) -> str:
+    """
+    Transcribes sound file `source` with `options`, see transcribe, and writes the transcript
+    beside it, see transcript_file_for, for wherever whisper cannot run. Hands back its path.
+    """
+    path = transcript_file_for(source)
+    if path is None:
+        raise FileNotFoundError(source)
+    source_key, _ = _source_key(source)
+    transcript = transcribe(source, use_file=False, **options)
+    return transcript.save(path, source_sha256=source_key)
+
+
+def _from_file_beside(source, source_key: str) -> Transcript | None:
+    """The transcript going with `source`, where there is one of the same audio, see the docstring"""
+    path = transcript_file_for(source)
+    if path is None or not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8") as file:
+        data = json.load(file)
+    written_of = data.get("source_sha256")
+    if written_of is not None and written_of != source_key:
+        if sys.platform == "emscripten":
+            log.warning(f"{path} was written of other audio than {source}'s; used all the same")
+        else:
+            log.warning(f"{path} was written of other audio than {source}'s; transcribing it anew")
+            return None
+    return Transcript.from_json(data)
 
 
 def _cache_path(key: str) -> str:
@@ -354,6 +435,7 @@ def transcribe(
     device: str = "auto",
     compute_type: str | None = None,
     prompt: str | None = None,
+    use_file: bool = True,
 ) -> Transcript:
     """
     The words said in `source`, a sound file or a Sound, with when each is said.
@@ -364,9 +446,24 @@ def transcribe(
         order, large-v3-turbo about as accurate as large-v3 at a fraction of its time
     prompt: words whisper should expect, names and terms it might otherwise mishear
 
-    Worked out once and kept in manim's cache, see the module's docstring.
+    Worked out once and kept in manim's cache, see the module's docstring. A transcript
+    beside the file, see transcript_file_for, is used instead where there is one, whatever the
+    options, unless `use_file` is False.
     """
     source_key, sound = _source_key(source)
+    if use_file:
+        beside = _from_file_beside(source, source_key)
+        if beside is not None:
+            return beside
+    if sys.platform == "emscripten":
+        name = os.path.basename(os.fspath(source)) if not isinstance(source, Sound) else "it"
+        stem = os.path.splitext(name)[0]
+        raise RuntimeError(
+            f"Whisper does not run in the browser. Transcribe {name} on the desktop with\n"
+            f"    python -m manimlib.transcribe {name} --language es\n"
+            f"and import {stem}.transcript.json beside it, or hand add_sound a transcript, "
+            "see manimlib.scene.transcript"
+        )
     key = hashlib.sha256(json.dumps(
         [CACHE_VERSION, source_key, model, language, prompt], ensure_ascii=False,
     ).encode()).hexdigest()[:32]
@@ -399,7 +496,7 @@ def transcribe(
         for k in [k for k in _MODELS if k[1] == "cuda"]:
             del _MODELS[k]
         log.info("Transcribing on the cpu, the gpu lacking what whisper needs to run on it")
-        return transcribe(source, language, model, "auto", compute_type, prompt)
+        return transcribe(source, language, model, "auto", compute_type, prompt, use_file)
     transcript = Transcript(words, info.language, float(info.duration))
     with open(path, "w", encoding="utf-8") as file:
         json.dump(transcript.to_json(), file, ensure_ascii=False)

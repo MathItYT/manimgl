@@ -494,18 +494,85 @@ class Camera(object):
                 return
         flush_pending_captures()
         self.resize_target()
+        self.collect_lights(mobjects)
         self.refresh_uniforms()
         self.gpu.send_frame_uniforms()
         self.renderer.draw(mobjects, self.get_attachments())
         if self.window is not None:
             self.window.show(self.frame_view)
 
+    def collect_lights(self, mobjects) -> None:
+        """
+        The lights among what is drawn, see mobject.lights, the meshes casting shadows, and the
+        meshes drawn into the scene reflection buffer, for refresh_uniforms and the renderer
+        """
+        from manimlib.mobject.lights import Light, MAX_LIGHTS, _EmissiveProbe
+        from manimlib.mobject.mesh3d import Mesh3D
+        self.lights = []
+        casters = []
+        meshes = []
+        seen: set[int] = set()
+        for top in mobjects:
+            for mob in top.get_family():
+                mid = id(mob)
+                if mid in seen or getattr(mob, "hidden", False):
+                    continue
+                seen.add(mid)
+                if isinstance(mob, Light):
+                    self.lights.append(mob)
+                elif isinstance(mob, Mesh3D) and mob.has_points() and len(mob.data) > 6:
+                    meshes.append(mob)
+                    if mob.casts_shadows:
+                        casters.append(mob)
+        lit_scene = bool(self.lights) or getattr(self, "environment", None) is not None
+        if lit_scene and meshes and len(self.lights) < MAX_LIGHTS:
+            # Emissive meshes radiate soft local light onto nearby surfaces and poles
+            for mob in meshes:
+                if len(self.lights) >= MAX_LIGHTS:
+                    break
+                em = mob.uniforms["emissive"][:3]
+                peak = float(np.max(em))
+                if peak <= 0.02 or not getattr(mob, "emits_light", True):
+                    continue
+                bb = mob.get_bounding_box()
+                span = float(np.linalg.norm(bb[2] - bb[0]))
+                if span <= 1e-4:
+                    continue
+                scale = min(0.45, 0.12 + 0.10 * min(span, 3.5))
+                radius = float(np.clip(span * 0.75 + 0.9, 1.2, 4.0))
+                self.lights.append(_EmissiveProbe(bb[1], em * scale, radius))
+        self.shadow_casters = casters if self.lights else []
+        if self.shadow_casters:
+            boxes = np.array([m.get_bounding_box() for m in self.shadow_casters])
+            self.shadow_box = np.array([boxes[:, 0].min(axis=0), boxes[:, 2].max(axis=0)])
+        else:
+            self.shadow_box = None
+        has_reflective = lit_scene and any(
+            m.material.metallic > 0.02 or m.material.roughness < 0.78 for m in meshes
+        )
+        self.reflection_meshes = meshes if has_reflective else []
+
+    def set_environment(
+        self,
+        image=None,
+        intensity: float = 1.0,
+        rotation: float = 0.0,
+    ) -> None:
+        """What Mesh3D reflects and is lit by from all round, see Scene.set_environment"""
+        from manimlib.mobject.materials import texture_path
+        self.environment = None if image is None else (texture_path(image), float(intensity), float(rotation))
+
     def refresh_uniforms(self) -> None:
         """
         What every shader reads about where the frame, the camera and the light are,
         written into the block they all share, see Gpu.
         """
+        from manimlib.mobject.lights import light_uniforms
         frame = self.frame
+        lu = light_uniforms(getattr(self, "lights", []), getattr(self, "shadow_box", None))
+        refl_meshes = getattr(self, "reflection_meshes", [])
+        if refl_meshes:
+            lu["shadow_info"][3] = 1.0
         self.gpu.frame_uniforms.update(
             view=frame.get_view_matrix().T.flatten(),
             frame_scale=frame.get_scale(),
@@ -517,7 +584,27 @@ class Camera(object):
             pixel_size=self.get_pixel_size(),
             camera_position=frame.get_implied_camera_location(),
             light_position=self.light_source.get_location(),
+            **lu,
+            environment=self.environment_uniforms(),
         )
+        # What the shadow maps were drawn from, for drawing them again only when it changes,
+        # see Renderer.render_shadows
+        uniforms = self.gpu.frame_uniforms
+        casters = getattr(self, "shadow_casters", [])
+        self.gpu.shadow_count = int(uniforms["shadow_info"][1])
+        self.gpu.shadow_casters = casters
+        self.gpu.shadow_signature = (
+            uniforms["shadow_matrices"].tobytes(),
+            tuple((id(m), m.data.version) for m in casters),
+        )
+        self.gpu.reflection_meshes = refl_meshes
+
+    def environment_uniforms(self) -> list[float]:
+        environment = getattr(self, "environment", None)
+        self.gpu.set_environment(environment[0] if environment else None)
+        if environment is None:
+            return [0.0, 0.0, 1.0, 0.0]
+        return [1.0, environment[1], float(self.gpu.environment_levels), environment[2]]
 
     # Full-frame post-processing effects (delegated to self.frame)
     def add_vfx(self, *effects: Any) -> Camera:
