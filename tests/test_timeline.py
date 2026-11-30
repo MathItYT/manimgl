@@ -587,3 +587,81 @@ def test_erasing_by_key_only_in_the_past(scene):
     tl.seek(0.5)
     assert tl.handle_input("on_key_press", Keys.BACKSPACE, Mods.SHIFT)
     assert scene.time == pytest.approx(0.5)
+
+
+# Names and lines
+
+def _line_of(text: str) -> int:
+    import inspect
+    source, start = inspect.getsourcelines(_named_scene)
+    return start + next(i for i, line in enumerate(source) if text in line)
+
+
+def _named_scene(scene: Scene):
+    square = Square()
+    scene.play(ShowCreation(square), name="Draw the square")  # line: draw
+    scene.play(FadeIn(Dot(), name="Dot in"))  # line: dot
+    for _ in range(2):
+        scene.play(ApplyMethod(square.shift, RIGHT), run_time=0.5)  # line: loop
+    scene.wait(0.5, name="Breathe")  # line: breathe
+    return square
+
+
+def test_plays_and_waits_are_named_and_know_their_line(scene):
+    _named_scene(scene)
+    cps = scene.timeline.checkpoints
+    assert [cp.label for cp in cps][:2] == ["Draw the square", "Dot in"]
+    assert cps[2].label.startswith("ApplyMethod") and cps[-1].label == "Breathe"
+    assert [cp.source[1] for cp in cps] == [
+        _line_of("# line: draw"), _line_of("# line: dot"),
+        _line_of("# line: loop"), _line_of("# line: loop"), _line_of("# line: breathe"),
+    ]
+    assert all(cp.source[0] == __file__ for cp in cps)
+    assert "Draw the square" in cps[0].description and ".py:" in cps[0].description
+
+
+def test_going_to_a_line(scene):
+    _named_scene(scene)
+    tl = scene.timeline
+    assert tl.go_to_line(_line_of("# line: dot")).label == "Dot in"
+    assert scene.time == pytest.approx(1.0)
+    # A line with no play: the next one after it
+    assert tl.go_to_line(_line_of("for _ in range")).time == pytest.approx(2.0)
+    # A line played from twice: one after the other
+    loop = _line_of("# line: loop")
+    assert tl.go_to_line(loop).time == pytest.approx(2.5)
+    assert tl.go_to_line(loop).time == pytest.approx(2.0)
+    assert tl.go_to_line(10 ** 6) is None
+    assert tl.go_to_line(loop, file="elsewhere.py") is None
+
+
+def test_changes_are_told(scene):
+    _named_scene(scene)
+    tl = scene.timeline
+    told = []
+    tl.on_change.append(told.append)
+    tl.go_to_line(_line_of("# line: dot"))
+    tl.seek(1.5)
+    tl.go_live()
+    assert told[0]["browsing"] and told[0]["label"] == "Dot in"
+    assert told[0]["line"] == _line_of("# line: dot")
+    # Moving within the chapter is told too, the time having changed
+    assert told[1]["time"] == pytest.approx(1.5) and told[1]["label"] == "Dot in"
+    assert told[-1]["browsing"] is False and told[-1]["line"] is None
+
+
+def test_the_bar_names_the_chapter_and_what_is_under_the_mouse(scene):
+    _named_scene(scene)
+    tl = scene.timeline
+    tl.force_overlay = True
+    tl.seek(0.5)
+    bar = tl.bar
+    texts = bar.texts.submobjects
+    assert len(texts) == 2 and bar._texts.get(tl.checkpoints[0].description) is texts[1]
+    # Hovering over the dot's chapter
+    over = np.array([bar.x_at(1.5, tl.duration), bar.y, 0])
+    tl.handle_input("on_mouse_motion", over, np.zeros(3))
+    assert len(bar.texts.submobjects) == 4
+    assert bar.texts.submobjects[3] is bar._texts[tl.checkpoints[1].description]
+    tl.handle_input("on_mouse_motion", np.zeros(3), np.zeros(3))
+    assert len(bar.texts.submobjects) == 2

@@ -502,6 +502,9 @@
         width:auto;
       }
     }
+    /* The line of code the scene's timeline is at, see manimlib/scene/timeline.py */
+    .timeline-line { background: rgba(255, 0, 51, 0.14); }
+    .timeline-gutter { background: #FF0033; width: 4px !important; margin-left: 4px; }
   </style>
 </head>
 <body>
@@ -1997,7 +2000,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
       return String(result);
     }
 
-    function buildRunner(transformed, token) {
+    function buildRunner(transformed, token, source) {
       return `
 import sys
 import traceback
@@ -2038,7 +2041,14 @@ _exec_before = {
     and value is not Scene
 }
 
-exec(${JSON.stringify(transformed)}, globals(), globals())
+try:
+    # Compiled from the transformed tree, so that lines keep their numbers in what was
+    # written: errors point at the editor's lines, and the timeline at the line of each play
+    from manimlib.utils.browser_code_transform import compile_browser_source
+    _editor_code = compile_browser_source(${JSON.stringify(source)}, "<editor>")
+except ImportError:
+    _editor_code = ${JSON.stringify(transformed)}
+exec(_editor_code, globals(), globals())
 
 _candidates = [
     value
@@ -2084,7 +2094,7 @@ _editor_scene_token = ${token}`;
         webCode.textContent = transformed;
 
         setStatus("Preparando renderizado…");
-        const runnerCode = buildRunner(transformed, token);
+        const runnerCode = buildRunner(transformed, token, source);
         await pyodide.runPythonAsync(runnerCode);
         setStatus("Scene finished.");
       } catch (error) {
@@ -2254,6 +2264,51 @@ _editor_scene_token = ${token}`;
     document.getElementById("lint-code").addEventListener("click", () => lintPythonCode());
     document.getElementById("format-code").addEventListener("click", () => formatPythonCode());
 
+    // The scene's timeline and the editor follow each other: going through the scene's past
+    // lights up the line each play or wait was called from, and a line can be gone to in the
+    // scene, see manimlib/scene/timeline.py
+    let timelineDecorations = null;
+
+    function setUpTimelineLink() {
+      timelineDecorations = editor.createDecorationsCollection();
+      window.manimTimelineChanged = (data) => {
+        if (!data || !data.browsing || data.file !== "<editor>" || !data.line) {
+          timelineDecorations.clear();
+          return;
+        }
+        timelineDecorations.set([{
+          range: new monaco.Range(data.line, 1, data.line, 1),
+          options: {
+            isWholeLine: true,
+            className: "timeline-line",
+            linesDecorationsClassName: "timeline-gutter",
+          },
+        }]);
+        editor.revealLineInCenterIfOutsideViewport(data.line);
+      };
+      editor.addAction({
+        id: "manim-timeline-go-to-line",
+        label: "Go to this line in the scene",
+        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter],
+        contextMenuGroupId: "navigation",
+        contextMenuOrder: 0,
+        run: async (ed) => {
+          if (!pyodide) return;
+          const line = ed.getPosition().lineNumber;
+          try {
+            const found = await pyodide.runPythonAsync(
+              "from manimlib.scene.timeline import active_timeline\n" +
+              "_tl = active_timeline()\n" +
+              "(_tl is not None and _tl.go_to_line(" + line + ", '<editor>') is not None)"
+            );
+            if (!found) setStatus("No play or wait at or after line " + line + ".");
+          } catch (error) {
+            console.warn("[timeline]", error);
+          }
+        },
+      });
+    }
+
     async function initialize() {
       try {
         setLoading(true, "Loading Monaco…");
@@ -2287,6 +2342,7 @@ _editor_scene_token = ${token}`;
           },
         });
         window.editor = editor;
+        setUpTimelineLink();
         registerLightweightPythonCompletions();
 
         // Explicitly request suggestions when the user types the space after

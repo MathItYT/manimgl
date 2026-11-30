@@ -37,7 +37,7 @@ if sys.platform != "emscripten":
     from manimlib.scene.scene_embed import CheckpointManager
 from manimlib.scene.scene_file_writer import SceneFileWriter
 from manimlib.scene.scene_task import BackgroundAnimation, ScheduledCall, SceneTask, run_tasks
-from manimlib.scene.timeline import PlayRecord, SceneTimeline
+from manimlib.scene.timeline import PlayRecord, SceneTimeline, caller_source
 from manimlib.scene.sfx import sfx
 from manimlib.scene.sound import Sound
 from manimlib.scene.sound_clip import SoundClip
@@ -955,8 +955,13 @@ class Scene(object):
         run_time: float | None = None,
         rate_func: Callable[[float], float] | None = None,
         lag_ratio: float | None = None,
-        register: bool = True
+        register: bool = True,
+        name: str | None = None,
     ) -> None:
+        """
+        `name` is what the play is called on the timeline's bar, see manimlib.scene.timeline,
+        rather than after its animations
+        """
         if len(proto_animations) == 0:
             log.warning("Called Scene.play with no animations")
             return
@@ -973,7 +978,7 @@ class Scene(object):
         self.pre_play()
         before = self.timeline.state_before_play(animations) if register else None
         self.begin_animations(animations)
-        play_record = self._record_play(animations, register, before)
+        play_record = self._record_play(animations, register, before, name)
         try:
             no_interrupt = self.progress_through_animations(animations)
         finally:
@@ -985,15 +990,18 @@ class Scene(object):
             self.timeline.record("end", f"end of {play_record.label}" if play_record else "")
         self.post_play()
 
-    def _record_play(self, animations: list[Animation], register: bool, before=None):
+    def _record_play(self, animations: list[Animation], register: bool, before=None, name=None):
         # Kept just after the animations have begun, so that any moment of the play can be
         # worked out from here, and with the scene as it was before they began, for erasing
         # the future from here, see manimlib.scene.timeline
         record = PlayRecord(animations, self.time)
-        record.label = self._animations_label(animations)
+        record.label = name or self._animations_label(animations)
         self.timeline.current_play = record
         if register:
-            self.timeline.record("play", record.label, play=record, before=before)
+            self.timeline.record(
+                "play", record.label, play=record, before=before,
+                source=caller_source() if self.timeline.enabled else None,
+            )
         return record
 
     async def _browser_frame(self) -> float | None:
@@ -1010,11 +1018,12 @@ class Scene(object):
         rate_func: Callable[[float], float] | None = None,
         lag_ratio: float | None = None,
         register: bool = True,
+        name: str | None = None,
     ) -> None:
         """Play an animation without blocking the browser event loop."""
         if sys.platform != "emscripten":
             return self.play(*proto_animations, run_time=run_time, rate_func=rate_func,
-                             lag_ratio=lag_ratio, register=register)
+                             lag_ratio=lag_ratio, register=register, name=name)
         if not proto_animations:
             log.warning("Called Scene.play_async with no animations")
             return
@@ -1028,7 +1037,7 @@ class Scene(object):
         self.pre_play()
         before = self.timeline.state_before_play(animations) if register else None
         self.begin_animations(animations)
-        play_record = self._record_play(animations, register, before)
+        play_record = self._record_play(animations, register, before, name)
         duration = run_time or self.get_run_time(animations)
         # requestAnimationFrame is the browser clock. The configured render FPS
         # controls update granularity, not elapsed wall-clock time.
@@ -1082,6 +1091,7 @@ class Scene(object):
         note: str | None = None,
         ignore_presenter_mode: bool = False,
         register: bool = True,
+        name: str | None = None,
     ) -> None:
         """Wait asynchronously, using elapsed browser time as the clock."""
         if sys.platform != "emscripten":
@@ -1091,6 +1101,7 @@ class Scene(object):
                 note=note,
                 ignore_presenter_mode=ignore_presenter_mode,
                 register=register,
+                name=name,
             )
 
         duration = self.default_wait_time if duration is None else max(0.0, duration)
@@ -1101,7 +1112,10 @@ class Scene(object):
         self.pre_play()
         await self.update_mobjects_async(0)
         if register:
-            self.timeline.record("wait", self._wait_label(duration, stop_condition, note))
+            self.timeline.record(
+                "wait", name or self._wait_label(duration, stop_condition, note),
+                source=caller_source() if self.timeline.enabled else None,
+            )
 
         presenter_wait = (
             self.presenter_mode
@@ -1183,8 +1197,10 @@ class Scene(object):
         stop_condition: Callable[[], bool] = None,
         note: str = None,
         ignore_presenter_mode: bool = False,
-        register: bool = True
+        register: bool = True,
+        name: str | None = None,
     ):
+        """`name` is what the wait is called on the timeline's bar, see manimlib.scene.timeline"""
         self._refuse_inside_task("wait")
         if duration is None:
             duration = self.default_wait_time
@@ -1195,7 +1211,10 @@ class Scene(object):
         self.pre_play()
         self.update_mobjects(dt=0)  # Any problems with this?
         if register:
-            self.timeline.record("wait", self._wait_label(duration, stop_condition, note))
+            self.timeline.record(
+                "wait", name or self._wait_label(duration, stop_condition, note),
+                source=caller_source() if self.timeline.enabled else None,
+            )
         if self.presenter_mode and not self.skip_animations and not ignore_presenter_mode:
             if note:
                 log.info(note)
@@ -1219,7 +1238,9 @@ class Scene(object):
     def _animations_label(self, animations: list[Animation]) -> str:
         first = animations[0]
         methods = getattr(first, "methods", None)
-        if methods:
+        if getattr(first, "has_given_name", False):
+            label = first.name
+        elif methods:
             # mob.animate.shift(...).scale(...) reads as Mesh3D.animate.shift.scale
             names = ".".join(getattr(m, "__name__", "?") for m in methods)
             label = f"{type(first.mobject).__name__}.animate.{names}"

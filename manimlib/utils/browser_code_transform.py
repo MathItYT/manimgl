@@ -917,4 +917,28 @@ def transform_browser_source(source: str) -> str:
     return ast.unparse(tree)
 
 
-__all__ = ['SYNC_CREATE_MOBJECTS', 'ASYNC_CREATE_MOBJECTS', '_browser_schedule_task', 'transform_browser_source']
+def compile_browser_source(source: str, filename: str = "<editor>"):
+    """
+    The same transform, compiled straight from the tree rather than from the code written back
+    out of it, so that every line keeps its number in `source`: an error says where it is in
+    what was written, and the scene's timeline knows which line each play was called from, see
+    manimlib.scene.timeline. The source is kept where tracebacks look for lines.
+    """
+    import linecache
+    tree = ast.parse(source, filename)
+    tree = _BrowserTransformer().transform(tree)
+    ast.fix_missing_locations(tree)
+    try:
+        code = compile(tree, filename, "exec")
+    except (SyntaxError, TypeError, ValueError):
+        # A tree the transform left unfit to compile as it stands: through its text, the
+        # lines' numbers being lost
+        code = compile(ast.unparse(tree), filename, "exec")
+    linecache.cache[filename] = (len(source), None, source.splitlines(True), filename)
+    return code
+
+
+__all__ = [
+    'SYNC_CREATE_MOBJECTS', 'ASYNC_CREATE_MOBJECTS', '_browser_schedule_task',
+    'transform_browser_source', 'compile_browser_source',
+]

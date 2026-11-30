@@ -14,6 +14,15 @@ with its sound.
 
     self.timeline.seek(4.2)      the same, from code
     self.timeline.go_to(3)       the fourth play or wait
+    self.timeline.go_to_line(42) the play or wait at line 42 of the scene's file, or the next after it
+
+Every play and wait is a chapter of the bar, named after its animations, or as named:
+
+    self.play(Write(title), name="Title")       or Write(title, name="Title")
+    self.wait(2, name="Pause")
+
+and noted with the line of code it was played from, which the bar shows with its name, and
+which the browser's editor is told of, see on_change, so as to light that line up.
     self.timeline.go_live()
     self.timeline.erase_future(4.2)  the scene as it was at 4.2s is now, all after it gone
 
@@ -43,6 +52,7 @@ unchanged since the last snapshot is not copied again but shares its copy.
 from __future__ import annotations
 
 import bisect
+import os
 import sys
 import time
 from collections import OrderedDict
@@ -63,6 +73,36 @@ if TYPE_CHECKING:
     from manimlib.mobject.mobject import Mobject
     from manimlib.scene.scene import Scene, SceneState
     from manimlib.scene.scene_task import SceneTask
+
+# Where manimlib itself is, so that the line a play was called from is found as the first
+# outside it, see caller_source
+MANIMLIB_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RIGHT_VECT = np.array([1.0, 0.0, 0.0])
+# How long a chapter's name is shown at most
+MAX_LABEL = 48
+# The timeline of the scene with a window made last, for an editor to reach, see active_timeline
+_active: SceneTimeline | None = None
+
+
+def active_timeline() -> SceneTimeline | None:
+    """The timeline of the scene being shown in a window, the browser's editor's say"""
+    return _active
+
+
+def caller_source() -> tuple[str, int] | None:
+    """The file and line of the code outside manimlib which led here, the scene's construct"""
+    frame = sys._getframe(1)
+    while frame is not None:
+        name = frame.f_code.co_filename
+        if name.startswith("<") or not os.path.abspath(name).startswith(MANIMLIB_DIR):
+            return name, frame.f_lineno
+        frame = frame.f_back
+    return None
+
+
+def short_label(label: str) -> str:
+    return label if len(label) <= MAX_LABEL else label[:MAX_LABEL - 1] + "…"
+
 
 # What a snapshot was taken at: the start of a play or wait, which are what a window steps
 # through as checkpoints, the end of a play, or something done on the scene's own clock
@@ -122,6 +162,13 @@ def _prepare_interpolation(animation: Animation) -> None:
 
 def capture_animations(animations: list[Animation]) -> list[AnimationState]:
     return [AnimationState(animation) for animation in animations]
+
+
+def line_name(source: tuple[str, int]) -> str:
+    name, line = source
+    if name.startswith("<"):
+        return f"line {line}"
+    return f"{os.path.basename(name)}:{line}"
 
 
 def _task_state(task: SceneTask) -> dict:
@@ -187,6 +234,15 @@ class Snapshot:
     # The scene's tasks as they were, and how many sounds it had been given
     tasks: list[tuple[SceneTask, dict]] = field(default_factory=list)
     n_sounds: int = 0
+    # The file and line the play or wait was called from
+    source: tuple[str, int] | None = None
+
+    @property
+    def description(self) -> str:
+        """Its name, and the line it was played from"""
+        if self.source is None:
+            return short_label(self.label)
+        return f"{short_label(self.label)}  ·  {line_name(self.source)}"
 
     def frame_time(self, k: int) -> float:
         """When the k-th frame after it was, the 0th being the snapshot itself"""
@@ -244,6 +300,8 @@ class TimelineBar(object):
         self.active = False
         self._chapters_for: tuple | None = None
         self._chapters: list[tuple[float, float, float, float]] = []
+        self._texts: dict[str, object] = {}
+        self._hover_backing = None
 
     # Where things are
 
@@ -294,9 +352,11 @@ class TimelineBar(object):
             [0.03, 0.09, 0], [0.06, 0.09, 0], [-0.03, -0.09, 0], [-0.06, -0.09, 0],
         ).set_fill("#FFFFFF", 0.7).set_stroke(width=0)
 
+        self.bullet = Dot(radius=0.025, fill_color="#BBBBBB").set_stroke(width=0)
+        self.texts = VGroup()
         self.group = VGroup(
             self.shade, self.track, self.progress, self.thumb,
-            self.play_icon, self.pause_icon, self.slash,
+            self.play_icon, self.pause_icon, self.slash, self.texts,
         )
         label_config = [dict(fill_color="#FFFFFF"), dict(fill_color="#BBBBBB")]
         if sys.platform == "emscripten":
@@ -317,6 +377,38 @@ class TimelineBar(object):
                 DecimalNumber(0, num_decimal_places=2, font_size=22, **config)
                 for config in label_config
             ))
+
+    def _text(self, text: str):
+        """
+        The text made for a name, kept, or None while it is being made, which in the browser
+        is done by awaiting, the bar being drawn again once it is
+        """
+        cache = self._texts
+        if text in cache:
+            return cache[text]
+        from manimlib.mobject.svg.text_mobject import Text
+
+        def keep(mob):
+            mob.set_fill("#FFFFFF", 1).set_stroke(width=0)
+            cache[text] = mob
+            return mob
+
+        if sys.platform == "emscripten":
+            import asyncio
+            cache[text] = None
+
+            async def make():
+                try:
+                    keep(await Text.create(text, font_size=26))
+                except Exception:
+                    cache.pop(text, None)
+                    return
+                if self.on_labels is not None:
+                    self.on_labels()
+
+            asyncio.ensure_future(make())
+            return None
+        return keep(Text(text, font_size=26))
 
     def _add_labels(self, now_label, total_label) -> None:
         # Set after, the browser's glyphs not taking a color on being made
@@ -372,7 +464,15 @@ class TimelineBar(object):
             for x0, x1 in self._chapters
         ])
 
-    def refresh(self, now: float, duration: float, checkpoint_times: list[float], playing: bool):
+    def refresh(
+        self,
+        now: float,
+        duration: float,
+        checkpoint_times: list[float],
+        playing: bool,
+        chapter: str | None = None,
+        hover: tuple[str, float] | None = None,
+    ):
         if self.group is None:
             self._build()
         duration = max(duration, EPSILON)
@@ -400,6 +500,31 @@ class TimelineBar(object):
             self.slash.set_fill(opacity=0.7)
         else:
             self.slash.set_fill(opacity=0)
+        texts = []
+        right = RIGHT_VECT
+        if chapter is not None and self.total_label is not None:
+            mob = self._text(chapter)
+            if mob is not None:
+                self.bullet.next_to(self.total_label, right, buff=0.22)
+                mob.set_height(min(mob.get_height(), 0.24))
+                mob.next_to(self.bullet, right, buff=0.18)
+                texts += [self.bullet, mob]
+        if hover is not None:
+            mob = self._text(hover[0])
+            if mob is not None:
+                from manimlib.mobject.geometry import RoundedRectangle
+                mob.set_height(min(mob.get_height(), 0.24))
+                width = mob.get_width() + 0.3
+                x = float(np.clip(hover[1], self.left + width / 2, self.left + self.width - width / 2))
+                mob.move_to([x, self.y + 0.42, 0])
+                backing = self._hover_backing
+                if backing is None or abs(backing.get_width() - width) > 1e-3:
+                    backing = self._hover_backing = RoundedRectangle(
+                        width, 0.36, corner_radius=0.08,
+                    ).set_fill("#000000", 0.8).set_stroke(width=0)
+                backing.move_to(mob)
+                texts += [backing, mob]
+        self.texts.set_submobjects(texts)
         self.group.fix_in_frame()
 
 
@@ -435,8 +560,17 @@ class SceneTimeline(object):
         self.playing: bool = False
         self._play_origin: tuple[float, float] = (0.0, 0.0)
         self._dragging_bar: bool = False
+        # The name of the chapter under the mouse, and where, see handle_input
+        self._hover: tuple[str, float] | None = None
         self.bar = TimelineBar(scene)
         self.bar.on_labels = lambda: self._draw() if self.browsing else None
+        # Called with what on_change_data says whenever the moment shown changes, and told to
+        # the browser's editor, see _notify
+        self.on_change: list[Callable[[dict], object]] = []
+        self._notified: tuple | None = None
+        global _active
+        if scene.window is not None:
+            _active = self
         self._advancing: int = 0
 
     # What the timeline is
@@ -518,6 +652,7 @@ class SceneTimeline(object):
         play: PlayRecord | None = None,
         pending_dt: float = 0.0,
         before: tuple[SceneState, list[tuple[Mobject, Mobject]]] | None = None,
+        source: tuple[str, int] | None = None,
     ) -> Snapshot | None:
         """Keep the scene as it stands now, see the module's docstring"""
         if not self.enabled:
@@ -536,6 +671,7 @@ class SceneTimeline(object):
         )
         snapshot.animation_states = capture_animations(snapshot.animations)
         snapshot.before = before
+        snapshot.source = source
         snapshot.tasks = [(task, _task_state(task)) for task in scene.tasks]
         snapshot.n_sounds = len(getattr(scene, "_interactive_sound_events", []))
         self._awaiting = snapshot if pending_dt > 0 else None
@@ -692,6 +828,76 @@ class SceneTimeline(object):
             return True
         self._show(*self._locate(max(t, self.snapshots[0].time)))
         return True
+
+    def chapter_at(self, t: float) -> Snapshot | None:
+        """The play or wait under way at `t`"""
+        chapter = None
+        for checkpoint in self.checkpoints:
+            if checkpoint.time <= t + EPSILON:
+                chapter = checkpoint
+            else:
+                break
+        return chapter
+
+    def go_to_line(self, line: int, file: str | None = None) -> Snapshot | None:
+        """
+        The start of the play or wait called from that line of the scene's file, or, with
+        none there, the first called from a line after it. One called from that line many
+        times, in a loop, is gone through time after time, one each call. None if there is
+        none such.
+        """
+        checkpoints = [
+            cp for cp in self.checkpoints
+            if cp.source is not None and (file is None or cp.source[0] == file)
+        ]
+        if not checkpoints or self.advancing:
+            return None
+        exact = [cp for cp in checkpoints if cp.source[1] == line]
+        if exact:
+            now = self.time if self.browsing else None
+            later = [cp for cp in exact if now is not None and cp.time > now + EPSILON]
+            target = (later or exact)[0]
+        else:
+            after = [cp for cp in checkpoints if cp.source[1] > line]
+            if not after:
+                return None
+            nearest = min(cp.source[1] for cp in after)
+            target = next(cp for cp in after if cp.source[1] == nearest)
+        self._show(self.snapshots.index(target), 0)
+        return target
+
+    def on_change_data(self) -> dict:
+        chapter = self.chapter_at(self.time) if self.browsing else None
+        return {
+            "browsing": self.browsing,
+            "playing": self.playing,
+            "time": float(self.time),
+            "duration": float(self.duration),
+            "label": chapter.label if chapter is not None else None,
+            "file": chapter.source[0] if chapter is not None and chapter.source else None,
+            "line": chapter.source[1] if chapter is not None and chapter.source else None,
+        }
+
+    def _notify(self) -> None:
+        if not self.on_change and sys.platform != "emscripten":
+            return
+        data = self.on_change_data()
+        key = (data["browsing"], data["line"], data["file"], data["playing"], round(data["time"], 3))
+        if key == self._notified:
+            return
+        self._notified = key
+        for callback in self.on_change:
+            callback(data)
+        if sys.platform == "emscripten":
+            try:
+                from js import window
+                from pyodide.ffi import to_js
+                callback = getattr(window, "manimTimelineChanged", None)
+                if callback is not None:
+                    from js import Object
+                    callback(to_js(data, dict_converter=Object.fromEntries))
+            except Exception:
+                pass
 
     def go_to(self, n: int) -> Snapshot | None:
         """Show the start of the n-th play or wait, counted as in a list, -1 being the latest"""
@@ -862,10 +1068,14 @@ class SceneTimeline(object):
         self._touched = False
         self._draw()
         if not self.playing:
-            snapshot = self.snapshots[i]
+            chapter = self.chapter_at(self.time) or self.snapshots[i]
+            where = ""
+            if chapter.source is not None:
+                # file:line, which a terminal makes a link of
+                where = f" ({chapter.source[0]}:{chapter.source[1]})"
             log.info(
                 f"Timeline t = {self.scene.time:.2f}s / {self.duration:.2f}s · "
-                f"#{snapshot.index} {snapshot.label}"
+                f"#{chapter.index} {chapter.label}{where}"
             )
 
     def _restore(self, i: int, k: int) -> int:
@@ -1063,9 +1273,12 @@ class SceneTimeline(object):
     def _show_overlay(self) -> None:
         if not self.browsing or not self.shows_overlay:
             return
+        chapter = self.chapter_at(self.time)
         self.bar.refresh(
             self.time, self.duration,
             [s.time for s in self.checkpoints], self.playing,
+            chapter=chapter.description if chapter is not None else None,
+            hover=self._hover,
         )
         group = self.bar.mobject()
         if group not in self.scene.mobjects:
@@ -1078,6 +1291,7 @@ class SceneTimeline(object):
         scene.virtual_animation_start_time = scene.time
         scene.real_animation_start_time = time.time()
         self._show_overlay()
+        self._notify()
         if scene.window is None and not self.force_enabled:
             return
         scene.draw_frame(force_draw=True)
@@ -1094,9 +1308,19 @@ class SceneTimeline(object):
             if self._handle_mouse(method_name, *args):
                 return True
         if method_name == "on_mouse_motion" and self.browsing and self.shows_overlay:
-            hovering = self.bar.contains(self.scene.frame.to_fixed_frame_point(args[0]))
-            if hovering != self.bar.active and not self._dragging_bar:
+            fixed = self.scene.frame.to_fixed_frame_point(args[0])
+            hovering = self.bar.contains(fixed)
+            hover = None
+            if hovering:
+                # The name of the chapter under the mouse, above it, as a player shows
+                chapter = self.chapter_at(self.bar.time_at(fixed, self.duration))
+                if chapter is not None:
+                    hover = (chapter.description, float(fixed[0]))
+            changed = hover != self._hover or (hovering != self.bar.active and not self._dragging_bar)
+            self._hover = hover
+            if not self._dragging_bar:
                 self.bar.active = hovering
+            if changed:
                 self._draw()
         if self.browsing and method_name in (
             "on_mouse_press", "on_mouse_drag", "on_mouse_release", "on_mouse_scroll", "on_key_press",

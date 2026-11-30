@@ -49,6 +49,9 @@ class Animation(object):
         self.time_span = time_span
         self.rate_func = rate_func
         self.name = name or self.__class__.__name__ + str(self.mobject)
+        # Named by whoever made it, rather than after its kind, which is what a scene's
+        # timeline calls the play it is in, see Scene._animations_label
+        self.has_given_name = bool(name)
         self.remover = remover
         self.final_alpha_value = final_alpha_value
         self.lag_ratio = lag_ratio
