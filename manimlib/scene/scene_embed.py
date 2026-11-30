@@ -95,16 +95,27 @@ class InteractiveSceneEmbed:
             # for input, pacing it to the target frame rate.
             frame_duration = 1 / self.scene.camera.fps
             while not context.input_is_ready():
-                if self.scene.is_window_closing():
+                if self.scene.is_window_closing() or self.scene._reload_requested:
                     break
                 start_time = time.time()
                 self.scene.update_frame(dt=0)
                 time.sleep(max(frame_duration - (time.time() - start_time), 0))
             if self.scene.is_window_closing():
                 self.shell.ask_exit()
+            elif self.scene._reload_requested:
+                # The scene's file was saved, see Scene.check_hot_reload: the shell ends
+                # without waiting for anything to be typed, and Scene.embed reloads
+                self.exit_now()
 
         pt_inputhooks.register("manim", inputhook)
         self.shell.enable_gui("manim")
+
+    def exit_now(self):
+        """Ends the shell, the prompt waiting on it included"""
+        self.shell.ask_exit()
+        app = getattr(getattr(self.shell, "pt_app", None), "app", None)
+        if app is not None and app.is_running:
+            app.exit(result="")
 
     def ensure_frame_update_post_cell(self):
         """Ensure the scene updates its frame after each ipython cell"""

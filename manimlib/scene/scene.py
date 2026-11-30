@@ -96,6 +96,9 @@ class Scene(object):
         presenter_mode: bool = False,
         default_wait_time: float = 1.0,
         invert_zoom_scroll: bool = False,
+        hot_reload: bool = True,
+        resume_time: float | None = None,
+        resume_view: float | None = None,
     ):
         self.skip_animations = skip_animations
         self.always_update_mobjects = always_update_mobjects
@@ -107,6 +110,11 @@ class Scene(object):
         self.presenter_mode = presenter_mode
         self.default_wait_time = default_wait_time
         self.invert_zoom_scroll = invert_zoom_scroll
+        # Made again from its file when that is saved, see check_hot_reload, carrying on from
+        # where the last one had got to: skipped through up to resume_time, then, if the past
+        # was being looked at, at resume_view in it
+        self.resume_time = resume_time
+        self.resume_view = resume_view
 
         self.camera_config = merge_dicts_recursively(
             manim_config.camera,         # Global default
@@ -149,6 +157,18 @@ class Scene(object):
 
         if self.start_at_animation_number is not None:
             self.skip_animations = True
+        if self.resume_time is not None:
+            self.skip_animations = True
+
+        self._reload_requested: bool = False
+        self._reload_resume: dict = dict()
+        self._embed = None
+        self._watched: list | None = None
+        if hot_reload and self.window is not None and sys.platform != "emscripten":
+            path = manim_config.run.file_name
+            if path and os.path.exists(path):
+                # The file, when it was last changed, and when that was last looked at
+                self._watched = [path, os.path.getmtime(path), 0.0]
         if self.file_writer.has_progress_display():
             self.show_animation_progress = False
 
@@ -261,7 +281,13 @@ class Scene(object):
             raise RuntimeError("Use await run_scene_from_class(...) for Pyodide scenes")
         try:
             self.interact()
-        finally:
+        except ReloadScene:
+            # The window stays, for the scene made again from the file
+            raise
+        except BaseException:
+            self.tear_down()
+            raise
+        else:
             self.tear_down()
 
     def setup(self) -> None:
@@ -309,6 +335,7 @@ class Scene(object):
 
         self.stop_sound_processes()
         self.stop_skipping()
+        self.clear_event_listeners()
 
         # Stop browser tasks owned by this scene
         build_task = getattr(self, "_build_task", None)
@@ -322,6 +349,14 @@ class Scene(object):
             for task in tuple(getattr(self.window, "_browser_input_tasks", ())):
                 task.cancel()
 
+        self.file_writer.finish()
+        if self.window:
+            if getattr(self.window, "scene", None) is self:
+                self.window.scene = None
+            self.window.destroy()
+            self.window = None
+
+    def clear_event_listeners(self) -> None:
         # EventDispatcher is global, so listeners otherwise survive after this
         # scene is discarded and fire alongside listeners from the next run.
         seen = set()
@@ -341,12 +376,84 @@ class Scene(object):
             EVENT_DISPATCHER.draggable_object_listners.clear()
             EVENT_DISPATCHER.pressed_keys.clear()
 
-        self.file_writer.finish()
-        if self.window:
-            if getattr(self.window, "scene", None) is self:
-                self.window.scene = None
-            self.window.destroy()
-            self.window = None
+    def release_for_reload(self) -> None:
+        """
+        Lets go of what would outlive this scene once another is made from the same file in
+        the same window, see check_hot_reload
+        """
+        self.stop_sound_processes()
+        self.clear_event_listeners()
+        self.tasks.clear()
+
+    # Hot reload
+
+    def check_hot_reload(self) -> None:
+        """
+        Whether the scene's file has been saved since it was read, in which case the scene is
+        made again from it, see manimlib.__main__.run_scenes, carrying on from the moment it
+        had got to, and from the moment of its past being looked at, if one was. A file which
+        does not compile is left until it is saved again.
+
+        Raises ReloadScene, from wherever the scene's clock is being moved: a play, a wait,
+        a presenter's pause, the loop at the end. In the embed shell, the shell is ended first,
+        see InteractiveSceneEmbed.enable_gui.
+        """
+        if self._reload_requested:
+            if self._embed is None:
+                raise ReloadScene(self, **self._reload_resume)
+            return
+        watched = self._watched
+        if watched is None:
+            return
+        now = time.time()
+        if now - watched[2] < 0.25:
+            return
+        watched[2] = now
+        path = watched[0]
+        try:
+            mtime = os.path.getmtime(path)
+        except OSError:
+            return
+        if mtime == watched[1]:
+            return
+        watched[1] = mtime
+        try:
+            with open(path, encoding="utf-8") as file:
+                compile(file.read(), path, "exec")
+        except SyntaxError as error:
+            log.error(f"Not reloaded: {path}, line {error.lineno}: {error.msg}")
+            return
+        self.request_reload()
+
+    def request_reload(self) -> None:
+        timeline = self.timeline
+        self._reload_resume = dict(
+            resume_time=timeline.duration,
+            resume_view=timeline.time if timeline.browsing else None,
+        )
+        self._reload_requested = True
+        log.info("Reloading...")
+        if self._embed is None:
+            raise ReloadScene(self, **self._reload_resume)
+
+    def arrive_at_resume(self, view: bool = True) -> None:
+        """
+        The scene made again on its file being saved has got as far as the last one had, or
+        is not going any further: it goes on at its own pace, at the moment in the past being
+        looked at if one was
+        """
+        if self.resume_time is not None:
+            self.resume_time = None
+            if not self.original_skipping_status:
+                self.stop_skipping()
+            self.replay_interactive_sounds(self.time)
+        # The past is only gone to where the scene rests, the next play otherwise coming
+        # straight back to now
+        if view and self.resume_view is not None:
+            view, self.resume_view = self.resume_view, None
+            self.update_frame(force_draw=True)
+            if view < self.timeline.duration:
+                self.timeline.seek(view)
 
     def interact(self) -> None:
         """
@@ -364,6 +471,7 @@ class Scene(object):
             "you can interact with the scene. " +
             "Press `command + q` or `esc` to quit"
         )
+        self.arrive_at_resume()
         self.skip_animations = False
         while not self.is_window_closing():
             self.update_frame(1 / self.camera.fps)
@@ -377,10 +485,17 @@ class Scene(object):
             # Embed is only relevant for interactive development with a Window
             return
         self.show_animation_progress = show_animation_progress
+        self.arrive_at_resume()
         self.stop_skipping()
         self.update_frame(force_draw=True)
 
-        InteractiveSceneEmbed(self).launch()
+        self._embed = InteractiveSceneEmbed(self)
+        try:
+            self._embed.launch()
+        finally:
+            self._embed = None
+        if self._reload_requested:
+            raise ReloadScene(self, **self._reload_resume)
 
         # End scene when exiting an embed
         if close_scene_on_exit:
@@ -403,6 +518,7 @@ class Scene(object):
         self.get_image().show()
 
     def update_frame(self, dt: float = 0, force_draw: bool = False) -> None:
+        self.check_hot_reload()
         if self.timeline.browsing:
             self._update_frame_in_past(dt, force_draw)
             return
@@ -676,6 +792,8 @@ class Scene(object):
     # Related to skipping
 
     def update_skipping_status(self) -> None:
+        if self.resume_time is not None and self.time >= self.resume_time - 1e-6:
+            self.arrive_at_resume(view=False)
         if self.start_at_animation_number is not None:
             if self.num_plays == self.start_at_animation_number:
                 self.skip_time = self.time
@@ -793,6 +911,7 @@ class Scene(object):
     def _progress_through_animations(self, animations: Iterable[Animation]) -> bool:
         last_t = 0
         for t in self.get_animation_time_progression(animations):
+            self.check_hot_reload()
             if self.should_end_playing:
                 self.should_end_playing = False
                 return False
@@ -852,8 +971,9 @@ class Scene(object):
         if register:
             self.timeline.go_live()
         self.pre_play()
+        before = self.timeline.state_before_play(animations) if register else None
         self.begin_animations(animations)
-        play_record = self._record_play(animations, register)
+        play_record = self._record_play(animations, register, before)
         try:
             no_interrupt = self.progress_through_animations(animations)
         finally:
@@ -865,14 +985,15 @@ class Scene(object):
             self.timeline.record("end", f"end of {play_record.label}" if play_record else "")
         self.post_play()
 
-    def _record_play(self, animations: list[Animation], register: bool):
+    def _record_play(self, animations: list[Animation], register: bool, before=None):
         # Kept just after the animations have begun, so that any moment of the play can be
-        # worked out from here, see manimlib.scene.timeline
+        # worked out from here, and with the scene as it was before they began, for erasing
+        # the future from here, see manimlib.scene.timeline
         record = PlayRecord(animations, self.time)
         record.label = self._animations_label(animations)
         self.timeline.current_play = record
         if register:
-            self.timeline.record("play", record.label, play=record)
+            self.timeline.record("play", record.label, play=record, before=before)
         return record
 
     async def _browser_frame(self) -> float | None:
@@ -905,8 +1026,9 @@ class Scene(object):
         if register:
             self.timeline.go_live()
         self.pre_play()
+        before = self.timeline.state_before_play(animations) if register else None
         self.begin_animations(animations)
-        play_record = self._record_play(animations, register)
+        play_record = self._record_play(animations, register, before)
         duration = run_time or self.get_run_time(animations)
         # requestAnimationFrame is the browser clock. The configured render FPS
         # controls update granularity, not elapsed wall-clock time.
@@ -1115,6 +1237,7 @@ class Scene(object):
         return f"Wait({duration:g})"
 
     def hold_loop(self):
+        self.arrive_at_resume()
         while self.hold_on_wait:
             self.update_frame(dt=1 / self.camera.fps)
         self.hold_on_wait = True
@@ -1180,7 +1303,7 @@ class Scene(object):
             source=sound_file, scene_start=time, transcription=transcription,
             transcript=transcript,
         )
-        if self.skip_animations:
+        if self.skip_animations and self.resume_time is None:
             return self._note_voice(quiet_clip, voice)
 
         if self.window is not None:
@@ -1209,6 +1332,9 @@ class Scene(object):
                 self._interactive_sound_events.append((event_time, sound_file, duration))
 
                 def start_playing(sound_file=sound_file):
+                    if self.skip_animations:
+                        # Skipped through, see arrive_at_resume for what is heard of it
+                        return
                     self._active_sound_processes.append(play_sound(sound_file))
 
                 if event_time > self.get_time() + 1.0 / self.camera.fps:
@@ -2214,6 +2340,20 @@ class SceneState():
 
 class EndScene(Exception):
     pass
+
+
+class ReloadScene(Exception):
+    """
+    The scene's file was saved: the scene is to be made again from it in the same window,
+    carrying on from resume_time, and at resume_view in its past if that was being looked at,
+    see Scene.check_hot_reload and manimlib.__main__.run_scenes
+    """
+
+    def __init__(self, scene: Scene, resume_time: float | None = None, resume_view: float | None = None):
+        super().__init__("reload")
+        self.scene = scene
+        self.resume_time = resume_time
+        self.resume_view = resume_view
 
 
 class ThreeDScene(Scene):

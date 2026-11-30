@@ -501,3 +501,89 @@ def test_toggling_into_the_past_and_back(scene):
     tl.step_frames(-3)
     assert tl.handle_input("on_key_press", ord("p"), 0)
     assert not tl.browsing and scene.time == live_time
+
+
+# Erasing the future
+
+def test_erasing_the_future_makes_the_moment_shown_now(scene):
+    square, dot = build(scene)
+    tl = scene.timeline
+    tl.seek(2.5)
+    assert tl.erase_future()
+    assert not tl.browsing
+    assert scene.time == pytest.approx(2.5)
+    # Cut in the middle of the move
+    assert square.get_x() == pytest.approx(1.0, abs=1e-6)
+    assert [cp.index for cp in tl.checkpoints] == [0, 1, 2]
+    assert tl.duration == pytest.approx(2.5)
+    # The scene goes on from there
+    scene.play(ApplyMethod(square.shift, UP))
+    assert square.get_center() == pytest.approx(RIGHT + UP, abs=1e-6)
+    assert scene.time == pytest.approx(3.5)
+    assert [cp.index for cp in tl.checkpoints] == [0, 1, 2, 2]
+    # And its new past is there to go back to
+    tl.seek(3.0)
+    assert square.get_center() == pytest.approx(RIGHT + 0.5 * UP, abs=1e-6)
+
+
+def test_erasing_from_a_plays_start_undoes_the_play():
+    scene = make_scene()
+    square = Square()
+    scene.play(FadeIn(Dot()))
+    scene.play(ShowCreation(square))
+    scene.wait(1)
+    scene.timeline.go_to(1)
+    assert scene.timeline.erase_future()
+    # As before the play: not in the scene, and whole again
+    assert square not in scene.mobjects
+    assert scene.time == pytest.approx(1.0)
+    assert scene.num_plays == 1
+    assert len(square.get_points()) == len(Square().get_points())
+    scene.play(ShowCreation(square))
+    assert square in scene.mobjects
+    assert np.allclose(square.get_points(), Square().get_points())
+
+
+def test_what_was_to_happen_on_the_scenes_clock_happens_again():
+    scene = make_scene()
+    dot = Dot()
+    star = Square().shift(UP)
+    scene.play_background(ApplyMethod(dot.shift, 4 * RIGHT, run_time=4, rate_func=linear))
+    scene.schedule(2.5, lambda: scene.add(star))
+    scene.wait(3)
+    assert star in scene.mobjects and dot.get_x() == pytest.approx(3.0, abs=1e-6)
+    scene.timeline.seek(1.0)
+    scene.timeline.erase_future()
+    assert star not in scene.mobjects
+    assert dot.get_x() == pytest.approx(1.0, abs=1e-6)
+    scene.wait(2)
+    assert star in scene.mobjects
+    assert dot.get_x() == pytest.approx(3.0, abs=1e-6)
+    scene.wait(2)
+    assert dot.get_x() == pytest.approx(4.0, abs=1e-6)
+    assert scene.tasks == []
+
+
+def test_sounds_added_in_the_future_are_forgotten():
+    scene = make_scene()
+    scene._interactive_sound_events.append((0.0, "early.wav", 1.0))
+    scene.wait(1)
+    scene._interactive_sound_events.append((1.0, "late.wav", 1.0))
+    scene.wait(1)
+    scene.timeline.seek(0.5)
+    scene.timeline.erase_future()
+    assert scene._interactive_sound_events == [(0.0, "early.wav", 1.0)]
+
+
+def test_erasing_by_key_only_in_the_past(scene):
+    build(scene)
+    tl = scene.timeline
+    assert not tl.handle_input("on_key_press", Keys.DELETE, Mods.SHIFT)
+    tl.seek(1.5)
+    assert not tl.handle_input("on_key_press", Keys.DELETE, 0)
+    assert tl.browsing
+    assert tl.handle_input("on_key_press", Keys.DELETE, Mods.SHIFT)
+    assert not tl.browsing and scene.time == pytest.approx(1.5)
+    tl.seek(0.5)
+    assert tl.handle_input("on_key_press", Keys.BACKSPACE, Mods.SHIFT)
+    assert scene.time == pytest.approx(0.5)

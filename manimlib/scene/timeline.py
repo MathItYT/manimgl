@@ -3,6 +3,8 @@ A scene's past, kept so that its window can go back to any moment of it, look, a
 with its sound.
 
     p                            into the past at the frame now is, the bar shown, or back to now
+    Shift + Delete, in the past  erase the future: what is shown becomes now, and the scene's code
+                                 goes on from there (Shift + Backspace too)
     ,  /  .                      one frame back / forward, back from now going into the past
     Ctrl + Left / Right          the start of the previous / next play or wait
     Home / End                   the first one / back to now (Ctrl + Shift + Left / Right too)
@@ -13,6 +15,7 @@ with its sound.
     self.timeline.seek(4.2)      the same, from code
     self.timeline.go_to(3)       the fourth play or wait
     self.timeline.go_live()
+    self.timeline.erase_future(4.2)  the scene as it was at 4.2s is now, all after it gone
 
 What is kept is a snapshot of the scene at the start of every play and wait, just after its
 animations have begun, and at the end of every play; and also whenever something the scene was
@@ -121,6 +124,30 @@ def capture_animations(animations: list[Animation]) -> list[AnimationState]:
     return [AnimationState(animation) for animation in animations]
 
 
+def _task_state(task: SceneTask) -> dict:
+    return _task_state_copy(task.__dict__)
+
+
+def _task_state_copy(state: dict) -> dict:
+    # What a task changes in place, which finished animations a background one has, say
+    return {
+        key: (set(value) if isinstance(value, set) else list(value) if isinstance(value, list) else value)
+        for key, value in state.items()
+    }
+
+
+def _release(animation: Animation) -> None:
+    """What a play cut short leaves as finishing it would have: updaters running again"""
+    for part in getattr(animation, "animations", []):
+        _release(part)
+    mobject = getattr(animation, "mobject", None)
+    if mobject is None:
+        return
+    if getattr(animation, "suspend_mobject_updating", False) and getattr(animation, "mobject_was_updating", False):
+        mobject.resume_updating(call_updater=False)
+    mobject.set_animating_status(False)
+
+
 # A frame as it was played: (the scene's clock after it, how far the clock moved, how far into
 # the play under way it was, if one was, whether updaters were run in steps of a frame at most).
 # Played again from these exactly, rather than worked out again, so that it lands where it did
@@ -154,6 +181,12 @@ class Snapshot:
     animation_states: list[AnimationState] = field(default_factory=list)
     # Every frame played after it, until the next, as FrameRecords
     frames: list[tuple] = field(default_factory=list)
+    # For a play, the scene just before its animations began, what erasing the future from
+    # the play's start comes back to, with what they animate which was not yet in the scene
+    before: tuple[SceneState, list[tuple[Mobject, Mobject]]] | None = None
+    # The scene's tasks as they were, and how many sounds it had been given
+    tasks: list[tuple[SceneTask, dict]] = field(default_factory=list)
+    n_sounds: int = 0
 
     def frame_time(self, k: int) -> float:
         """When the k-th frame after it was, the 0th being the snapshot itself"""
@@ -484,6 +517,7 @@ class SceneTimeline(object):
         label: str = "",
         play: PlayRecord | None = None,
         pending_dt: float = 0.0,
+        before: tuple[SceneState, list[tuple[Mobject, Mobject]]] | None = None,
     ) -> Snapshot | None:
         """Keep the scene as it stands now, see the module's docstring"""
         if not self.enabled:
@@ -501,11 +535,41 @@ class SceneTimeline(object):
             pending=(scene.time, pending_dt, None, False) if pending_dt > 0 else None,
         )
         snapshot.animation_states = capture_animations(snapshot.animations)
+        snapshot.before = before
+        snapshot.tasks = [(task, _task_state(task)) for task in scene.tasks]
+        snapshot.n_sounds = len(getattr(scene, "_interactive_sound_events", []))
         self._awaiting = snapshot if pending_dt > 0 else None
         self.snapshots.append(snapshot)
         if self.max_snapshots is not None and len(self.snapshots) > self.max_snapshots:
             del self.snapshots[:len(self.snapshots) - self.max_snapshots]
         return snapshot
+
+    def state_before_play(self, animations: list[Animation]):
+        """
+        The scene as it stands, kept as what comes before the play about to begin, with what
+        its animations move which is not in the scene yet, which they are about to change
+        """
+        if not self.enabled:
+            return None
+        self.go_live()
+        state = self.scene.get_state(previous=self._last_state())
+        present = self._present()
+        outside = []
+        seen = set()
+
+        def visit(animation):
+            for part in getattr(animation, "animations", []):
+                visit(part)
+            mob = getattr(animation, "mobject", None)
+            if mob is None or id(mob) in seen:
+                return
+            seen.add(id(mob))
+            if not any(id(sm) in present for sm in mob.get_family()):
+                outside.append((mob, mob.copy()))
+
+        for animation in animations:
+            visit(animation)
+        return state, outside
 
     def note_frame(self, dt: float, elapsed: float | None = None, stepped: bool = False) -> None:
         """
@@ -686,6 +750,78 @@ class SceneTimeline(object):
             self.go_live()
         elif self.snapshots and not self.advancing:
             self._show(*self._locate(self.duration))
+
+    def erase_future(self, t: float | None = None) -> bool:
+        """
+        Makes the moment shown, or `t`, now: everything after it is forgotten, and the scene
+        goes on from there, its code too, whatever is run next, in the embed shell say.
+
+        At the very start of a play it is the scene before that play, so that the play can be
+        made again. In the middle of one, the play is cut there, what it moves left where it
+        had got to, as an interrupted play leaves it. Background animations under way go on
+        from where they were, and calls scheduled for later are made again when their time
+        comes. False if there was nothing to erase.
+        """
+        if t is not None and not self.seek(t):
+            return False
+        if not self.browsing or self.advancing:
+            return False
+        scene = self.scene
+        if getattr(scene.file_writer, "write_to_movie", False):
+            log.warning("Timeline: the movie being written already has the future in it, so it stays")
+            return False
+        i, k = self._snapshot_i, self._frame
+        snapshot = self.snapshots[i]
+        self.playing = False
+        self._dragging_bar = False
+        self._audio_stop()
+        self._hide_overlay()
+
+        if k == 0 and snapshot.before is not None and snapshot.pending is None:
+            # The scene before the play began, as if it had never been played
+            state, outside = snapshot.before
+            scene.restore_state(state)
+            for mob, copy in outside:
+                type(state).restore_mobject(mob, copy)
+        if snapshot.play is not None:
+            for animation in snapshot.play.animations:
+                _release(animation)
+        # The tasks as they were then, which only an event changes, and each of those keeps
+        # a snapshot of its own
+        scene.tasks = []
+        for task, state in snapshot.tasks:
+            task.__dict__.update(_task_state_copy(state))
+            if getattr(task, "begun", False) and hasattr(task, "last_time"):
+                task.last_time = scene.time
+            scene.tasks.append(task)
+        events = getattr(scene, "_interactive_sound_events", None)
+        if events is not None:
+            del events[snapshot.n_sounds:]
+
+        snapshot.frames = snapshot.frames[:k]
+        del self.snapshots[i + 1:]
+        if k == 0 and snapshot.before is not None and snapshot.pending is None:
+            # The play's start, gone with the rest of the play
+            del self.snapshots[i]
+        kept = {id(s) for s in self.snapshots}
+        for key in list(self._cache):
+            if key[0] not in kept or (key[0] == id(snapshot) and key[1] > k):
+                del self._cache[key]
+        self._outside_cache.clear()
+
+        self.live_state = None
+        self.live_animations = []
+        self.live_outside = []
+        self._snapshot_i = None
+        self._frame = 0
+        self._touched = False
+        scene.max_time = scene.time
+        if hasattr(scene, "clear_selection"):
+            scene.clear_selection()
+        self._draw()
+        self._audio_resume_live()
+        log.info(f"Timeline: the future is erased, now is t = {scene.time:.2f}s")
+        return True
 
     def go_live(self) -> None:
         """Back to now, the scene exactly as it was when the past was first gone to"""
@@ -1000,6 +1136,9 @@ class SceneTimeline(object):
             if char == toggle and not shift:
                 self.toggle()
                 return True
+        if symbol in (Keys.DELETE, Keys.BACKSPACE) and shift and not ctrl and self.browsing:
+            self.erase_future()
+            return True
         if symbol == Keys.SPACE and self.browsing and not ctrl:
             self.toggle_playback()
             return True
