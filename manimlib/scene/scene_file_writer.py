@@ -31,6 +31,23 @@ if TYPE_CHECKING:
     from manimlib.scene.scene import Scene
 
 
+# What a movie says of its colors. Left unsaid, ffmpeg turns rgb into yuv as BT.601 has it, while
+# players take a movie saying nothing, of HD size, to be BT.709, and turn it back into rgb by
+# another reckoning than it was made with: reds and oranges go towards yellow, and every color's
+# saturation shifts. Made as BT.709, see open_movie_pipe, and said to be, it is seen as drawn.
+COLOR_TAGS = [
+    "-colorspace", "bt709", "-color_primaries", "bt709",
+    "-color_trc", "bt709", "-color_range", "tv",
+]
+
+
+def chapter_file_name(name: str, limit: int = 60) -> str:
+    """A chapter's name made fit to name a file with"""
+    import re
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", name).strip().rstrip(".")
+    return (name[:limit].rstrip() or "Chapter")
+
+
 class SceneFileWriter(object):
     def __init__(
         self,
@@ -59,8 +76,20 @@ class SceneFileWriter(object):
         preset: str | None = "fast",
         saturation: float = 1.0,
         gamma: float = 1.0,
+        # Every play and wait a chapter of the movie, and each written on its own too
+        chapters: bool = False,
+        # Only this stretch of the scene, (start, end) in seconds, end below zero for the end
+        time_range: tuple[float, float] | None = None,
     ):
         self.scene: Scene = scene
+        self.chapters = chapters
+        self.time_range = time_range
+        if time_range is not None:
+            start, end = time_range
+            # A movie of its own, rather than in place of the whole scene's
+            # A decimal comma, a point being taken for the start of an extension
+            span = (f"{start:g}s-{end:g}s" if end >= 0 else f"{start:g}s-end").replace(".", ",")
+            file_name = f"{file_name or str(scene)}_{span}"
         self.write_to_movie = write_to_movie
         self.subdivide_output = subdivide_output
         self.png_mode = png_mode
@@ -327,7 +356,15 @@ class SceneFileWriter(object):
     # Writers
     def begin(self) -> None:
         if not self.subdivide_output and self.write_to_movie:
-            self.open_movie_pipe(self.get_movie_file_path())
+            # Opened with the first frame rather than now, so that how the movie is encoded,
+            # its crf or pixel format, may still be set in the scene's setup or construct
+            self.pending_movie_path = self.get_movie_file_path()
+
+    def open_pending_movie_pipe(self) -> None:
+        path = getattr(self, "pending_movie_path", None)
+        if path is not None and self.writing_process is None:
+            self.pending_movie_path = None
+            self.open_movie_pipe(path)
 
     def begin_animation(self) -> None:
         if self.subdivide_output and self.write_to_movie:
@@ -342,6 +379,11 @@ class SceneFileWriter(object):
             self.close_movie_pipe()
             if self.includes_sound:
                 self.add_sound_to_video()
+            if not self.ended_with_interrupt:
+                if self.time_range is not None:
+                    self.cut_to_time_range()
+                if self.chapters:
+                    self.write_chapters()
             self.print_file_ready_message(self.get_movie_file_path())
             self.write_subtitles()
         if self.save_last_frame:
@@ -370,13 +412,19 @@ class SceneFileWriter(object):
             '-an',  # Tells ffmpeg not to expect any audio
             '-loglevel', 'error',
         ]
+        filters = []
         # Asked for neither more saturation nor a different gamma there is nothing to filter,
         # and saying so anyway is not free: eq works in yuv, so even an identity one sends
         # every pixel out of rgb and back, moving most of them by one or two out of 255.
         if (self.saturation, self.gamma) != (1.0, 1.0):
-            command += [
-                '-vf', f'eq=saturation={self.saturation}:gamma={self.gamma}',
-            ]
+            filters.append(f'eq=saturation={self.saturation}:gamma={self.gamma}')
+        if self.is_yuv():
+            # Into yuv as BT.709 has it, and said so in the file, see COLOR_TAGS
+            filters.append('scale=out_color_matrix=bt709:out_range=tv')
+            # Said of every frame too, which the encoder goes by over its own options
+            filters.append('setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv')
+        if filters:
+            command += ['-vf', ','.join(filters)]
         if self.video_codec:
             command += ['-vcodec', self.video_codec]
             if self.preset and self.video_codec in ("libx264", "libx264rgb", "libx265"):
@@ -385,6 +433,14 @@ class SceneFileWriter(object):
             command += ['-pix_fmt', self.pixel_format]
         if self.crf is not None:
             command += ['-crf', str(self.crf)]
+        if self.is_yuv():
+            command += COLOR_TAGS
+        if self.pixel_format and self.pixel_format.startswith(("yuv422", "yuv444")):
+            log.warning(
+                f"{self.pixel_format} keeps color sharper, but players decoding on the GPU, as "
+                "Windows' own and QuickTime do, cannot open it and call the file broken; "
+                "yuv420p plays everywhere"
+            )
         command += [self.temp_file_path]
         self.writing_process = sp.Popen(command, stdin=sp.PIPE)
         # Frames reach the pipe a frame after they were drawn, see FrameStream
@@ -444,17 +500,21 @@ class SceneFileWriter(object):
 
     def write_frame(self) -> None:
         if self.write_to_movie:
+            self.open_pending_movie_pipe()
             self.frames.send()
             self.output_time += 1 / self.scene.camera.fps
             if self.progress_display is not None:
                 self.progress_display.update()
 
     def close_movie_pipe(self) -> None:
+        # A movie never written to is opened and closed as it always was
+        self.open_pending_movie_pipe()
         # Whatever is still on its way off the gpu, before there is nowhere to put it
         self.frames.drain()
         self.writing_process.stdin.close()
         self.writing_process.wait()
         self.writing_process.terminate()
+        self.writing_process = None
         if self.progress_display is not None:
             self.progress_display.close()
 
@@ -548,6 +608,113 @@ class SceneFileWriter(object):
         sp.call(commands)
         shutil.move(temp_file_path, movie_file_path)
         os.remove(sound_file_path)
+
+    # Stretches and chapters
+
+    def is_yuv(self) -> bool:
+        return (self.pixel_format or "").startswith("yuv")
+
+    def _encode_options(self) -> list[str]:
+        options = ["-c:v", self.video_codec or "libx264"]
+        if self.pixel_format:
+            options += ["-pix_fmt", self.pixel_format]
+        if self.is_yuv():
+            options += COLOR_TAGS
+        if self.crf is not None:
+            options += ["-crf", str(self.crf)]
+        return options + ["-c:a", "aac", "-b:a", "320k"]
+
+    def _cut(self, source: str, start: float, end: float, target: str) -> None:
+        """From start to end of source, in seconds, encoded again so as to begin just there"""
+        sp.call([
+            self.ffmpeg_bin, "-y", "-loglevel", "error",
+            "-ss", f"{start:.6f}", "-i", source, "-t", f"{max(end - start, 0.0):.6f}",
+            # Picture and sound only, not the chapters the whole has
+            "-map", "0:v", "-map", "0:a?", "-map_chapters", "-1",
+            *self._encode_options(), target,
+        ])
+
+    def cut_to_time_range(self) -> None:
+        """The movie cut down to time_range, see the --time_range flag"""
+        start, end = self.time_range
+        duration = self.output_time
+        end = duration if end < 0 else min(end, duration)
+        if start >= end:
+            log.warning(f"Nothing of the scene is between {start:g}s and {end:g}s, so all of it is kept")
+            return
+        path = self.get_movie_file_path()
+        stem, ext = os.path.splitext(path)
+        temp = stem + "_cut" + ext
+        self._cut(path, start, end, temp)
+        shutil.move(temp, path)
+
+    def chapter_list(self) -> list[tuple[float, float, str]]:
+        """(start, end, name) of every chapter, as the movie has them, a cut accounted for"""
+        duration = self.output_time
+        offset, limit = 0.0, duration
+        if self.time_range is not None:
+            offset = self.time_range[0]
+            end = self.time_range[1]
+            limit = min(duration, end if end >= 0 else duration) - offset
+        starts = []
+        for time, name in getattr(self.scene, "chapters", []):
+            t = time - offset
+            if t < limit - 1e-6:
+                if starts and t <= 1e-6:
+                    starts = [(0.0, name)]
+                else:
+                    starts.append((max(t, 0.0), name))
+        if not starts:
+            return []
+        if starts[0][0] > 1e-6:
+            starts.insert(0, (0.0, ""))
+        # Chapters which start together are one, named after the last
+        merged = []
+        for t, name in starts:
+            if merged and abs(merged[-1][0] - t) < 1e-6:
+                merged[-1] = (t, name)
+            else:
+                merged.append((t, name))
+        ends = [t for t, _ in merged[1:]] + [limit]
+        return [(t, e, name) for (t, name), e in zip(merged, ends) if e - t > 1e-6]
+
+    def write_chapters(self) -> None:
+        """
+        Chapters marked in the movie, which players show and step through, and each written
+        as a movie of its own, in a folder beside it, see the --chapters flag
+        """
+        chapters = self.chapter_list()
+        if not chapters:
+            return
+        path = self.get_movie_file_path()
+        stem, ext = os.path.splitext(path)
+        lines = [";FFMETADATA1"]
+        for start, end, name in chapters:
+            lines += [
+                "[CHAPTER]", "TIMEBASE=1/1000",
+                f"START={int(round(start * 1000))}", f"END={int(round(end * 1000))}",
+                "title=" + (name or "Start").replace("\\", "\\\\").replace("=", "\\=")
+                .replace(";", "\\;").replace("#", "\\#").replace("\n", " "),
+            ]
+        meta_path = stem + "_chapters.txt"
+        with open(meta_path, "w", encoding="utf-8") as file:
+            file.write("\n".join(lines) + "\n")
+        temp = stem + "_marked" + ext
+        sp.call([
+            self.ffmpeg_bin, "-y", "-loglevel", "error", "-i", path, "-i", meta_path,
+            "-map", "0", "-map_metadata", "1", "-map_chapters", "1", "-c", "copy", temp,
+        ])
+        os.remove(meta_path)
+        if os.path.exists(temp):
+            shutil.move(temp, path)
+
+        folder = stem + "_chapters"
+        os.makedirs(folder, exist_ok=True)
+        width = max(2, len(str(len(chapters))))
+        for n, (start, end, name) in enumerate(chapters, start=1):
+            target = os.path.join(folder, f"{n:0{width}d} {chapter_file_name(name or 'Start')}{ext}")
+            self._cut(path, start, end, target)
+        self.print_file_ready_message(folder)
 
     def save_final_image(self, image: Image) -> None:
         file_path = self.get_image_file_path()

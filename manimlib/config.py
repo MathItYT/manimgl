@@ -174,6 +174,19 @@ def parse_cli():
                  "the rendering at the second value",
         )
         parser.add_argument(
+            "--chapters",
+            action="store_true",
+            help="Mark every play and wait as a chapter of the movie, and write each as a " +
+                 "movie of its own beside it, named after it",
+        )
+        parser.add_argument(
+            "--time_range",
+            metavar="START,END",
+            help="Write only this stretch of the scene, in seconds, e.g. \"12.5,20\". The " +
+                 "whole scene is played, for its sound to be as it was, then cut. An END " +
+                 "below zero is the scene's end",
+        )
+        parser.add_argument(
             "-e", "--embed",
             metavar="LINE_NUMBER",
             help="Adds a breakpoint at the inputted file dropping into an " + \
@@ -281,6 +294,17 @@ def update_camera_config(config: Dict, args: Namespace):
         camera_config.background_opacity = 0.0
 
 
+def parse_time_range(text: str | None) -> tuple[float, float] | None:
+    if not text:
+        return None
+    try:
+        start, end = (float(part) for part in text.split(","))
+    except ValueError:
+        log.error("--time_range is two numbers of seconds, START,END, e.g. 12.5,20")
+        sys.exit(2)
+    return (max(start, 0.0), end)
+
+
 def update_file_writer_config(config: Dict, args: Namespace):
     file_writer_config = config.file_writer
     file_writer_config.update(
@@ -294,6 +318,8 @@ def update_file_writer_config(config: Dict, args: Namespace):
         open_file_upon_completion=args.open,
         show_file_location_upon_completion=args.finder,
         quiet=args.quiet,
+        chapters=args.chapters,
+        time_range=parse_time_range(args.time_range),
     )
 
     if args.vcodec:

@@ -3,6 +3,10 @@ A scene's past, kept so that its window can go back to any moment of it, look, a
 with its sound.
 
     p                            into the past at the frame now is, the bar shown, or back to now
+    Shift + R                    record what is done in the window, see manimlib.scene.recording
+    Shift + M                    play back what was recorded in the window, or not
+    [  /  ]                      mark where a stretch to be written to a movie begins / ends
+    Shift + E                    write the stretch marked, or the whole scene, to a movie
     Shift + Delete, in the past  erase the future: what is shown becomes now, and the scene's code
                                  goes on from there (Shift + Backspace too)
     ,  /  .                      one frame back / forward, back from now going into the past
@@ -236,6 +240,9 @@ class Snapshot:
     n_sounds: int = 0
     # The file and line the play or wait was called from
     source: tuple[str, int] | None = None
+    # Tasks put where they are to be at any moment, a recording played back say, see
+    # RecordingTrack.pose
+    replayable: list = field(default_factory=list)
 
     @property
     def description(self) -> str:
@@ -354,8 +361,9 @@ class TimelineBar(object):
 
         self.bullet = Dot(radius=0.025, fill_color="#BBBBBB").set_stroke(width=0)
         self.texts = VGroup()
+        self.marks_group = VGroup()
         self.group = VGroup(
-            self.shade, self.track, self.progress, self.thumb,
+            self.shade, self.track, self.marks_group, self.progress, self.thumb,
             self.play_icon, self.pause_icon, self.slash, self.texts,
         )
         label_config = [dict(fill_color="#FFFFFF"), dict(fill_color="#BBBBBB")]
@@ -409,6 +417,23 @@ class TimelineBar(object):
             asyncio.ensure_future(make())
             return None
         return keep(Text(text, font_size=26))
+
+    def _set_marks(self, marks, duration: float) -> None:
+        """The stretch marked to be written, as a light band over the track with its ends"""
+        from manimlib.mobject.geometry import Rectangle
+        start, end = marks
+        if start is None and end is None:
+            self.marks_group.set_submobjects([])
+            return
+        x0 = self.x_at(start or 0.0, duration)
+        x1 = self.x_at(end if end is not None else duration, duration)
+        band = Rectangle(max(x1 - x0, 1e-3), 0.16).set_fill("#FFFFFF", 0.18).set_stroke(width=0)
+        band.move_to([(x0 + x1) / 2, self.y, 0])
+        ends = [
+            Rectangle(0.035, 0.3).set_fill("#FFD400", 1).set_stroke(width=0).move_to([x, self.y, 0])
+            for x, mark in ((x0, start), (x1, end)) if mark is not None
+        ]
+        self.marks_group.set_submobjects([band, *ends])
 
     def _add_labels(self, now_label, total_label) -> None:
         # Set after, the browser's glyphs not taking a color on being made
@@ -472,6 +497,7 @@ class TimelineBar(object):
         playing: bool,
         chapter: str | None = None,
         hover: tuple[str, float] | None = None,
+        marks: tuple[float | None, float | None] = (None, None),
     ):
         if self.group is None:
             self._build()
@@ -525,6 +551,7 @@ class TimelineBar(object):
                 backing.move_to(mob)
                 texts += [backing, mob]
         self.texts.set_submobjects(texts)
+        self._set_marks(marks, duration)
         self.group.fix_in_frame()
 
 
@@ -560,6 +587,9 @@ class SceneTimeline(object):
         self.playing: bool = False
         self._play_origin: tuple[float, float] = (0.0, 0.0)
         self._dragging_bar: bool = False
+        # Where a stretch to be written begins and ends, see set_mark
+        self.marks: tuple[float | None, float | None] = (None, None)
+        self.export_process = None
         # The name of the chapter under the mouse, and where, see handle_input
         self._hover: tuple[str, float] | None = None
         self.bar = TimelineBar(scene)
@@ -672,6 +702,10 @@ class SceneTimeline(object):
         snapshot.animation_states = capture_animations(snapshot.animations)
         snapshot.before = before
         snapshot.source = source
+        snapshot.replayable = [
+            task for task in scene.tasks
+            if getattr(task, "replayable", False) and not task.done
+        ]
         snapshot.tasks = [(task, _task_state(task)) for task in scene.tasks]
         snapshot.n_sounds = len(getattr(scene, "_interactive_sound_events", []))
         self._awaiting = snapshot if pending_dt > 0 else None
@@ -706,6 +740,20 @@ class SceneTimeline(object):
         for animation in animations:
             visit(animation)
         return state, outside
+
+    def forget_replayed(self) -> None:
+        """Moments worked out before, which a recording's being played back or not changes"""
+        self._cache.clear()
+        if self.browsing:
+            self._touched = True
+            self._show(self._snapshot_i, self._frame)
+
+    def add_replayable(self, task) -> None:
+        """A task to be posed in the past from now on, as recorded just now say"""
+        for snapshot in self.snapshots:
+            if task not in snapshot.replayable and snapshot.time <= task.end + EPSILON:
+                snapshot.replayable.append(task)
+        self._cache.clear()
 
     def note_frame(self, dt: float, elapsed: float | None = None, stepped: bool = False) -> None:
         """
@@ -1006,9 +1054,16 @@ class SceneTimeline(object):
 
         snapshot.frames = snapshot.frames[:k]
         del self.snapshots[i + 1:]
-        if k == 0 and snapshot.before is not None and snapshot.pending is None:
+        undone_play = k == 0 and snapshot.before is not None and snapshot.pending is None
+        if undone_play:
             # The play's start, gone with the rest of the play
             del self.snapshots[i]
+        # The movie's chapters too, see Scene.chapters
+        now = scene.time
+        scene.chapters = [
+            (t, name) for t, name in getattr(scene, "chapters", [])
+            if t < now - EPSILON or (not undone_play and t <= now + EPSILON)
+        ]
         kept = {id(s) for s in self.snapshots}
         for key in list(self._cache):
             if key[0] not in kept or (key[0] == id(snapshot) and key[1] > k):
@@ -1028,6 +1083,51 @@ class SceneTimeline(object):
         self._audio_resume_live()
         log.info(f"Timeline: the future is erased, now is t = {scene.time:.2f}s")
         return True
+
+    def set_mark(self, which: int) -> None:
+        """Where a stretch to be written to a movie begins, 0, or ends, 1, at the moment shown"""
+        t = float(self.time if self.browsing else self.duration)
+        marks = list(self.marks)
+        marks[which] = None if marks[which] is not None and abs(marks[which] - t) < EPSILON else t
+        if marks[0] is not None and marks[1] is not None and marks[0] > marks[1]:
+            marks = [marks[1], marks[0]]
+        self.marks = tuple(marks)
+        names = ("in", "out")
+        shown = ", ".join(f"{n} {m:.2f}s" for n, m in zip(names, self.marks) if m is not None) or "none"
+        log.info(f"Timeline marks: {shown}")
+        self._draw() if self.browsing else self._draw_live()
+
+    def export(self) -> bool:
+        """
+        Writes the stretch between the marks, or the whole scene without them, to a movie, in
+        a manimgl of its own, so that the window goes on meanwhile: the whole scene is played,
+        for its sound to be as it was, and cut to the stretch, see SceneFileWriter.time_range
+        """
+        if sys.platform == "emscripten":
+            log.warning("Timeline: movies are written from the desktop, with manimgl -w")
+            return False
+        from manimlib.config import manim_config
+        import subprocess
+        file_name = getattr(manim_config.run, "file_name", None)
+        if not file_name:
+            log.warning("Timeline: the scene's file is not known, so it cannot be written")
+            return False
+        start, end = self.marks
+        command = [
+            sys.executable, "-m", "manimlib", file_name, type(self.scene).__name__, "-w",
+        ]
+        if start is not None or end is not None:
+            command += ["--time_range", f"{start or 0.0:.4f},{end if end is not None else -1:.4f}"]
+        log.info("Timeline: writing " + (
+            f"{start or 0.0:.2f}s to {end:.2f}s" if end is not None else
+            f"from {start:.2f}s" if start is not None else "the whole scene"
+        ) + " to a movie, in the background")
+        self.export_process = subprocess.Popen(command)
+        return True
+
+    def _draw_live(self) -> None:
+        if self.scene.window is not None or self.force_enabled:
+            self.scene.draw_frame(force_draw=True)
 
     def go_live(self) -> None:
         """Back to now, the scene exactly as it was when the past was first gone to"""
@@ -1154,6 +1254,8 @@ class SceneTimeline(object):
         fps = self._fps()
         scene.time = t
         if background:
+            for task in snapshot.replayable:
+                task.pose(t)
             # As BackgroundAnimation.advance has it
             for task, animations in snapshot.background:
                 for animation in animations:
@@ -1279,6 +1381,7 @@ class SceneTimeline(object):
             [s.time for s in self.checkpoints], self.playing,
             chapter=chapter.description if chapter is not None else None,
             hover=self._hover,
+            marks=self.marks,
         )
         group = self.bar.mobject()
         if group not in self.scene.mobjects:
@@ -1330,12 +1433,21 @@ class SceneTimeline(object):
 
     def _handle_key(self, symbol: int, modifiers: int) -> bool:
         from manimlib.config import manim_config
-        bindings = manim_config.key_bindings
-        back = getattr(bindings, "timeline_back", ",") if bindings else ","
-        forward = getattr(bindings, "timeline_forward", ".") if bindings else "."
-        toggle = getattr(bindings, "timeline_toggle", "p") if bindings else "p"
-        ctrl = bool(modifiers & Mods.CTRL_OR_CMD)
+        bindings = manim_config.key_bindings or {}
+
+        def binding(name: str, default: str) -> str:
+            # The configuration answers anything it lacks with an empty dict
+            value = bindings.get(name) if hasattr(bindings, "get") else None
+            return value if isinstance(value, str) and value else default
+
+        back = binding("timeline_back", ",")
+        forward = binding("timeline_forward", ".")
+        toggle = binding("timeline_toggle", "p")
+        # Ctrl with Alt is AltGr, which is how many keyboards type [ and ]
+        ctrl = bool(modifiers & Mods.CTRL_OR_CMD) and not (modifiers & Mods.ALT)
         shift = bool(modifiers & Mods.SHIFT)
+        mark_in = binding("timeline_in", "[")
+        mark_out = binding("timeline_out", "]")
         if symbol in (Keys.LEFT, Keys.RIGHT) and ctrl:
             if shift:
                 self.go_to_first() if symbol == Keys.LEFT else self.go_live()
@@ -1359,6 +1471,26 @@ class SceneTimeline(object):
                 return True
             if char == toggle and not shift:
                 self.toggle()
+                return True
+            if char == "m" and shift:
+                recorder = getattr(self.scene, "recorder", None)
+                if recorder is not None:
+                    recorder.toggle_playback()
+                return True
+            if char == "r" and shift:
+                recorder = getattr(self.scene, "recorder", None)
+                if recorder is not None:
+                    recorder.toggle()
+                    self._draw_live()
+                return True
+            if char == mark_in:
+                self.set_mark(0)
+                return True
+            if char == mark_out:
+                self.set_mark(1)
+                return True
+            if char == "e" and shift:
+                self.export()
                 return True
         if symbol in (Keys.DELETE, Keys.BACKSPACE) and shift and not ctrl and self.browsing:
             self.erase_future()

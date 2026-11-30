@@ -90,6 +90,9 @@ scene:
   # In a window, saving the scene's file makes the scene again from it, carrying on from the
   # moment it had got to, see Scene.check_hot_reload
   hot_reload: True
+  # In a window, play back what was recorded in it with Shift + R; Shift + M changes it as the
+  # scene runs. A movie written always plays it back
+  play_recordings_in_window: True
 vmobject:
   default_stroke_width: 4.0
   default_stroke_color: "#DDDDDD"     # Default is GREY_A
@@ -151,6 +154,9 @@ key_bindings:
   timeline_forward: "."
   # Into the past with the timeline's bar shown, or back to now
   timeline_toggle: "p"
+  # Where a stretch to be written to a movie begins and ends, Shift + E writing it
+  timeline_in: "["
+  timeline_out: "]"
 colors:
   blue_e: "#1C758A"
   blue_d: "#29ABCA"

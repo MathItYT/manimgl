@@ -38,6 +38,7 @@ if sys.platform != "emscripten":
 from manimlib.scene.scene_file_writer import SceneFileWriter
 from manimlib.scene.scene_task import BackgroundAnimation, ScheduledCall, SceneTask, run_tasks
 from manimlib.scene.timeline import PlayRecord, SceneTimeline, caller_source
+from manimlib.scene.recording import InteractionRecorder
 from manimlib.scene.sfx import sfx
 from manimlib.scene.sound import Sound
 from manimlib.scene.sound_clip import SoundClip
@@ -74,6 +75,9 @@ class Scene(object):
     # Keep the scene's past, for a window to go back to any moment of, see
     # manimlib.scene.timeline, and how many snapshots of it at most
     keep_timeline: bool = True
+    # In a window, play back what was recorded in it, see manimlib.scene.recording. A movie
+    # written always plays it back. Shift + M changes it as the scene runs
+    play_recordings_in_window: bool = True
     max_timeline_snapshots: int | None = 4000
     default_camera_config: dict = dict()
     default_file_writer_config: dict = dict()
@@ -97,6 +101,7 @@ class Scene(object):
         default_wait_time: float = 1.0,
         invert_zoom_scroll: bool = False,
         hot_reload: bool = True,
+        play_recordings_in_window: bool | None = None,
         resume_time: float | None = None,
         resume_view: float | None = None,
     ):
@@ -115,6 +120,8 @@ class Scene(object):
         # was being looked at, at resume_view in it
         self.resume_time = resume_time
         self.resume_view = resume_view
+        if play_recordings_in_window is not None:
+            self.play_recordings_in_window = play_recordings_in_window
 
         self.camera_config = merge_dicts_recursively(
             manim_config.camera,         # Global default
@@ -154,6 +161,11 @@ class Scene(object):
         self.undo_stack = []
         self.redo_stack = []
         self.timeline = SceneTimeline(self, self.max_timeline_snapshots)
+        # What is done in the window, recorded and played back, see manimlib.scene.recording
+        self.recorder = InteractionRecorder(self)
+        # (time, name) of every play and wait, window or none, for the movie's chapters,
+        # see SceneFileWriter.write_chapters
+        self.chapters: list[tuple[float, str]] = []
 
         if self.start_at_animation_number is not None:
             self.skip_animations = True
@@ -214,6 +226,7 @@ class Scene(object):
         self.real_animation_start_time = time.time()
         self.file_writer.begin()
         self.setup()
+        self.recorder.install()
 
     async def _begin_build_async(self) -> None:
         self.virtual_animation_start_time = 0
@@ -222,6 +235,7 @@ class Scene(object):
         setup_res = self.setup()
         if inspect.isawaitable(setup_res):
             await setup_res
+        self.recorder.install()
 
     def build(self):
         if sys.platform == "emscripten":
@@ -229,6 +243,9 @@ class Scene(object):
         self._begin_build()
         try:
             self.construct()
+            extra = self.recorder.extend_scene()
+            if extra > 0:
+                self.wait(extra, name="Recorded")
         except EndScene:
             pass
         except KeyboardInterrupt:
@@ -245,6 +262,9 @@ class Scene(object):
             result = self.construct()
             if inspect.isawaitable(result):
                 await result
+            extra = self.recorder.extend_scene()
+            if extra > 0:
+                await self.wait_async(extra, name="Recorded")
         except EndScene:
             pass
         except KeyboardInterrupt:
@@ -263,12 +283,16 @@ class Scene(object):
             result = self.construct()
             if inspect.isawaitable(result):
                 await result
+            extra = self.recorder.extend_scene()
+            if extra > 0:
+                await self.wait_async(extra, name="Recorded")
         except EndScene:
             pass
         except KeyboardInterrupt:
             print("", end="\r")
             self.file_writer.ended_with_interrupt = True
 
+        self.arrive_at_resume()
         # Present the final live scene automatically. Explicit browser_present()
         # calls are no longer required from user scenes.
         await self.update_frame_async(force_draw=True)
@@ -317,6 +341,9 @@ class Scene(object):
     def replay_interactive_sounds(self, scene_time: float) -> None:
         if self.window is None:
             return
+        if sys.platform == "emscripten":
+            browser_audio.seek(scene_time, self._interactive_sound_events)
+            return
 
         for event_time, sound_file, duration in self._interactive_sound_events:
             elapsed = scene_time - event_time
@@ -333,6 +360,8 @@ class Scene(object):
         self.quit_interaction = True
         self.should_end_playing = True
 
+        if self.recorder.recording:
+            self.recorder.stop()
         self.stop_sound_processes()
         self.stop_skipping()
         self.clear_event_listeners()
@@ -381,6 +410,8 @@ class Scene(object):
         Lets go of what would outlive this scene once another is made from the same file in
         the same window, see check_hot_reload
         """
+        if self.recorder.recording:
+            self.recorder.stop()
         self.stop_sound_processes()
         self.clear_event_listeners()
         self.tasks.clear()
@@ -593,7 +624,7 @@ class Scene(object):
             return
 
         self.camera.renderer.post_processor.time = self.time
-        self.camera.capture(*self.mobjects)
+        self.camera.capture(*self.mobjects, *self.recorder.indicator())
 
         if self.window and not self.skip_animations:
             vt = self.time - self.virtual_animation_start_time
@@ -998,6 +1029,7 @@ class Scene(object):
         record.label = name or self._animations_label(animations)
         self.timeline.current_play = record
         if register:
+            self.chapters.append((self.time, record.label))
             self.timeline.record(
                 "play", record.label, play=record, before=before,
                 source=caller_source() if self.timeline.enabled else None,
@@ -1038,6 +1070,17 @@ class Scene(object):
         before = self.timeline.state_before_play(animations) if register else None
         self.begin_animations(animations)
         play_record = self._record_play(animations, register, before, name)
+        if self.skip_animations:
+            # Skipped through in one go, as play does, see get_time_progression
+            try:
+                self.progress_through_animations(animations)
+            finally:
+                self.timeline.current_play = None
+            self.finish_animations(animations)
+            if register:
+                self.timeline.record("end", f"end of {play_record.label}")
+            self.post_play()
+            return
         duration = run_time or self.get_run_time(animations)
         # requestAnimationFrame is the browser clock. The configured render FPS
         # controls update granularity, not elapsed wall-clock time.
@@ -1112,6 +1155,7 @@ class Scene(object):
         self.pre_play()
         await self.update_mobjects_async(0)
         if register:
+            self.chapters.append((self.time, name or self._wait_label(duration, stop_condition, note)))
             self.timeline.record(
                 "wait", name or self._wait_label(duration, stop_condition, note),
                 source=caller_source() if self.timeline.enabled else None,
@@ -1122,6 +1166,11 @@ class Scene(object):
             and not self.skip_animations
             and not ignore_presenter_mode
         )
+        if self.skip_animations and not presenter_wait:
+            # Skipped through in one go, as wait does
+            await self.update_frame_async(duration)
+            self.post_play()
+            return
         if presenter_wait:
             if note:
                 log.info(note)
@@ -1169,6 +1218,7 @@ class Scene(object):
         """Browser equivalent of hold_loop(), without blocking the event loop."""
         if sys.platform != "emscripten":
             return self.hold_loop()
+        self.arrive_at_resume()
         last_frame_time = await self._browser_frame()
         while self.hold_on_wait and not self.is_window_closing():
             if self.window is None:
@@ -1211,6 +1261,7 @@ class Scene(object):
         self.pre_play()
         self.update_mobjects(dt=0)  # Any problems with this?
         if register:
+            self.chapters.append((self.time, name or self._wait_label(duration, stop_condition, note)))
             self.timeline.record(
                 "wait", name or self._wait_label(duration, stop_condition, note),
                 source=caller_source() if self.timeline.enabled else None,

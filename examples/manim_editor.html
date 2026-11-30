@@ -509,7 +509,8 @@
 </head>
 <body>
   <div id="toolbar">
-    <button id="run" class="primary" disabled>▶ Run</button>
+    <button id="run" class="primary" disabled title="Run, carrying on from the moment the last run had got to">▶ Run</button>
+    <button id="run-fresh" disabled title="Run from the start">⏮ Restart</button>
     <button id="fullscreen" disabled title="Show the canvas full screen (Esc to leave)">⛶ Full Screen</button>
     <button id="stop" disabled>■ Stop</button>
     <button id="lint-code" title="Check Python code for errors and warnings">Lint</button>
@@ -1183,6 +1184,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
     const webCode = document.getElementById("web-code");
     const errors = document.getElementById("errors");
     const runButton = document.getElementById("run");
+    const runFreshButton = document.getElementById("run-fresh");
     const stopButton = document.getElementById("stop");
     const fullscreenButton = document.getElementById("fullscreen");
     const assetsPanel = document.getElementById("assets-panel");
@@ -2000,7 +2002,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
       return String(result);
     }
 
-    function buildRunner(transformed, token, source) {
+    function buildRunner(transformed, token, source, keepTime) {
       return `
 import sys
 import traceback
@@ -2019,6 +2021,20 @@ def _browser_schedule_task(coro_or_val):
     if inspect.isawaitable(coro_or_val):
         return asyncio.create_task(coro_or_val)
     return coro_or_val
+
+# Where the last run had got to, and the moment of its past being looked at, to carry on from,
+# see Scene.arrive_at_resume
+_resume = {}
+_resume_from = None
+if ${keepTime ? "True" : "False"}:
+    from manimlib.scene.timeline import active_timeline
+    _resume_timeline = active_timeline()
+    if _resume_timeline is not None and _resume_timeline.duration > 0:
+        _resume_from = type(_resume_timeline.scene).__name__
+        _resume = dict(
+            resume_time=float(_resume_timeline.duration),
+            resume_view=float(_resume_timeline.time) if _resume_timeline.browsing else None,
+        )
 
 _previous_scene = globals().get("_editor_scene")
 _reusable_window = (
@@ -2075,15 +2091,26 @@ _editor_scene = await run_scene_from_class(
     # The page sizes the canvas through its attributes, see fitCanvas
     size=None,
     window=_reusable_window,
+    # Only for the same scene as before
+    **(_resume if _resume_from == _scene_class.__name__ else {}),
 )
 _editor_scene_token = ${token}`;
     }
 
-    async function runScene() {
-      if (!pyodide || running) return;
+    // A run asked for while one is under way, done once it is: the latest asked for only
+    let queuedRun = null;
+
+    async function runScene(options = {}) {
+      if (!pyodide) return;
+      if (running) {
+        if (options.queue) queuedRun = options;
+        return;
+      }
+      const keepTime = options.keepTime !== false;
       running = true;
       const token = ++runToken;
       runButton.disabled = true;
+      runFreshButton.disabled = true;
       stopButton.disabled = false;
       clearError();
 
@@ -2094,7 +2121,7 @@ _editor_scene_token = ${token}`;
         webCode.textContent = transformed;
 
         setStatus("Preparando renderizado…");
-        const runnerCode = buildRunner(transformed, token, source);
+        const runnerCode = buildRunner(transformed, token, source, keepTime);
         await pyodide.runPythonAsync(runnerCode);
         setStatus("Scene finished.");
       } catch (error) {
@@ -2103,7 +2130,13 @@ _editor_scene_token = ${token}`;
       } finally {
         running = false;
         runButton.disabled = false;
+        runFreshButton.disabled = false;
         stopButton.disabled = true;
+        if (queuedRun) {
+          const next = queuedRun;
+          queuedRun = null;
+          runScene(next);
+        }
       }
     }
 
@@ -2258,6 +2291,7 @@ _editor_scene_token = ${token}`;
     });
 
     runButton.addEventListener("click", () => runScene());
+    runFreshButton.addEventListener("click", () => runScene({ keepTime: false }));
     fullscreenButton.addEventListener("click", toggleFullscreen);
     stopButton.addEventListener("click", stopScene);
     document.getElementById("format").addEventListener("click", transformOnly);
@@ -2309,6 +2343,66 @@ _editor_scene_token = ${token}`;
       });
     }
 
+    // A number in the code, dragged sideways with Alt held, changes as it goes, and the scene
+    // is run again with each change, carrying on from the moment being looked at: a step of
+    // its last decimal place for every few pixels, ten with Shift too
+    function setUpNumberScrubbing() {
+      const dom = editor.getDomNode();
+      let drag = null;
+      const numberPattern = /-?\d+(?:\.\d+)?/g;
+
+      dom.addEventListener("mousedown", (event) => {
+        if (!event.altKey || event.button !== 0) return;
+        const target = editor.getTargetAtClientPoint(event.clientX, event.clientY);
+        if (!target || !target.position) return;
+        const { lineNumber, column } = target.position;
+        const text = editor.getModel().getLineContent(lineNumber);
+        numberPattern.lastIndex = 0;
+        let match;
+        while ((match = numberPattern.exec(text))) {
+          const start = match.index + 1;
+          const end = start + match[0].length;
+          if (column < start || column > end) continue;
+          // Part of a name, x2 or v_1, is not a number
+          const before = text[match.index - 1];
+          if (before && /[A-Za-z_]/.test(before)) return;
+          drag = {
+            lineNumber, start, end,
+            value: parseFloat(match[0]),
+            decimals: (match[0].split(".")[1] || "").length,
+            x: event.clientX,
+            last: match[0],
+          };
+          event.preventDefault();
+          event.stopPropagation();
+          document.body.style.cursor = "ew-resize";
+          return;
+        }
+      }, true);
+
+      window.addEventListener("mousemove", (event) => {
+        if (!drag) return;
+        const steps = Math.round((event.clientX - drag.x) / 6);
+        const step = drag.decimals > 0 ? Math.pow(10, -drag.decimals) : 1;
+        const value = drag.value + steps * step * (event.shiftKey ? 10 : 1);
+        const text = value.toFixed(drag.decimals);
+        if (text === drag.last) return;
+        editor.executeEdits("number-scrub", [{
+          range: new monaco.Range(drag.lineNumber, drag.start, drag.lineNumber, drag.end),
+          text,
+        }]);
+        drag.end = drag.start + text.length;
+        drag.last = text;
+        runScene({ keepTime: true, queue: true });
+      });
+
+      window.addEventListener("mouseup", () => {
+        if (!drag) return;
+        drag = null;
+        document.body.style.cursor = "";
+      });
+    }
+
     async function initialize() {
       try {
         setLoading(true, "Loading Monaco…");
@@ -2343,6 +2437,7 @@ _editor_scene_token = ${token}`;
         });
         window.editor = editor;
         setUpTimelineLink();
+        setUpNumberScrubbing();
         registerLightweightPythonCompletions();
 
         // Explicitly request suggestions when the user types the space after
@@ -2725,6 +2820,7 @@ if _wmod:
         }
         setLoading(false);
         runButton.disabled = false;
+        runFreshButton.disabled = false;
         fullscreenButton.disabled = false;
         refreshAssets();
         renderPythonDependencies();

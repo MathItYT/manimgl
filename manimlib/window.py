@@ -611,6 +611,12 @@ class Window(object):
         if timeline is not None and timeline.handle_input(method_name, *args):
             self.note_event()
             return None
+        # What the event does is told apart from what the scene does meanwhile, for a
+        # recording of the window to keep only the former, see manimlib.scene.recording
+        recorder = getattr(self.scene, "recorder", None)
+        recording = recorder is not None and recorder.recording
+        if recording:
+            recorder.before_input()
         result = getattr(self.scene, method_name)(*args)
         if sys.platform == "emscripten":
             import asyncio
@@ -622,6 +628,11 @@ class Window(object):
                     tasks = self._browser_input_tasks = set()
                 tasks.add(task)
                 task.add_done_callback(tasks.discard)
+                if recording:
+                    task.add_done_callback(lambda _: recorder.after_input())
+                return result
+        if recording:
+            recorder.after_input()
         return result
 
     def on_pointer_move(self, event: dict) -> None:
@@ -711,6 +722,7 @@ if sys.platform == "emscripten":
         window: Window | None = None,
         adapter=None,
         device=None,
+        **scene_kwargs,
     ) -> Scene:
         """
         Build a Manim scene in an HTML canvas without blocking the caller.
@@ -734,10 +746,13 @@ if sys.platform == "emscripten":
                 except asyncio.CancelledError:
                     pass
 
-        scene = scene_class(window=window)
+        # resume_time and resume_view, from the editor running the scene again, carry on from
+        # where the last run had got to, see Scene.arrive_at_resume
+        scene = scene_class(window=window, **scene_kwargs)
 
         await scene.build_async()
         if not scene.is_window_closing():
+            scene.arrive_at_resume()
             await scene.update_frame_async(force_draw=True)
             scene._browser_interaction_task = asyncio.create_task(
                 scene.browser_interaction_loop()
