@@ -448,6 +448,8 @@ def road_texture(size=512):
 
 
 class BrickWallIntegral(ThreeDScene):
+    """Inspired by https://www.youtube.com/watch?v=RZNbpMGUZps
+    All credits to calculusphile for this idea"""
     default_camera_config = {"fps": 60}
 
     def construct(self):
