@@ -40,7 +40,6 @@ const POISSON = array<vec2f, 16>(
     vec2f(-0.24188840, 0.99706507), vec2f(-0.81409955, 0.91437590),
     vec2f(0.19984126, 0.78641367), vec2f(0.14383161, -0.14100790),
 );
-const SHADOW_TEXEL: f32 = 1.0 / 1024.0;
 
 fn shadow_matrix(layer: i32) -> mat4x4f {
     let b = layer * 4;
@@ -50,11 +49,38 @@ fn shadow_matrix(layer: i32) -> mat4x4f {
     );
 }
 
+// Where Mesh3D.set_transform puts a point, its tip of a normal too, which carries the normal
+// along with it
+fn placed(point: vec3f) -> vec3f {
+    return (mob.transform * vec4f(point, 1.0)).xyz;
+}
+
 // Depth as a shadow casting light sees it, for drawing its shadow map, see Renderer.render_shadows
+struct ShadowOutput {
+    @builtin(position) position: vec4f,
+    @location(0) uv: vec2f,
+}
+
 @vertex
-fn vs_shadow(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
-    let point = read_vec3(index, DATA_OFFSET_point);
-    return shadow_matrix(i32(frame.shadow_info.x)) * vec4f(point, 1.0);
+fn vs_shadow(@builtin(vertex_index) index: u32) -> ShadowOutput {
+    let point = placed(read_vec3(index, DATA_OFFSET_point));
+    var out: ShadowOutput;
+    out.position = shadow_matrix(i32(frame.shadow_info.x)) * vec4f(point, 1.0);
+    let transformed_uv = read_vec2(index, DATA_OFFSET_uv) * mob.uv_transform.xy + mob.uv_transform.zw;
+    out.uv = vec2f(transformed_uv.x, 1.0 - transformed_uv.y);
+    return out;
+}
+
+// A cut out mesh, see PBRMaterial.alpha_cutoff, shades only where it is not cut away: the
+// shadow of a leaf is a leaf's
+@fragment
+fn fs_shadow(in: ShadowOutput) {
+    if (mob.emissive.w > 0.0) {
+        let alpha = textureSampleLevel(BaseColorMap, image_sampler, in.uv, 0.0).a;
+        if (alpha < mob.emissive.w) {
+            discard;
+        }
+    }
 }
 
 // How much of a light reaches a point, 0 in its shadow: 16 readings of its shadow map around
@@ -81,7 +107,7 @@ fn lit_fraction(layer: i32, point: vec3f, geo_n: vec3f, l: vec3f) -> f32 {
     let turn = fract(sin(dot(point.xy + point.z, vec2f(12.9898, 78.233))) * 43758.5453) * 6.2831853;
     let c = cos(turn);
     let s = sin(turn);
-    let radius = SHADOW_TEXEL * 1.5;
+    let radius = 1.5 / f32(textureDimensions(shadow_maps).x);
     var sum = 0.0;
     for (var k = 0; k < 4; k++) {
         let d = POISSON[k];
@@ -247,8 +273,8 @@ struct VertexOutput {
 @vertex
 fn vs_main(@builtin(vertex_index) index: u32) -> VertexOutput {
     var out: VertexOutput;
-    let point = read_vec3(index, DATA_OFFSET_point);
-    let tip = read_vec3(index, DATA_OFFSET_normal_tip);
+    let point = placed(read_vec3(index, DATA_OFFSET_point));
+    let tip = placed(read_vec3(index, DATA_OFFSET_normal_tip));
     let projection = project_point(point);
     out.position = projection.position;
     out.clip_distances = projection.clip_distances;
@@ -305,6 +331,11 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
     let dp2 = dpdy(in.point);
     let duv1 = dpdx(in.uv);
     let duv2 = dpdy(in.uv);
+    // How many texels of the color image a pixel spans, for cutting out what is far away as
+    // much as what is near, see below
+    let texels = vec2f(textureDimensions(BaseColorMap));
+    let footprint = max(dot(duv1 * texels, duv1 * texels), dot(duv2 * texels, duv2 * texels));
+    let base_alpha_width = fwidth(base_texel.a);
 
     var geo_n = in.normal;
     if (dot(geo_n, geo_n) < 1e-12) {
@@ -334,8 +365,26 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
     }
 
     let vert_rgb = mix(vec3f(1.0), in.color.rgb, mob.pbr.w);
-    let albedo = vec4f(vert_rgb * mob.base_color.rgb, in.color.a * mob.base_color.a) * base_texel;
-    if (albedo.a <= 0.0) {
+    var albedo = vec4f(vert_rgb * mob.base_color.rgb, in.color.a * mob.base_color.a) * base_texel;
+    // Cut out by its image's alpha, see PBRMaterial.alpha_cutoff, and solid where it is not
+    let cutoff = mob.emissive.w;
+    if (cutoff > 0.0) {
+        /*
+        A smaller copy of the image averages its alpha with the empty space around a leaf, and
+        a leaf far away is cut out of that: thinner and thinner until it is gone. Its alpha is
+        raised by how much smaller the copy read is, and sharpened to the width of a pixel, so
+        that it keeps its size at any distance and its edge is clean, after Ben Golus
+        */
+        let level = max(0.5 * log2(max(footprint, 1e-8)), 0.0);
+        // The image's alpha alone, not the mesh's opacity as well: a mesh fading out would be
+        // cut out whole the moment its opacity went under the cutoff, rather than fade
+        let raised = base_texel.a * (1.0 + level * 0.3);
+        let sharp = (raised - cutoff) / max(base_alpha_width * (1.0 + level * 0.3), 1e-4) + 0.5;
+        if (sharp < 0.5) {
+            discard;
+        }
+        albedo.a = in.color.a * mob.base_color.a;
+    } else if (albedo.a <= 0.0) {
         discard;
     }
     let emissive = mob.emissive.rgb * emissive_texel.rgb;
@@ -369,11 +418,12 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
         env_spec = synthetic_environment(r_dir, in.point, roughness, count);
     }
 
-    if (frame.shadow_info.z < 0.5 && frame.shadow_info.w > 0.5 && (metallic > 0.02 || roughness < 0.78)) {
+    // mob.options.x: how much it mirrors what else is on screen, see Mesh3D.set_screen_reflections
+    if (frame.shadow_info.z < 0.5 && frame.shadow_info.w > 0.5 && mob.options.x > 0.0 && (metallic > 0.02 || roughness < 0.78)) {
         let ssr = trace_ssr(in.point, geo_n, r_dir, roughness, in.position.xy);
         if (ssr.a > 0.0) {
             let gloss_factor = 1.0 - smoothstep(0.35, 0.85, roughness) * (1.0 - metallic * 0.65);
-            env_spec = mix(env_spec, ssr.rgb, clamp(ssr.a * gloss_factor, 0.0, 1.0));
+            env_spec = mix(env_spec, ssr.rgb, clamp(ssr.a * gloss_factor * mob.options.x, 0.0, 1.0));
         }
     }
     light += env_spec * ambient_fresnel;
@@ -399,8 +449,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
         if (n_dot_l <= 0.0 || reach <= 0.002) {
             continue;
         }
-        if (cone.z >= 0.0) {
-            reach *= lit_fraction(i32(cone.z), in.point, geo_n, l);
+        // cone.w: how much of the shadow is let through, see Light.shadow_strength
+        if (cone.z >= 0.0 && cone.w < 1.0) {
+            reach *= mix(lit_fraction(i32(cone.z), in.point, geo_n, l), 1.0, cone.w);
             if (reach <= 0.001) {
                 continue;
             }

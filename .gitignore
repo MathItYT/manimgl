@@ -197,3 +197,4 @@ convert.py
 live_stream.py
 *.webp
 *.json
+*.glb

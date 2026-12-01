@@ -527,7 +527,21 @@ def _plane_frame(points: np.ndarray, hint: np.ndarray) -> tuple[np.ndarray, np.n
     if len(points) >= 3:
         centered = points - points.mean(axis=0)
         values, vectors = np.linalg.eigh(centered.T @ centered)
-        if values[0] <= 1e-9 * max(values[-1], 1e-12):
+        flat = 1e-9 * max(values[-1], 1e-12)
+        if values[1] <= flat:
+            # On one straight line, which lies in every plane through it: eigh's pick among them
+            # is arbitrary and changes as the line does, standing a stroke traced along a street
+            # on its edge in some frames and flat in others. The one facing OUT is taken, as a 2D
+            # line drawn in the scene's plane faces, and the hint's when the line runs along OUT
+            # (a straight path's own normal, from its area, says nothing)
+            along = vectors[:, 2]
+            for prefer in (OUT, hint, UP):
+                across = np.asarray(prefer, dtype=np.float64)
+                across = across - (across @ along) * along
+                if np.linalg.norm(across) > 1e-6:
+                    normal = across
+                    break
+        elif values[0] <= flat:
             normal = vectors[:, 0]
     normal = _unit(normal)
     if normal @ hint < 0:
@@ -696,6 +710,43 @@ def _flat_sheet(vmobject, spacing: float, frame, subdivide: bool = True) -> tupl
 STROKE_WIDTH_CONVERSION = 0.01
 
 
+# How much longer than half the width a join may push its corners out, past which a sharp turn
+# is cut there rather than sent off in a spike
+MITER_LIMIT = 4.0
+
+
+def _miter_sides(flat: np.ndarray, prev: np.ndarray, nxt: np.ndarray) -> np.ndarray:
+    """
+    Where each vertex of a centerline is pushed to, for a width of 2, as a miter join has it: along
+    the bisector of the two edges meeting there and as far as it takes for the strip to be exactly
+    as wide across each edge, so that a line bending at every vertex, as one sampled every frame
+    does, keeps its width. An end, with an edge on one side only, is pushed straight across it.
+    """
+    d0 = flat - flat[prev]
+    d1 = flat[nxt] - flat
+    l0 = np.linalg.norm(d0, axis=1, keepdims=True)
+    l1 = np.linalg.norm(d1, axis=1, keepdims=True)
+    d0 = np.where(l0 < 1e-12, d1, d0)
+    d1 = np.where(l1 < 1e-12, d0, d1)
+    l0 = np.linalg.norm(d0, axis=1, keepdims=True)
+    l1 = np.linalg.norm(d1, axis=1, keepdims=True)
+    t0 = d0 / np.where(l0 < 1e-12, 1.0, l0)
+    t1 = d1 / np.where(l1 < 1e-12, 1.0, l1)
+    n0 = np.stack([-t0[:, 1], t0[:, 0]], axis=1)
+    n1 = np.stack([-t1[:, 1], t1[:, 0]], axis=1)
+    bisector = n0 + n1
+    length = np.linalg.norm(bisector, axis=1, keepdims=True)
+    bisector = np.where(length < 1e-9, n0, bisector / np.where(length < 1e-9, 1.0, length))
+    cos = (bisector * n0).sum(axis=1, keepdims=True)
+    return bisector / np.maximum(cos, 1.0 / MITER_LIMIT)
+
+
+def _unit_sides(side: np.ndarray) -> np.ndarray:
+    """The way a miter-joined side points, of length 1, for lighting the sides of an extruded strip"""
+    length = np.linalg.norm(side, axis=1, keepdims=True)
+    return side / np.where(length < 1e-12, 1.0, length)
+
+
 def _stroke_centerline(vmobject, spacing: float, frame) -> tuple | None:
     """
     Where a flat mobject's stroke runs, however far along it has been drawn, as a strip of no
@@ -719,14 +770,13 @@ def _stroke_centerline(vmobject, spacing: float, frame) -> tuple | None:
             continue
         rel = line - center
         flat = np.stack([rel @ e1, rel @ e2], axis=1)
-        if closed:
-            tangent = np.roll(flat, -1, axis=0) - np.roll(flat, 1, axis=0)
-        else:
-            tangent = np.gradient(flat, axis=0)
-        lengths = np.linalg.norm(tangent, axis=1, keepdims=True)
-        tangent = tangent / np.where(lengths < 1e-12, 1.0, lengths)
-        side = np.stack([-tangent[:, 1], tangent[:, 0]], axis=1)
         n = len(flat)
+        index = np.arange(n)
+        if closed:
+            prev, nxt = (index - 1) % n, (index + 1) % n
+        else:
+            prev, nxt = np.maximum(index - 1, 0), np.minimum(index + 1, n - 1)
+        side = _miter_sides(flat, prev, nxt)
         mid = np.repeat(flat, 2, axis=0)
         sides = np.empty((2 * n, 2))
         sides[0::2], sides[1::2] = side, -side
@@ -824,10 +874,7 @@ def _stroke_centerlines(items: list, spacing: float, adaptive: bool = False) -> 
     closed = np.array(sub_closed)[sample_sub]
     prev = np.where(index > a, index - 1, np.where(closed, b - 1, index))
     nxt = np.where(index < b - 1, index + 1, np.where(closed, a, index))
-    tangent = flat[nxt] - flat[prev]
-    length = np.linalg.norm(tangent, axis=1, keepdims=True)
-    tangent = tangent / np.where(length < 1e-12, 1.0, length)
-    side = np.stack([-tangent[:, 1], tangent[:, 0]], axis=1)
+    side = _miter_sides(flat, prev, nxt)
     lines = []
     for (mob, frame), subs in zip(items, sub_of_mob):
         segments = [
@@ -930,8 +977,9 @@ def _extruded_strips(items: list, front: float, back: float, reference) -> list:
 
     solid = abs(front - back) > 1e-12
     lf, rf = to3d(left, front), to3d(right, front)
-    side3 = side[:, 0:1] * e1 + side[:, 1:2] * e2
-    tangent3 = side[:, 1:2] * e1 - side[:, 0:1] * e2
+    unit = _unit_sides(side)
+    side3 = unit[:, 0:1] * e1 + unit[:, 1:2] * e2
+    tangent3 = unit[:, 1:2] * e1 - unit[:, 0:1] * e2
     index = np.arange(len(flat))
     last = begin[vseg] + sizes[vseg] - 1
     closed_v = np.array(seg_closed)[vseg]
@@ -1022,7 +1070,8 @@ def _extruded_strip(line: tuple, width: float, front: float, back: float, refere
         i = np.arange(n if closed else n - 1)
         j = (i + 1) % n
         left, right = flat + side * half, flat - side * half
-        side3 = side[:, 0:1] * e1 + side[:, 1:2] * e2
+        unit = _unit_sides(side)
+        side3 = unit[:, 0:1] * e1 + unit[:, 1:2] * e2
         step = np.linalg.norm(flat[j] - flat[i], axis=1)
         along = np.concatenate([[0.0], np.cumsum(step)])
 
@@ -1472,6 +1521,18 @@ class MeshDrawing(SurfaceDrawing):
         self.ordered = False
         return changed
 
+    def can_follow(self, previous) -> bool:
+        """
+        Never drawn together with the mesh before it when either is moved by its transform,
+        see Mesh3D.set_transform: a run is drawn with its first member's transform from where
+        its records start, and the records of two meshes need not lie one after the other.
+        Two wheels of a car turning alike would otherwise draw a third wheel, or nothing, in
+        place of the second
+        """
+        if self.mobject._transform is not None or getattr(previous.mobject, "_transform", None) is not None:
+            return False
+        return super().can_follow(previous)
+
     def draw_passes(self, render_pass) -> None:
         from manimlib.renderer.drawing import Drawing
         if self.mobject.is_opaque() or not self.depth_test:
@@ -1529,6 +1590,10 @@ class Mesh3D(Mobject):
         ("emissive", 4),
         ("pbr", 4),
         ("uv_transform", 4),
+        # Where the graphics card puts it, see set_transform
+        ("transform", 16),
+        # x: whether it mirrors the screen, see PBRMaterial.screen_reflections
+        ("options", 4),
     )
     # Images tile, see materials.PBRMaterial.uv_scale
     texture_repeat: bool = True
@@ -1548,6 +1613,12 @@ class Mesh3D(Mobject):
     ):
         # Whether it shades what is behind it from the scene's lights, see mobject.lights
         self.casts_shadows = cast_shadows
+        # Whether it stays put, so that its shadow is drawn once rather than every frame
+        # something else moves, see Renderer.render_shadows
+        self.static_shadow = False
+        # How near and how far from the camera it is drawn, None for always: a detailed
+        # version for near and a light one for far, see Renderer.out_of_view
+        self.draw_range: tuple[float, float] | None = None
         from manimlib.mobject.materials import PBRMaterial
         from manimlib.renderer.texture import ImageFile
         color = kwargs.pop("color", None)
@@ -1574,7 +1645,11 @@ class Mesh3D(Mobject):
         self._anchor_origin: np.ndarray | None = None
         self.opaque_version = 0
         self.opaque = True
+        self._transform: np.ndarray | None = None
+        self._local_box_key = None
+        self._local_box = None
         super().__init__(shading=shading, depth_test=depth_test, **kwargs)
+        self.uniforms["transform"] = np.eye(4).ravel()
         self._apply_material_uniforms()
         self.refresh(force=True)
         if color is not None:
@@ -1590,6 +1665,20 @@ class Mesh3D(Mobject):
         u["pbr"] = [*u["pbr"][:3], 1.0 if use_vert_rgb else 0.0]
         for key, value in u.items():
             self.uniforms[key] = value
+
+    def set_screen_reflections(self, strength: float, recurse: bool = True) -> Self:
+        """
+        How much it mirrors what else is on screen, 1 as its material says to, 0 not at all:
+        what it mirrors leaving the scene can be let go of little by little, rather than its
+        reflection going all at once. Only this mesh's, its material may be shared
+        """
+        for mob in (self.get_family() if recurse else [self]):
+            if isinstance(mob, Mesh3D):
+                full = float(np.clip(float(getattr(mob.material, "screen_reflections", True)), 0.0, 1.0))
+                options = np.array(mob.uniforms["options"], dtype=float)
+                options[0] = full * float(np.clip(strength, 0.0, 1.0))
+                mob.uniforms["options"] = options
+        return self
 
     def set_material(self, material: PBRMaterial | None = None, **changes) -> Self:
         """
@@ -1652,6 +1741,9 @@ class Mesh3D(Mobject):
 
     def _advance(self, dt: float) -> None:
         self.time += dt
+        # The source's own updaters, an always_redraw say, or a path traced bit by bit: the
+        # source is no submobject, so nothing else runs them
+        self.source.update(dt)
         self.refresh()
 
     def _source_key(self) -> tuple:
@@ -1925,20 +2017,53 @@ class Mesh3D(Mobject):
 
     # Drawing
 
+    def set_transform(self, matrix=None) -> Self:
+        """
+        Moved, turned or scaled on the graphics card by a 4x4 matrix, applied to its points as
+        they are, which stay as they were: the way to move a big mesh every frame, a car down a
+        street say, without working out its points and sending them over again each time. None
+        for none. Shadows, reflections and its bounding box follow it.
+
+            wheel.set_transform(rotation_about(axle, angle))
+        """
+        m = None if matrix is None else np.asarray(matrix, dtype=np.float64).reshape(4, 4)
+        if m is not None and np.allclose(m, np.eye(4)):
+            m = None
+        self._transform = m
+        # WGSL reads a mat4 a column at a time
+        self.uniforms["transform"] = (np.eye(4) if m is None else m).T.ravel()
+        self.refresh_bounding_box()
+        return self
+
+    def get_transform(self) -> np.ndarray:
+        return np.eye(4) if self._transform is None else self._transform.copy()
+
     def compute_bounding_box(self) -> np.ndarray:
         # Its anchors left out, which stay where the mesh was first worked out however far
-        # its source has since moved
-        points = self.data["point"][:-6] if len(self.data) > 6 else self.data["point"][:0]
-        if len(points) == 0:
+        # its source has since moved; worked out again only when its points change, the
+        # transform moving just its corners
+        key = (self.data.version, len(self.data))
+        if key != self._local_box_key:
+            points = self.data["point"][:-6] if len(self.data) > 6 else self.data["point"][:0]
+            self._local_box = None if len(points) == 0 else (points.min(axis=0), points.max(axis=0))
+            self._local_box_key = key
+        if self._local_box is None:
             return np.zeros((3, 3))
-        low, high = points.min(axis=0), points.max(axis=0)
+        low, high = self._local_box
+        if self._transform is not None:
+            corners = np.array([[x, y, z] for x in (low[0], high[0]) for y in (low[1], high[1]) for z in (low[2], high[2])])
+            moved = corners @ self._transform[:3, :3].T + self._transform[:3, 3]
+            low, high = moved.min(axis=0), moved.max(axis=0)
         return np.array([low, (low + high) / 2, high])
 
     def get_triangles(self) -> tuple[np.ndarray, np.ndarray]:
         points = self.data["point"][:-6] if len(self.data) >= 6 else self.data["point"][:0]
         count = len(points) // 3
         corners = points[:3 * count].reshape((count, 3, 3))
-        return 3 * np.arange(count), corners.mean(axis=1)
+        centers = corners.mean(axis=1)
+        if self._transform is not None:
+            centers = centers @ self._transform[:3, :3].T + self._transform[:3, 3]
+        return 3 * np.arange(count), centers
 
     def is_opaque(self) -> bool:
         version = self.data.version
@@ -1946,7 +2071,22 @@ class Mesh3D(Mobject):
             self.opaque_version = version
             alphas = self.data["rgba"][:-6, 3] if len(self.data) > 6 else np.ones(1)
             self.opaque = bool(alphas.min() >= 1.0) if len(alphas) else True
-        return self.opaque
+        # Its material's opacity too, see fade: one number for the whole mesh
+        return self.opaque and float(self.uniforms["base_color"][3]) >= 1.0
+
+    def fade(self, opacity: float, recurse: bool = True) -> Self:
+        """
+        How opaque it is as a whole, 1 as its material says, 0 not seen, by its material's
+        opacity rather than each vertex's: nothing of its points is touched or sent again to
+        the graphics card, so that fading out a city of millions of them costs nothing. Its
+        shadow stays, see Light.shadow_strength
+        """
+        for mob in (self.get_family() if recurse else [self]):
+            if isinstance(mob, Mesh3D):
+                base = np.array(mob.uniforms["base_color"], dtype=float)
+                base[3] = float(mob.material.opacity) * float(np.clip(opacity, 0.0, 1.0))
+                mob.uniforms["base_color"] = base
+        return self
 
     # Its own looks
 

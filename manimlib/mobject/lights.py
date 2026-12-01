@@ -55,7 +55,14 @@ class Light(Mobject):
     def __init__(self, color: ManimColor = WHITE, intensity: float = 1.0, **kwargs):
         self.light_color = color
         self.intensity = float(intensity)
+        # How dark the shadows it casts are, 1 fully, 0 not at all: something leaving the
+        # scene can take its shadow away little by little rather than all at once
+        self.shadow_strength = 1.0
         super().__init__(**kwargs)
+
+    def set_shadow_strength(self, strength: float) -> Light:
+        self.shadow_strength = float(np.clip(strength, 0.0, 1.0))
+        return self
 
     def init_colors(self) -> None:
         pass
@@ -295,6 +302,8 @@ def light_uniforms(lights: list[Light], box: np.ndarray | None = None) -> dict:
         record = list(record)
         cone = list(record[3])
         cone[2] = float(layers.get(id(light), -1))
+        # How much its shadows are let through, 0 as ever, see Light.shadow_strength
+        cone[3] = 1.0 - float(getattr(light, "shadow_strength", 1.0))
         record[3] = cone
         for row, values in zip(rows, record):
             row.append(values)

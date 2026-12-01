@@ -402,6 +402,11 @@ def _load_gltf(path: Path, to_scene: np.ndarray, lights: bool, light_scale: floa
                 # glTF's v runs down the image, the sampler's up it
                 uv = np.stack([uv[:, 0], 1.0 - uv[:, 1]], axis=1)
             colors = gltf.accessor(attributes["COLOR_0"]).astype(float) if "COLOR_0" in attributes else None
+            material_def = doc["materials"][primitive["material"]] if "material" in primitive else {}
+            if colors is not None and colors.shape[1] == 4 and material_def.get("alphaMode", "OPAQUE") == "OPAQUE":
+                # An opaque material's alpha is ignored, glTF says, its vertices' too: models
+                # are exported with it at 0, which would leave them unseen
+                colors[:, 3] = 1.0
             skin_data = None
             if skin is not None and "JOINTS_0" in attributes and "WEIGHTS_0" in attributes:
                 joint_ids = gltf.accessor(attributes["JOINTS_0"]).astype(np.int64)

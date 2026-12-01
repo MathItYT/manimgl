@@ -104,7 +104,11 @@ def hardware_quality_options(codec: str, crf: int | None, preset: str | None) ->
         options = ["-preset", NVENC_PRESETS.get(preset or "medium", "p5")]
         if quality <= 0:
             return options + ["-tune", "lossless"]
-        return options + ["-tune", "hq", "-rc", "vbr", "-cq", str(quality), "-b:v", "0"]
+        # No B-frames: NVENC gives them a coarser quantizer than the P-frames around them, and
+        # what changes little from a frame to the next, a thin stroke being drawn or something
+        # fading in, is dropped in them and caught up at the next P-frame, every fourth frame,
+        # so that it moves at a quarter of the frame rate
+        return options + ["-tune", "hq", "-rc", "vbr", "-cq", str(quality), "-b:v", "0", "-bf", "0"]
     if codec == "h264_amf":
         return ["-quality", "quality", "-rc", "cqp",
                 "-qp_i", str(quality), "-qp_p", str(quality), "-qp_b", str(quality)]

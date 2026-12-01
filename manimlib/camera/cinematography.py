@@ -632,3 +632,377 @@ def DepthOfField(focus=None, aperture: float = 1.0, max_radius: float = 14.0):
     if _dof_class is None:
         _dof_class = _depth_of_field_class()
     return _dof_class(focus=focus, aperture=aperture, max_radius=max_radius)
+
+
+# Aire
+
+def _haze_class():
+    """Made on first use, the vfx module being heavy to import"""
+    import wgpu
+    from manimlib.utils.vfx_presets import PostProcessEffect
+
+    shader = """
+@group(0) @binding(0) var in_tex: texture_2d<f32>;
+@group(0) @binding(1) var in_smp: sampler;
+
+struct HazeParams {
+    // color of the air, how thick it is per meter
+    color: vec4f,
+    // the frame's focal distance, how high it thins out to half, the camera's height, how far
+    // out past which nothing is hazed, the sky being there
+    shape: vec4f,
+    // width and height of the frame, and half its width and height at the focal plane over
+    // the focal distance: how far off the line of sight each side of the frame looks
+    size: vec4f,
+};
+@group(1) @binding(0) var<uniform> params: HazeParams;
+@group(1) @binding(1) var depth_tex: DEPTH_TYPE;
+
+struct VertexOutput {
+    @builtin(position) position: vec4f,
+    @location(0) uv: vec2f,
+};
+
+@fragment
+fn fs_main(in: VertexOutput) -> @location(0) vec4f {
+    let size = params.size.xy;
+    let px = vec2i(clamp(in.uv * size, vec2f(0.0), size - 1.0));
+    let d = textureLoad(depth_tex, px, 0);
+    let color = textureSampleLevel(in_tex, in_smp, in.uv, 0.0);
+    if (d >= 0.9999) { return color; }
+    // How far from the camera, as project_point.wgsl puts depth
+    let sz = (0.5 - d) / (0.55 - d);
+    // Along the line of sight, then out to the pixel's own direction: the true distance, so
+    // that what is equally far is equally hazy across the frame, the sky's dome included
+    let along = max((1.0 - sz) * params.shape.x, 0.0);
+    let ndc = vec2f(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0);
+    let off = ndc * params.size.zw;
+    let distance = along * sqrt(1.0 + dot(off, off));
+    if (distance > params.shape.w) { return color; }
+    /*
+    Light scattered by the air between here and there: more of the air's color and less of
+    what is there the further it is, thinner looking down from high up, as the air is
+    */
+    let thickness = params.color.w * distance / (1.0 + max(params.shape.z, 0.0) / max(params.shape.y, 1.0));
+    let amount = 1.0 - exp(-thickness);
+    return vec4f(mix(color.rgb, params.color.rgb, amount), color.a);
+}
+"""
+
+    class Haze(PostProcessEffect):
+        """See manimlib.camera.cinematography.Haze"""
+        name = "Haze"
+        is_group_effect = True
+        needs_bg = False
+        order = PostProcessEffect.STAGE_BLOOM + 4
+        spares_overlays = True
+
+        def __init__(self, color="#c9d6e3", density: float = 0.0012, falloff: float = 120.0, reach: float = 6000.0):
+            super().__init__(name="Haze", allow_multiple=False)
+            self.color = color
+            self.density = float(density)
+            self.falloff = float(falloff)
+            self.reach = float(reach)
+            self._pipelines = {}
+            self._bind = None
+            self._bind_for = None
+            self.buf = None
+
+        def is_active(self, processor) -> bool:
+            return getattr(processor, "camera", None) is not None and self.density > 0
+
+        def apply(self, processor, encoder, input_view, target_view, scissor=None,
+                  load_op=wgpu.LoadOp.load, **kwargs) -> None:
+            from manimlib.utils.color import color_to_rgb
+            camera = processor.camera
+            device = processor.device
+            depth_texture = camera.depth_stencil_texture
+            samples = depth_texture.sample_count
+            if samples not in self._pipelines:
+                if self.buf is None:
+                    self.buf = device.create_buffer(size=48, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+                layout = device.create_bind_group_layout(entries=[
+                    {"binding": 0, "visibility": wgpu.ShaderStage.FRAGMENT, "buffer": {"type": wgpu.BufferBindingType.uniform}},
+                    {"binding": 1, "visibility": wgpu.ShaderStage.FRAGMENT,
+                     "texture": {"sample_type": wgpu.TextureSampleType.depth, "view_dimension": "2d", "multisampled": samples > 1}},
+                ])
+                code = shader.replace("DEPTH_TYPE", "texture_depth_multisampled_2d" if samples > 1 else "texture_depth_2d")
+                self._pipelines[samples] = (processor.create_fullscreen_pipeline(code, [processor.single_tex_layout, layout]), layout)
+            pipeline, layout = self._pipelines[samples]
+            if self._bind_for is not depth_texture:
+                self._bind = device.create_bind_group(layout=layout, entries=[
+                    {"binding": 0, "resource": {"buffer": self.buf, "offset": 0, "size": 48}},
+                    {"binding": 1, "resource": depth_texture.create_view(
+                        format=wgpu.TextureFormat.depth24plus, aspect=wgpu.TextureAspect.depth_only)},
+                ])
+                self._bind_for = depth_texture
+            frame = camera.frame
+            height = float(frame.get_implied_camera_location()[2])
+            self.upload_uniforms_if_changed(processor, self.buf, np.array([
+                *color_to_rgb(self.color), self.density,
+                float(frame.get_focal_distance()), self.falloff, height, self.reach,
+                float(depth_texture.size[0]), float(depth_texture.size[1]),
+                float(frame.get_width() / 2 / frame.get_focal_distance()),
+                float(frame.get_height() / 2 / frame.get_focal_distance()),
+            ], dtype=np.float32))
+            p = encoder.begin_render_pass(color_attachments=[{
+                "view": target_view, "load_op": load_op, "store_op": wgpu.StoreOp.store,
+                "clear_value": (0.0, 0.0, 0.0, 0.0),
+            }])
+            if scissor is not None:
+                p.set_scissor_rect(*scissor)
+            p.set_pipeline(pipeline)
+            p.set_bind_group(0, processor.get_single_tex_bind_group(input_view))
+            p.set_bind_group(1, self._bind)
+            p.draw(3)
+            p.end()
+
+        def copy(self):
+            return Haze(self.color, self.density, self.falloff, self.reach)
+
+        def __deepcopy__(self, memo):
+            return self.copy()
+
+    return Haze
+
+
+_haze_class_made = None
+
+
+def Haze(color="#c9d6e3", density: float = 0.0012, falloff: float = 120.0, reach: float = 6000.0):
+    """
+    The air between the camera and what it sees: far things fade into `color`, more the
+    further and the denser it is, `density` per meter, and less seen from high up, the air
+    thinning over `falloff` meters. What is past `reach`, the sky, is left as it is.
+
+        self.camera.add_vfx(Haze(density=0.0015))
+    """
+    global _haze_class_made
+    if _haze_class_made is None:
+        _haze_class_made = _haze_class()
+    return _haze_class_made(color=color, density=density, falloff=falloff, reach=reach)
+
+
+# Ruedas que giran rápido
+
+MAX_SPINNING = 8
+
+
+def _rotational_blur_class():
+    """Made on first use, the vfx module being heavy to import"""
+    import wgpu
+    from manimlib.utils.vfx_presets import PostProcessEffect
+
+    shader = """
+@group(0) @binding(0) var in_tex: texture_2d<f32>;
+@group(0) @binding(1) var in_smp: sampler;
+
+struct Spinner {
+    // where its center is on the frame, how far it is, how much it turns while the shutter is open
+    center: vec4f,
+    // the frame's offsets to the disk's own coordinates, and back, as 2x2 matrices
+    to_disk: vec4f,
+    to_frame: vec4f,
+    // how its distance changes across the disk, and how far off it a pixel may be and still be it
+    slope: vec4f,
+};
+
+struct BlurParams {
+    // how many spin, the frame's width and height, its focal distance
+    info: vec4f,
+    spinners: array<Spinner, MAX_SPINNING>,
+};
+@group(1) @binding(0) var<uniform> params: BlurParams;
+@group(1) @binding(1) var depth_tex: DEPTH_TYPE;
+
+struct VertexOutput {
+    @builtin(position) position: vec4f,
+    @location(0) uv: vec2f,
+};
+
+const SAMPLES: i32 = 24;
+
+fn distance_at(uv: vec2f) -> f32 {
+    let size = params.info.yz;
+    let px = vec2i(clamp(uv * size, vec2f(0.0), size - 1.0));
+    let d = textureLoad(depth_tex, px, 0);
+    if (d >= 0.9999) { return 1e9; }
+    let sz = (0.5 - d) / (0.55 - d);
+    return (1.0 - sz) * params.info.w;
+}
+
+fn apply2(m: vec4f, v: vec2f) -> vec2f {
+    return vec2f(m.x * v.x + m.y * v.y, m.z * v.x + m.w * v.y);
+}
+
+@fragment
+fn fs_main(in: VertexOutput) -> @location(0) vec4f {
+    let color = textureSampleLevel(in_tex, in_smp, in.uv, 0.0);
+    let here = distance_at(in.uv);
+    let count = i32(params.info.x);
+    for (var k = 0; k < MAX_SPINNING; k++) {
+        if (k >= count) { break; }
+        let s = params.spinners[k];
+        let disk = apply2(s.to_disk, in.uv - s.center.xy);
+        if (dot(disk, disk) > 1.0) { continue; }
+        // Only what is the wheel itself, not the body over it nor the street behind it
+        let expected = s.center.z + dot(s.slope.xy, disk);
+        if (abs(here - expected) > s.slope.z) { continue; }
+        /*
+        The wheel as it was over the time the shutter was open: what is at this point of it,
+        averaged over the arc it turned through, each reading taken only where the wheel was
+        */
+        var sum = vec4f(0.0);
+        var weight = 0.0;
+        for (var i = 0; i < SAMPLES; i++) {
+            let a = s.center.w * ((f32(i) + 0.5) / f32(SAMPLES) - 0.5);
+            let c = cos(a);
+            let sn = sin(a);
+            let turned = vec2f(c * disk.x - sn * disk.y, sn * disk.x + c * disk.y);
+            let uv = s.center.xy + apply2(s.to_frame, turned);
+            let there = distance_at(uv);
+            let wanted = s.center.z + dot(s.slope.xy, turned);
+            if (abs(there - wanted) <= s.slope.z) {
+                sum += textureSampleLevel(in_tex, in_smp, uv, 0.0);
+                weight += 1.0;
+            }
+        }
+        if (weight > 0.0) {
+            return sum / weight;
+        }
+        return color;
+    }
+    return color;
+}
+""".replace("MAX_SPINNING", str(MAX_SPINNING))
+
+    class RotationalBlur(PostProcessEffect):
+        """See manimlib.camera.cinematography.RotationalBlur"""
+        name = "RotationalBlur"
+        is_group_effect = True
+        needs_bg = False
+        order = PostProcessEffect.STAGE_BLOOM + 3
+        spares_overlays = True
+
+        def __init__(self, source, shutter: float = 0.5):
+            super().__init__(name="RotationalBlur", allow_multiple=True)
+            self.source = source
+            self.shutter = float(shutter)
+            self._pipelines = {}
+            self._bind = None
+            self._bind_for = None
+            self.buf = None
+
+        def is_active(self, processor) -> bool:
+            return getattr(processor, "camera", None) is not None
+
+        def spinners(self, camera, width, height) -> np.ndarray:
+            """Each spinning disk as the shader takes it, from where it is in the scene"""
+            from manimlib.constants import FRAME_HEIGHT, FRAME_WIDTH
+            frame = camera.frame
+            view = np.asarray(frame.get_view_matrix(), dtype=np.float64)
+            scales = np.array([2.0 / FRAME_WIDTH, 2.0 / FRAME_HEIGHT, frame.get_scale() / frame.get_focal_distance()])
+            focal = frame.get_focal_distance()
+
+            def project(p):
+                v = view @ np.append(p, 1.0)
+                s = v[:3] * scales
+                w = 1.0 - s[2]
+                if w <= 1e-6:
+                    return None, None
+                ndc = s[:2] / w
+                return np.array([ndc[0] * 0.5 + 0.5, 0.5 - ndc[1] * 0.5]), w * focal
+
+            rows = []
+            for center, e1, e2, turn in self.source.spinning():
+                if abs(turn) * self.shutter < 1e-3:
+                    continue
+                c, dc = project(center)
+                a, da = project(center + e1)
+                b, db = project(center + e2)
+                if c is None or a is None or b is None:
+                    continue
+                forward = np.column_stack([a - c, b - c])
+                if abs(np.linalg.det(forward)) < 1e-10:
+                    continue
+                back = np.linalg.inv(forward)
+                radius = float(np.linalg.norm(e1))
+                rows.append([
+                    c[0], c[1], dc, min(abs(turn) * self.shutter, 2 * np.pi),
+                    back[0, 0], back[0, 1], back[1, 0], back[1, 1],
+                    forward[0, 0], forward[0, 1], forward[1, 0], forward[1, 1],
+                    da - dc, db - dc, 0.35 * radius + 0.05, 0.0,
+                ])
+                if len(rows) == MAX_SPINNING:
+                    break
+            data = np.zeros(4 + 16 * MAX_SPINNING, dtype=np.float32)
+            data[:4] = [len(rows), width, height, focal]
+            for i, row in enumerate(rows):
+                data[4 + 16 * i:4 + 16 * (i + 1)] = row
+            return data
+
+        def apply(self, processor, encoder, input_view, target_view, scissor=None,
+                  load_op=wgpu.LoadOp.load, **kwargs) -> None:
+            camera = processor.camera
+            device = processor.device
+            depth_texture = camera.depth_stencil_texture
+            samples = depth_texture.sample_count
+            size = 4 * (4 + 16 * MAX_SPINNING)
+            if samples not in self._pipelines:
+                if self.buf is None:
+                    self.buf = device.create_buffer(size=size, usage=wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST)
+                layout = device.create_bind_group_layout(entries=[
+                    {"binding": 0, "visibility": wgpu.ShaderStage.FRAGMENT, "buffer": {"type": wgpu.BufferBindingType.uniform}},
+                    {"binding": 1, "visibility": wgpu.ShaderStage.FRAGMENT,
+                     "texture": {"sample_type": wgpu.TextureSampleType.depth, "view_dimension": "2d", "multisampled": samples > 1}},
+                ])
+                code = shader.replace("DEPTH_TYPE", "texture_depth_multisampled_2d" if samples > 1 else "texture_depth_2d")
+                self._pipelines[samples] = (processor.create_fullscreen_pipeline(code, [processor.single_tex_layout, layout]), layout)
+            pipeline, layout = self._pipelines[samples]
+            if self._bind_for is not depth_texture:
+                self._bind = device.create_bind_group(layout=layout, entries=[
+                    {"binding": 0, "resource": {"buffer": self.buf, "offset": 0, "size": size}},
+                    {"binding": 1, "resource": depth_texture.create_view(
+                        format=wgpu.TextureFormat.depth24plus, aspect=wgpu.TextureAspect.depth_only)},
+                ])
+                self._bind_for = depth_texture
+            data = self.spinners(camera, float(depth_texture.size[0]), float(depth_texture.size[1]))
+            self.upload_uniforms_if_changed(processor, self.buf, data)
+            p = encoder.begin_render_pass(color_attachments=[{
+                "view": target_view, "load_op": load_op, "store_op": wgpu.StoreOp.store,
+                "clear_value": (0.0, 0.0, 0.0, 0.0),
+            }])
+            if scissor is not None:
+                p.set_scissor_rect(*scissor)
+            p.set_pipeline(pipeline)
+            p.set_bind_group(0, processor.get_single_tex_bind_group(input_view))
+            p.set_bind_group(1, self._bind)
+            p.draw(3)
+            p.end()
+
+        def copy(self):
+            return RotationalBlur(self.source, self.shutter)
+
+        def __deepcopy__(self, memo):
+            return self.copy()
+
+    return RotationalBlur
+
+
+_rotational_blur_made = None
+
+
+def RotationalBlur(source, shutter: float = 0.5):
+    """
+    Motion blur of things that spin, wheels say: each blurred along the arc it turns through
+    while the camera's shutter is open, `shutter` of a frame, half for a film camera's usual
+    180 degrees. `source` has a method spinning() giving, for each, its center in the scene,
+    two radii of it at right angles, and how many radians it turned since the last frame.
+    Only pixels at the distance of its disk are blurred, so a car's body over its wheel is not
+
+        self.camera.add_vfx(RotationalBlur(car))
+    """
+    global _rotational_blur_made
+    if _rotational_blur_made is None:
+        _rotational_blur_made = _rotational_blur_class()
+    return _rotational_blur_made(source, shutter=shutter)

@@ -98,6 +98,11 @@ class PBRMaterial(object):
     emissive: the color it gives off itself, whatever lights it; black for none
     emissive_strength, emissive_map: how strongly, and an image multiplying it
     uv_scale, uv_offset: how many times images repeat across it, and where they start
+    screen_reflections: whether it mirrors what else is on screen, as well as its
+        surroundings; costly where it covers much of the frame, a city's windows say. A
+        number between 0 and 1 mirrors it that much, see Mesh3D.set_screen_reflections
+    alpha_cutoff: above 0, its color image's alpha cuts it out, a leaf or a fence say, kept
+        where the alpha is at least this and gone elsewhere, its shadow too; 0 for none
     """
 
     def __init__(
@@ -117,6 +122,8 @@ class PBRMaterial(object):
         uv_scale: tuple[float, float] = (1.0, 1.0),
         uv_offset: tuple[float, float] = (0.0, 0.0),
         opacity: float = 1.0,
+        alpha_cutoff: float = 0.0,
+        screen_reflections: bool = True,
     ):
         self.color = color
         self.texture = texture
@@ -133,15 +140,18 @@ class PBRMaterial(object):
         self.uv_scale = tuple(uv_scale)
         self.uv_offset = tuple(uv_offset)
         self.opacity = opacity
+        self.alpha_cutoff = alpha_cutoff
+        self.screen_reflections = screen_reflections
 
     def uniforms(self) -> dict:
         base = (1.0, 1.0, 1.0) if self.color is None else color_to_rgb(self.color)
         emissive = np.asarray(color_to_rgb(self.emissive)) * self.emissive_strength
         return dict(
             base_color=[*base, self.opacity],
-            emissive=[*emissive, 0.0],
+            emissive=[*emissive, float(getattr(self, "alpha_cutoff", 0.0))],
             pbr=[self.roughness, self.metallic, self.normal_strength, 0.0],
             uv_transform=[*self.uv_scale, *self.uv_offset],
+            options=[float(np.clip(float(getattr(self, "screen_reflections", True)), 0.0, 1.0)), 0.0, 0.0, 0.0],
         )
 
     def texture_files(self) -> dict[str, str]:

@@ -402,13 +402,14 @@ class Renderer(object):
             if drawing.invalidated:
                 self.bundling.invalidate()
 
-        if self.bundling.stale or regroup:
+        if self.bundling.stale or regroup or not hasattr(self, "grouped"):
             lengths = self.group(drawings)
             if lengths != self.run_lengths:
                 self.bundling.invalidate()
             self.run_lengths = lengths
+            self.grouped = self.leaders
 
-        for leader in self.leaders:
+        for leader in self.grouped:
             leader.write_records()
             if leader.invalidated:
                 self.bundling.invalidate()
@@ -418,6 +419,18 @@ class Renderer(object):
         if self.rebinds != rebinds or gpu.samples != self.samples:
             self.bundling.invalidate()
         self.samples = gpu.samples
+
+        # Only what the camera can see is drawn this frame, see out_of_view; shadows are made
+        # from everything, see render_shadows
+        self.leaders = self.grouped
+        planes = self.view_volume()
+        if planes is not None:
+            visible = [ldr for ldr in self.grouped if not self.out_of_view(ldr, planes)]
+            key = tuple(map(id, visible))
+            if key != getattr(self, "_visible_key", None):
+                self._visible_key = key
+                self.bundling.invalidate()
+            self.leaders = visible
 
         has_any_vfx = any(leader._vfx_sig[0] is not None for leader in self.leaders)
         frame_effects = self.get_frame_vfx_list(mobjects)
@@ -928,53 +941,100 @@ class Renderer(object):
             self._shadow_signature = None
             return False
         casters = set(map(id, getattr(gpu, "shadow_casters", [])))
-        leaders = [ldr for ldr in self.leaders if id(ldr.mobject) in casters and ldr.records > 0]
+        # Everything that casts, seen or not: a building behind the camera shades the street
+        everything = getattr(self, "grouped", self.leaders)
+        leaders = [ldr for ldr in everything if id(ldr.mobject) in casters and ldr.records > 0]
         signature = (gpu.shadow_signature, tuple(id(ldr) for ldr in leaders))
         if signature == getattr(self, "_shadow_signature", None):
             return False
         self._shadow_signature = signature
-        pipelines = self.__dict__.setdefault("_shadow_pipelines", {})
         own_encoder = encoder is None
         if own_encoder:
             encoder = gpu.device.create_command_encoder()
-        for layer in range(count):
-            native = encoder.begin_render_pass(
-                color_attachments=[],
-                depth_stencil_attachment={
-                    "view": gpu.shadow_layer_views[layer],
-                    "depth_clear_value": 1.0,
-                    "depth_load_op": wgpu.LoadOp.clear,
-                    "depth_store_op": wgpu.StoreOp.store,
-                },
-            )
-            render_pass = RenderPass(native, gpu.shadow_frame_bind_group(layer))
-            for ldr in leaders:
-                material = ldr.material
-                pipeline = pipelines.get(id(material))
-                if pipeline is None:
-                    pipeline = gpu.device.create_render_pipeline(
-                        layout=material.pipeline_layout,
-                        vertex={"module": material.modules["main"], "entry_point": "vs_shadow", "buffers": []},
-                        primitive={"topology": wgpu.PrimitiveTopology.triangle_list},
-                        depth_stencil={
-                            "format": SHADOW_FORMAT,
-                            "depth_write_enabled": True,
-                            "depth_compare": wgpu.CompareFunction.less,
-                            # Pushed a little away from the light, so that a surface does not
-                            # shadow itself in speckles
-                            "depth_bias": 2,
-                            "depth_bias_slope_scale": 2.0,
-                        },
-                        multisample={"count": 1},
+        # What does not move, a city say, drawn once into maps of its own and copied each time
+        # the rest has moved, see Mesh3D.static_shadow: a car going down a street then costs
+        # the car's shadow a frame, not the whole city's
+        static = [ldr for ldr in leaders if getattr(ldr.mobject, "static_shadow", False)]
+        moving = [ldr for ldr in leaders if not getattr(ldr.mobject, "static_shadow", False)]
+        if static and moving:
+            size = gpu.shadow_map_size
+            if getattr(self, "_static_shadow_size", None) != size:
+                self._static_shadow_texture = gpu.device.create_texture(
+                    size=(size, size, len(gpu.shadow_layer_views)), format=SHADOW_FORMAT,
+                    usage=wgpu.TextureUsage.RENDER_ATTACHMENT | wgpu.TextureUsage.COPY_SRC,
+                )
+                self._static_shadow_views = [
+                    self._static_shadow_texture.create_view(
+                        dimension=wgpu.TextureViewDimension.d2, base_array_layer=i, array_layer_count=1,
                     )
-                    pipelines[id(material)] = pipeline
-                render_pass.bind(MOBJECT_GROUP, material.uniform_buffer.bind_group, (ldr.uniform_offset,))
-                render_pass.bind(RESOURCE_GROUP, ldr.resource_bind_group(), (ldr.data_offset,))
-                render_pass.draw(pipeline, material.verts_per_record * ldr.records)
-            native.end()
+                    for i in range(len(gpu.shadow_layer_views))
+                ]
+                self._static_shadow_size = size
+                self._static_signature = None
+            static_signature = (
+                gpu.shadow_signature[0], count,
+                tuple((id(ldr), ldr.data_version, ldr.uniform_version) for ldr in static),
+            )
+            if static_signature != getattr(self, "_static_signature", None):
+                self._static_signature = static_signature
+                for layer in range(count):
+                    self._draw_casters(encoder, self._static_shadow_views[layer], layer, static, clear=True)
+            for layer in range(count):
+                encoder.copy_texture_to_texture(
+                    {"texture": self._static_shadow_texture, "mip_level": 0, "origin": (0, 0, layer)},
+                    {"texture": gpu.shadow_texture, "mip_level": 0, "origin": (0, 0, layer)},
+                    (size, size, 1),
+                )
+                self._draw_casters(encoder, gpu.shadow_layer_views[layer], layer, moving, clear=False)
+        else:
+            for layer in range(count):
+                self._draw_casters(encoder, gpu.shadow_layer_views[layer], layer, leaders, clear=True)
         if own_encoder:
             gpu.queue.submit([encoder.finish()])
         return True
+
+    def _draw_casters(self, encoder: Any, view: Any, layer: int, leaders: list, clear: bool) -> None:
+        """The depth of `leaders` as light `layer` sees it, into `view`, cleared first or not"""
+        from manimlib.renderer.gpu import SHADOW_FORMAT
+        from manimlib.renderer.shader_source import MOBJECT_GROUP, RESOURCE_GROUP
+        gpu = self.gpu
+        pipelines = self.__dict__.setdefault("_shadow_pipelines", {})
+        native = encoder.begin_render_pass(
+            color_attachments=[],
+            depth_stencil_attachment={
+                "view": view,
+                "depth_clear_value": 1.0,
+                "depth_load_op": wgpu.LoadOp.clear if clear else wgpu.LoadOp.load,
+                "depth_store_op": wgpu.StoreOp.store,
+            },
+        )
+        render_pass = RenderPass(native, gpu.shadow_frame_bind_group(layer))
+        for ldr in leaders:
+            material = ldr.material
+            pipeline = pipelines.get(id(material))
+            if pipeline is None:
+                pipeline = gpu.device.create_render_pipeline(
+                    layout=material.pipeline_layout,
+                    vertex={"module": material.modules["main"], "entry_point": "vs_shadow", "buffers": []},
+                    # Only to cut out what is cut out, see PBRMaterial.alpha_cutoff
+                    fragment={"module": material.modules["main"], "entry_point": "fs_shadow", "targets": []},
+                    primitive={"topology": wgpu.PrimitiveTopology.triangle_list},
+                    depth_stencil={
+                        "format": SHADOW_FORMAT,
+                        "depth_write_enabled": True,
+                        "depth_compare": wgpu.CompareFunction.less,
+                        # Pushed a little away from the light, so that a surface does not
+                        # shadow itself in speckles
+                        "depth_bias": 2,
+                        "depth_bias_slope_scale": 2.0,
+                    },
+                    multisample={"count": 1},
+                )
+                pipelines[id(material)] = pipeline
+            render_pass.bind(MOBJECT_GROUP, material.uniform_buffer.bind_group, (ldr.uniform_offset,))
+            render_pass.bind(RESOURCE_GROUP, ldr.resource_bind_group(), (ldr.data_offset,))
+            render_pass.draw(pipeline, material.verts_per_record * ldr.records)
+        native.end()
 
     def render_reflections(self, encoder: Any = None) -> bool:
         """
@@ -1061,6 +1121,53 @@ class Renderer(object):
     def make_draws(self, render_pass: RenderPass) -> None:
         for leader in self.leaders:
             leader.draw(render_pass)
+
+    def view_volume(self):
+        """
+        What the camera sees, as the matrix taking the scene to its view and the scales of
+        project_point.wgsl, for leaving out of the frame's draw what is wholly outside it; None
+        where there is no frame to go by
+        """
+        camera = getattr(self, "camera", None)
+        frame = getattr(camera, "frame", None)
+        if frame is None:
+            return None
+        from manimlib.constants import FRAME_HEIGHT, FRAME_WIDTH
+        return (
+            np.asarray(frame.get_view_matrix(), dtype=np.float64),
+            2.0 / FRAME_WIDTH, 2.0 / FRAME_HEIGHT,
+            frame.get_scale() / frame.get_focal_distance(),
+            np.asarray(frame.get_implied_camera_location(), dtype=np.float64),
+        )
+
+    def out_of_view(self, leader, planes) -> bool:
+        """
+        Whether every mesh drawn by `leader` is wholly outside the frame, by its bounding box:
+        a city split into parts draws only the parts in front of the camera. Only meshes are
+        left out, and nothing fixed in the frame
+        """
+        from manimlib.mobject.mesh3d import Mesh3D
+        view, fx, fy, k, eye = planes
+        for drawing in (leader.members or [leader]):
+            mob = drawing.mobject
+            if not isinstance(mob, Mesh3D) or mob.uniforms["is_fixed_in_frame"].any():
+                return False
+            low, _, high = mob.get_bounding_box()
+            # Drawn only from so near or so far, see Mesh3D.draw_range: a detailed version of
+            # something near and a lighter one far away
+            if mob.draw_range is not None:
+                distance = float(np.linalg.norm(eye - np.clip(eye, low, high)))
+                if not (mob.draw_range[0] <= distance < mob.draw_range[1]):
+                    continue
+            corners = np.array([[x, y, z, 1.0] for x in (low[0], high[0]) for y in (low[1], high[1]) for z in (low[2], high[2])])
+            v = corners @ view.T
+            w = 1.0 - v[:, 2] * k
+            # A little room, the frame's own width being what the window makes it
+            sx, sy = v[:, 0] * fx * 0.8, v[:, 1] * fy * 0.8
+            if (w <= 0).all() or (sx > w).all() or (sx < -w).all() or (sy > w).all() or (sy < -w).all():
+                continue
+            return False
+        return True
 
     def group(self, drawings: list[Drawing]) -> tuple:
         if not self.may_merge:

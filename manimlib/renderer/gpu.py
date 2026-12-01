@@ -459,10 +459,17 @@ class Gpu(object):
     # The scene's shadow maps and environment
 
     def init_scene_textures(self) -> None:
-        size = (SHADOW_MAP_SIZE, SHADOW_MAP_SIZE, MAX_SHADOWS)
+        self.make_shadow_maps(SHADOW_MAP_SIZE)
+        self._init_other_scene_textures()
+
+    def make_shadow_maps(self, size: int) -> None:
+        """The shadow maps, `size` texels a side"""
+        self.shadow_map_size = int(size)
+        size = (self.shadow_map_size, self.shadow_map_size, MAX_SHADOWS)
         self.shadow_texture = self.device.create_texture(
             size=size, format=SHADOW_FORMAT,
-            usage=wgpu.TextureUsage.RENDER_ATTACHMENT | wgpu.TextureUsage.TEXTURE_BINDING,
+            # Copied into from the maps of what does not move, see Renderer.render_shadows
+            usage=wgpu.TextureUsage.RENDER_ATTACHMENT | wgpu.TextureUsage.TEXTURE_BINDING | wgpu.TextureUsage.COPY_DST,
         )
         self.shadow_view = self.shadow_texture.create_view(dimension=wgpu.TextureViewDimension.d2_array)
         self.shadow_layer_views = [
@@ -471,6 +478,23 @@ class Gpu(object):
             )
             for i in range(MAX_SHADOWS)
         ]
+
+    def set_shadow_map_size(self, size: int) -> None:
+        """
+        Sharper shadows over a bigger scene, or cheaper ones: the shadow maps made again at
+        `size` texels a side, and everything bound to the old ones bound again
+        """
+        if int(size) == getattr(self, "shadow_map_size", None):
+            return
+        self.make_shadow_maps(size)
+        self.frame_bind_group = self.frame_group(self.frame_buffer)
+        self.__dict__.pop("_zoomed_frames", None)
+        self._shadow_frames = []
+        self._reflection_frame = None
+        # Drawn again into the new maps
+        self.shadow_signature = None
+
+    def _init_other_scene_textures(self) -> None:
         # Bound in place of the shadow maps while they are being drawn into, which a pass may
         # not read and write at once
         stand_in = self.device.create_texture(

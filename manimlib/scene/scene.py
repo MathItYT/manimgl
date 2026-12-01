@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import Counter, OrderedDict
+import copy
 import os
 import platform
 import random
@@ -2163,6 +2164,11 @@ class Scene(object):
             return
         self.window.focus()
 
+    def set_shadow_map_size(self, size: int) -> Scene:
+        """Sharper shadows over a big scene, see Camera.set_shadow_map_size"""
+        self.camera.set_shadow_map_size(size)
+        return self
+
     def set_environment(self, image=None, intensity: float = 1.0, rotation: float = 0.0) -> Scene:
         """
         Surroundings for Mesh3D to reflect and be lit by from all round, as an
@@ -2362,10 +2368,18 @@ class SceneState():
         for mob in self.mobjects_to_copies:
             # If it hasn't changed since the last state, just point to the
             # same copy as before
-            if mob in last_m2c and self.unchanged(mob, last_m2c[mob]):
-                self.mobjects_to_copies[mob] = last_m2c[mob]
-            else:
-                self.mobjects_to_copies[mob] = mob.copy()
+            if mob in last_m2c:
+                prev_copy = last_m2c[mob]
+                if self.unchanged(mob, prev_copy):
+                    self.mobjects_to_copies[mob] = prev_copy
+                    continue
+                shared = self._copy_sharing_data(mob, prev_copy)
+                if shared is not None:
+                    self.mobjects_to_copies[mob] = shared
+                    continue
+            mob_copy = mob.copy()
+            self._tag_copy(mob, mob_copy)
+            self.mobjects_to_copies[mob] = mob_copy
 
     def __eq__(self, state: SceneState):
         return all((
@@ -2404,6 +2418,81 @@ class SceneState():
             and not key.startswith("_") and key not in DERIVED_ATTRIBUTES
         }
 
+    @staticmethod
+    def _tag_copy(mob: Mobject, mob_copy: Mobject) -> None:
+        for sm, sm_copy in zip(mob.get_family(), mob_copy.get_family()):
+            sm_copy._state_data_ver = (id(sm.data), sm.data.version)
+            sm_copy._state_unif_ver = (id(sm.uniforms), sm.uniforms.version)
+            sm_copy._state_built_key = getattr(sm, "_built_key", None)
+
+    @staticmethod
+    def _shareable_textures(mob: Mobject) -> bool:
+        return all(src.copy() is src for src in mob.textures.values())
+
+    @classmethod
+    def _copy_sharing_data(cls, mob: Mobject, prev_copy: Mobject) -> Mobject | None:
+        """
+        Fast snapshot copy when a mobject's family structure is unchanged since `prev_copy`:
+        each submobject whose vertex `data` has not changed (e.g. a heavy Mesh3D moved via
+        `set_transform`) shares immutable `data`, `source`, and `textures`, while only
+        submobjects whose points actually changed copy their `data`.
+        """
+        fam1 = mob.get_family()
+        fam_prev = prev_copy.get_family()
+        if len(fam1) != len(fam_prev):
+            return None
+        sentinel = object()
+        for m1, mp in zip(fam1, fam_prev):
+            if (
+                type(m1) is not type(mp)
+                or bool(getattr(m1, "_vfx_effects", None))
+                or bool(getattr(mp, "_vfx_effects", None))
+                or not cls._shareable_textures(m1)
+                or getattr(m1, "_built_key", None) != getattr(mp, "_state_built_key", sentinel)
+            ):
+                return None
+
+        clones = []
+        for m1, mp in zip(fam1, fam_prev):
+            c = copy.copy(m1)
+            c.parents = []
+            c.target = None
+            c.saved_state = None
+            same_data = (id(m1.data), m1.data.version) == getattr(mp, "_state_data_ver", None)
+            c.data = mp.data if same_data else m1.data.copy()
+            if not same_data and hasattr(m1, "source"):
+                c.source = m1.source.copy()
+            c.uniforms = m1.uniforms.copy()
+            c.bounding_box = m1.bounding_box.copy()
+            c.textures = mp.textures
+            c.updaters = list(m1.updaters)
+            for key, val in cls._simple_attributes(m1).items():
+                if isinstance(val, np.ndarray):
+                    setattr(c, key, val.copy())
+            if hasattr(m1, "_transform") and m1._transform is not None:
+                c._transform = m1._transform.copy()
+            c._state_data_ver = (id(m1.data), m1.data.version)
+            c._state_unif_ver = (id(m1.uniforms), m1.uniforms.version)
+            c._state_built_key = getattr(m1, "_built_key", None)
+            clones.append(c)
+
+        id_to_clone = {id(m1): c for m1, c in zip(fam1, clones)}
+        for m1, c in zip(fam1, clones):
+            c.submobjects = [id_to_clone[id(sm)] for sm in m1.submobjects]
+            for sm in c.submobjects:
+                sm.parents = [c]
+            c.family = [id_to_clone[id(sm)] for sm in m1.get_family()]
+            for attr, val in m1.__dict__.items():
+                if isinstance(val, Mobject) and val is not m1:
+                    mapped = id_to_clone.get(id(val))
+                    if mapped is not None:
+                        setattr(c, attr, mapped)
+            for vfx_attr in ("_vfx_group", "_vfx_local"):
+                if hasattr(m1, vfx_attr):
+                    val = getattr(m1, vfx_attr)
+                    setattr(c, vfx_attr, id_to_clone.get(id(val), val))
+        return clones[0]
+
     @classmethod
     def unchanged(cls, mob: Mobject, mob_copy: Mobject) -> bool:
         """Whether mob is still exactly as mob_copy has it"""
@@ -2412,10 +2501,17 @@ class SceneState():
         if len(fam1) != len(fam2):
             return False
         for m1, m2 in zip(fam1, fam2):
-            if type(m1) is not type(m2) or len(m1.updaters) != len(m2.updaters):
+            if (
+                type(m1) is not type(m2)
+                or len(m1.updaters) != len(m2.updaters)
+                or m1.updating_suspended != m2.updating_suspended
+            ):
                 return False
-            for a1, a2 in ((m1.data, m2.data), (m1.uniforms, m2.uniforms)):
-                if a1.array.dtype != a2.array.dtype or not np.array_equal(a1.array, a2.array):
+            if (id(m1.data), m1.data.version) != getattr(m2, "_state_data_ver", None):
+                if m1.data.array.dtype != m2.data.array.dtype or not np.array_equal(m1.data.array, m2.data.array):
+                    return False
+            if (id(m1.uniforms), m1.uniforms.version) != getattr(m2, "_state_unif_ver", None):
+                if m1.uniforms.array.dtype != m2.uniforms.array.dtype or not np.array_equal(m1.uniforms.array, m2.uniforms.array):
                     return False
             attrs1 = cls._simple_attributes(m1)
             attrs2 = cls._simple_attributes(m2)
@@ -2435,6 +2531,46 @@ class SceneState():
     @classmethod
     def restore_mobject(cls, mob: Mobject, mob_copy: Mobject) -> Mobject:
         """Puts mob back as mob_copy has it, exactly"""
+        if cls.unchanged(mob, mob_copy):
+            return mob
+        fam1 = mob.get_family()
+        fam2 = mob_copy.get_family()
+        sentinel = object()
+        if len(fam1) == len(fam2) and all(
+            type(m1) is type(m2)
+            and not bool(getattr(m1, "_vfx_effects", None))
+            and not bool(getattr(m2, "_vfx_effects", None))
+            and cls._shareable_textures(m2)
+            and getattr(m1, "_built_key", None) == getattr(m2, "_state_built_key", sentinel)
+            for m1, m2 in zip(fam1, fam2)
+        ):
+            for sm, sm_copy in zip(fam1, fam2):
+                if (id(sm.data), sm.data.version) != getattr(sm_copy, "_state_data_ver", None):
+                    if (
+                        len(sm.data) != len(sm_copy.data)
+                        or sm.data.dtype != sm_copy.data.dtype
+                        or not np.array_equal(sm.data.array, sm_copy.data.array)
+                    ):
+                        sm.set_data(sm_copy.data)
+                        sm.data[:] = sm_copy.data.array
+                    sm_copy._state_data_ver = (id(sm.data), sm.data.version)
+                if (id(sm.uniforms), sm.uniforms.version) != getattr(sm_copy, "_state_unif_ver", None):
+                    sm.set_uniforms(sm_copy.uniforms)
+                    sm_copy._state_unif_ver = (id(sm.uniforms), sm.uniforms.version)
+                sm.bounding_box[:] = sm_copy.bounding_box
+                sm._needs_new_bounding_box = sm_copy._needs_new_bounding_box
+                sm.pointlike_uniform_keys = sm_copy.pointlike_uniform_keys
+                sm.shader_file = sm_copy.shader_file
+                sm.texture_filter = sm_copy.texture_filter
+                sm.depth_test = sm_copy.depth_test
+                sm.updating_suspended = sm_copy.updating_suspended
+                sm.updaters = list(sm_copy.updaters)
+                for key, value in cls._simple_attributes(sm_copy).items():
+                    setattr(sm, key, value.copy() if isinstance(value, np.ndarray) else value)
+                if hasattr(sm_copy, "_transform"):
+                    sm._transform = None if sm_copy._transform is None else sm_copy._transform.copy()
+            return mob
+
         mob.become(mob_copy, match_updaters=True)
         for sm, sm_copy in zip(mob.get_family(), mob_copy.get_family()):
             for key, value in cls._simple_attributes(sm_copy).items():
@@ -2448,6 +2584,7 @@ class SceneState():
             if len(sm.data) == len(sm_copy.data) and sm.data.dtype == sm_copy.data.dtype:
                 if not np.array_equal(sm.data.array, sm_copy.data.array):
                     sm.data[:] = sm_copy.data.array
+        cls._tag_copy(mob, mob_copy)
         return mob
 
 

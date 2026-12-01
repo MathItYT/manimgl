@@ -559,7 +559,15 @@ class Camera(object):
         has_reflective = lit_scene and any(
             m.material.metallic > 0.02 or m.material.roughness < 0.78 for m in meshes
         )
-        self.reflection_meshes = meshes if has_reflective else []
+        self.reflection_meshes = [m for m in meshes if getattr(m, "reflected", True)] if has_reflective else []
+
+    def set_shadow_map_size(self, size: int) -> None:
+        """
+        How many texels a side the shadow maps have: more for sharp shadows over a big scene,
+        a city say, at some cost; 1024 unless set
+        """
+        self.gpu.set_shadow_map_size(size)
+        self.renderer._shadow_signature = None
 
     def set_environment(
         self,
@@ -604,7 +612,8 @@ class Camera(object):
         self.gpu.shadow_casters = casters
         self.gpu.shadow_signature = (
             uniforms["shadow_matrices"].tobytes(),
-            tuple((id(m), m.data.version) for m in casters),
+            # A mesh moved by its transform, see Mesh3D.set_transform, casts its shadow elsewhere
+            tuple((id(m), m.data.version, m.uniforms.version) for m in casters),
         )
         self.gpu.reflection_meshes = refl_meshes
 
