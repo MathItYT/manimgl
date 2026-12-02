@@ -1410,9 +1410,6 @@ class CiudadProcedural(ThreeDScene):
 
     def build_world(self):
         """La ciudad, el cielo, el sol, el aire y el auto al comienzo de su camino"""
-        import sys
-        # ciudad.py está junto a este archivo, que manimgl no pone en sys.path
-        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         import ciudad
         self.set_shadow_map_size(4096)
         city = ciudad.City(blocks=self.blocks, seed=self.seed)

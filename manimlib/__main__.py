@@ -12,12 +12,14 @@ from manimlib.window import Window
 from IPython.terminal.embed import KillEmbedded
 
 import os
+import sys
 import time
 import traceback
 
 from manimlib.logger import log
 from manimlib.scene.scene import ReloadScene
 
+sys.path.insert(0, os.getcwd())
 
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
