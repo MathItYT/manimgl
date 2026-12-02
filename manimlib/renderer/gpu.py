@@ -186,18 +186,21 @@ def preferred_device_limits(adapter) -> dict:
     """
     Request higher buffer limits supported by `adapter` (up to 1 GiB) so large 3D scenes
     don't exceed WebGPU's conservative 256 MiB / 128 MiB browser defaults.
+
+    Uses snake_case keys because `wgpu`'s `js_webgpu` backend converts snake_case (not
+    kebab-case) to camelCase for JS `requestDevice`, while `wgpu_native` accepts both.
     """
     limits = getattr(adapter, "limits", None)
     if not limits:
         return {}
     out = {}
-    for key, target in (
-        ("max-buffer-size", 1024 * 1024 * 1024),
-        ("max-storage-buffer-binding-size", 1024 * 1024 * 1024),
+    for read_key, req_key, target in (
+        ("max-buffer-size", "max_buffer_size", 1024 * 1024 * 1024),
+        ("max-storage-buffer-binding-size", "max_storage_buffer_binding_size", 1024 * 1024 * 1024),
     ):
-        supported = limits.get(key)
+        supported = limits.get(read_key)
         if isinstance(supported, (int, float)) and supported > 0:
-            out[key] = int(min(supported, target)) & ~3
+            out[req_key] = int(min(supported, target)) & ~3
     return out
 
 
