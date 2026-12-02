@@ -28,6 +28,7 @@ def find_file(
     directories: Iterable[str] | None = None,
     extensions: Iterable[str] | None = None
 ) -> Path:
+    file_name = str(file_name)
     # Check if this is a file online first, and if so, download
     # it to the configured downloads directory
     if validators.url(file_name):
@@ -45,13 +46,18 @@ def find_file(
     if os.path.exists(file_name):
         return Path(file_name)
 
-    # Otherwise look in local file system
-    directories = directories or [""]
-    extensions = extensions or [""]
+    # Otherwise look in local file system (including /assets and ./assets when present)
+    search_dirs = list(directories) if directories else [""]
+    for extra_dir in ("", "/assets", "assets"):
+        if extra_dir not in search_dirs and (extra_dir == "" or os.path.isdir(extra_dir)):
+            search_dirs.append(extra_dir)
+    search_exts = list(extensions) if extensions else [""]
+    if "" not in search_exts:
+        search_exts.append("")
     possible_paths = (
         Path(directory, file_name + extension)
-        for directory in directories
-        for extension in extensions
+        for directory in search_dirs
+        for extension in search_exts
     )
     for path in possible_paths:
         if path.exists():

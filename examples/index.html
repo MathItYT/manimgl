@@ -1928,7 +1928,9 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
         .filter(name => typeof name === "string" && name.toLowerCase().endsWith(".py"))
         .map(name => name.slice(0, -3));
       await pyodide.runPythonAsync(`
-import importlib, sys
+import importlib, os, sys
+if os.path.isdir(${JSON.stringify(ASSET_DIR)}):
+    os.chdir(${JSON.stringify(ASSET_DIR)})
 if ${JSON.stringify(ASSET_DIR)} not in sys.path:
     sys.path.insert(0, ${JSON.stringify(ASSET_DIR)})
 for _m in ${JSON.stringify(modNames)}:
@@ -2086,7 +2088,9 @@ _exec_before = {
     and value is not Scene
 }
 
-import importlib, sys
+import importlib, os, sys
+if os.path.isdir(${JSON.stringify(ASSET_DIR)}):
+    os.chdir(${JSON.stringify(ASSET_DIR)})
 if ${JSON.stringify(ASSET_DIR)} not in sys.path:
     sys.path.insert(0, ${JSON.stringify(ASSET_DIR)})
 importlib.invalidate_caches()
