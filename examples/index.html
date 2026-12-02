@@ -1,268 +1,430 @@
-<!DOCTYPE html>
-<html lang="es">
-
+<!doctype html>
+<html lang="en">
 <head>
-  <meta charset="UTF-8">
-
-  <meta
-    name="viewport"
-    content="width=device-width, initial-scale=1.0"
-  >
-
-  <title>Manim — Neural Network Demo</title>
-
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ManimGL — Monaco Web Editor</title>
   <script src="./coi-serviceworker.js"></script>
-
   <style>
-    * {
-      box-sizing: border-box;
-    }
+    :root { color-scheme: dark; --bg:#0b0e14; --panel:#111620; --line:#252c38; --text:#e5e7eb; --muted:#8e9aae; --accent:#477dff; }
+    * { box-sizing:border-box; }
+    html, body { margin:0; width:100%; height:100%; background:var(--bg); color:var(--text); font-family:Inter,system-ui,sans-serif; overflow:hidden; }
+    body { display:flex; flex-direction:column; }
+    #toolbar { height:48px; min-height:48px; display:flex; align-items:center; gap:10px; padding:7px 10px; background:var(--panel); border-bottom:1px solid var(--line); }
+    button { border:0; border-radius:6px; padding:7px 13px; background:#2b3342; color:#fff; font-weight:600; cursor:pointer; }
+    button.primary { background:var(--accent); }
+    .toolbar-option { display:flex; align-items:center; gap:5px; color:var(--muted); font-size:12px; white-space:nowrap; }
+    .toolbar-option input { accent-color:var(--accent); }
+    button:disabled { opacity:.45; cursor:default; }
+    #status { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--muted); font:12px monospace; }
+    #main { flex:1; min-height:0; display:grid; grid-template-columns:minmax(380px, 46%) 1fr; }
+    #editor-wrap { min-width:0; min-height:0; border-right:1px solid var(--line); position:relative; }
+    #editor { position:absolute; inset:0; }
+    #preview-wrap { min-width:0; min-height:0; display:flex; flex-direction:column; }
+    #preview { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:16px; }
+    /* The stage is what goes full screen. The canvas inside it is sized only through its
+       width and height attributes (see fitCanvas), never by CSS width or height, and
+       flex:none keeps the layout from squeezing it either. Its only CSS sizing is the zoom
+       undoing the display's scale factor, set from script. */
+    #canvas-stage { width:100%; height:100%; min-width:0; min-height:0; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+    #canvas-stage:fullscreen { background:#000; }
+    #manim-canvas { display:block; flex:none; outline:none; touch-action:none; background:#000; }
+    #web-code { max-height:28%; overflow:auto; margin:0 12px 12px; padding:10px; border:1px solid var(--line); border-radius:7px; background:#0e121a; color:#aeb9ca; font:11px/1.45 ui-monospace,monospace; white-space:pre-wrap; }
+    #errors { max-height:25%; overflow:auto; margin:0 12px 12px; padding:10px; border:1px solid #512b36; border-radius:7px; background:#1b1015; color:#ff9cac; font:12px/1.45 ui-monospace,monospace; white-space:pre-wrap; display:none; }
+    #loading { position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; background:rgba(4,6,10,.82); }
+    #loading-box { padding:18px 24px; border:1px solid #30394a; border-radius:9px; background:#151b27; font:13px monospace; }
+    .label { color:#667287; font:11px monospace; margin:0 12px 5px; }
+    /* ============================================================
+       PANELES LATERALES (Proyectos, Assets, Dependencias, Fuentes)
+       ============================================================ */
 
-    html,
-    body {
-      margin: 0;
-      width: 100%;
-      height: 100%;
-      background: #0b0e14;
-      color: #e5e7eb;
-      font-family:
-        Inter,
-        system-ui,
-        -apple-system,
-        BlinkMacSystemFont,
-        "Segoe UI",
-        sans-serif;
-    }
-
-    body {
-      display: flex;
+    /* --- PANEL: PROYECTOS --- */
+    #projects-panel {
+      position: fixed;
+      z-index: 2147483647;
+      top: 56px;
+      left: 8px;
+      bottom: 8px;
+      width: min(310px, calc(100% - 16px));
+      display: none;
       flex-direction: column;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(17, 22, 32, .99);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, .4);
       overflow: hidden;
     }
-
-    #toolbar {
-      height: 48px;
-      min-height: 48px;
-
+    #projects-panel.open { display: flex; }
+    #projects-header {
+      flex-shrink: 0;
       display: flex;
       align-items: center;
-
-      gap: 12px;
-
-      padding: 7px 12px;
-
-      background: #111620;
-      border-bottom: 1px solid #252c38;
+      gap: 8px;
+      padding: 9px;
+      border-bottom: 1px solid var(--line);
     }
-
-    #upload-button {
-      border: 0;
-      border-radius: 7px;
-
-      padding: 7px 13px;
-
-      background: #477dff;
-      color: white;
-
-      font-size: 13px;
-      font-weight: 600;
-
+    #projects-title { flex: 1; font-size: 13px; font-weight: 700; }
+    #projects-actions {
+      flex-shrink: 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 8px;
+      border-bottom: 1px solid var(--line);
+    }
+    #projects-actions button { flex: 1; min-width: 75px; }
+    #projects-list {
+      flex: 1 1 0%;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto !important;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+      padding: 7px;
+    }
+    .project-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px;
+      margin-bottom: 4px;
+      border: 1px solid transparent;
+      border-radius: 6px;
       cursor: pointer;
     }
-
-    #upload-button:hover {
-      filter: brightness(1.1);
+    .project-item:hover { background: #1b2230; }
+    .project-item.active {
+      border-color: #3558a5;
+      background: #182541;
     }
-
-    #file-input {
-      display: none;
-    }
-
-    #status {
-      min-width: 0;
-      flex: 1;
-
+    .project-info { flex: 1; min-width: 0; }
+    .project-name {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-
-      font-family: monospace;
       font-size: 12px;
-
-      color: #8e9aae;
+      font-weight: 600;
+    }
+    .project-meta { margin-top: 4px; color: var(--muted); font: 10px ui-monospace, monospace; }
+    .project-item button { padding: 4px 6px; font-size: 10px; }
+    #projects-panel .project-empty {
+      padding: 20px 10px;
+      text-align: center;
+      color: var(--muted);
+      font: 12px/1.5 ui-monospace, monospace;
     }
 
-    #content {
-      flex: 1;
-
-      min-height: 0;
-
-      display: flex;
-
+    /* --- PANEL: ASSETS --- */
+    #assets-panel {
+      position: fixed;
+      z-index: 2147483647;
+      top: 56px;
+      left: 8px;
+      bottom: 8px;
+      width: 270px;
+      display: none;
+      flex-direction: column;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(17, 22, 32, .98);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, .35);
       overflow: hidden;
     }
-
-    #sidebar {
-      width: 300px;
-      min-width: 300px;
-
-      padding: 16px;
-
-      background: #0e121a;
-
-      border-right: 1px solid #252c38;
-
-      overflow-y: auto;
+    #assets-panel.open { display: flex; }
+    #assets-header {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px;
+      border-bottom: 1px solid var(--line);
     }
-
-    .section-title {
-      margin-bottom: 10px;
-
-      font-size: 12px;
-      font-weight: 700;
-
-      color: #aeb9ca;
-
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
+    #assets-title { flex: 1; font-size: 12px; font-weight: 700; }
+    #assets-list {
+      flex: 1 1 0%;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto !important;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+      padding: 7px;
     }
-
-    #preview {
-      width: 100%;
-      aspect-ratio: 1;
-
+    .asset-empty {
+      padding: 20px 10px;
+      text-align: center;
+      color: var(--muted);
+      font: 12px/1.5 ui-monospace, monospace;
+    }
+    .asset-item {
+      display: grid;
+      grid-template-columns: 48px 1fr auto;
+      gap: 8px;
+      align-items: center;
+      padding: 6px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .asset-item:hover { background: #1b2230; }
+    .asset-preview {
+      width: 48px;
+      height: 36px;
       display: flex;
       align-items: center;
       justify-content: center;
-
       overflow: hidden;
-
-      border: 1px solid #293243;
-      border-radius: 9px;
-
-      background: #121722;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: #0b0e14;
+      color: var(--muted);
+      font-size: 18px;
+      flex-shrink: 0;
     }
-
-    #preview img {
+    .asset-preview img,
+    .asset-preview video {
       width: 100%;
       height: 100%;
-
-      object-fit: contain;
-
-      display: none;
+      object-fit: cover;
+      display: block;
     }
-
-    #preview-placeholder {
-      padding: 25px;
-
-      text-align: center;
-
-      color: #596579;
-
-      font-size: 12px;
-      line-height: 1.5;
-    }
-
-    #results {
-      margin-top: 16px;
-
-      display: flex;
-      flex-direction: column;
-
-      gap: 8px;
-    }
-
-    .prediction {
-      display: grid;
-
-      grid-template-columns:
-        25px
-        minmax(0, 1fr)
-        auto;
-
-      gap: 7px;
-
-      align-items: center;
-
-      font-size: 12px;
-    }
-
-    .prediction-rank {
-      color: #5e6b7f;
-      font-family: monospace;
-    }
-
-    .prediction-label {
+    .asset-name {
+      min-width: 0;
       overflow: hidden;
-
       text-overflow: ellipsis;
       white-space: nowrap;
+      font: 11px ui-monospace, monospace;
     }
-
-    .prediction-probability {
-      color: #91adff;
-      font-family: monospace;
+    .asset-type {
+      margin-top: 3px;
+      color: var(--muted);
+      font: 10px ui-monospace, monospace;
     }
-
-    #canvas-container {
-      flex: 1;
-
-      min-width: 0;
-      min-height: 0;
-
+    .asset-actions {
       display: flex;
+      gap: 4px;
+    }
+    .asset-actions button {
+      padding: 4px 6px;
+      font-size: 10px;
+    }
+    #asset-input { display: none; }
+    #assets-panel.drop-active {
+      border: 2px dashed var(--accent);
+      background: rgba(71, 125, 255, .10);
+    }
+    #assets-drop-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      display: none;
       align-items: center;
       justify-content: center;
+      pointer-events: none;
+      background: rgba(71, 125, 255, .10);
+      border: 2px dashed var(--accent);
+      color: #fff;
+      font: 600 13px ui-monospace, monospace;
+    }
+    #assets-panel.drop-active #assets-drop-overlay { display: flex; }
 
+    /* --- PANEL: DEPENDENCIAS --- */
+    #dependencies-panel {
+      position: fixed;
+      z-index: 2147483647;
+      top: 56px;
+      left: 8px;
+      bottom: 8px;
+      width: min(390px, calc(100% - 16px));
+      display: none;
+      flex-direction: column;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(17, 22, 32, .99);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, .4);
       overflow: hidden;
     }
-
-    #manim-canvas {
-      display: block;
-
-      object-fit: contain;
-
-      outline: none;
-    }
-
-    #loading {
-      position: fixed;
-
-      inset: 0;
-
-      z-index: 100;
-
-      display: none;
-
+    #dependencies-panel.open { display: flex; }
+    #dependencies-header {
+      flex-shrink: 0;
+      display: flex;
       align-items: center;
-      justify-content: center;
-
-      background: rgba(4, 6, 10, 0.72);
+      gap: 8px;
+      padding: 9px;
+      border-bottom: 1px solid var(--line);
     }
-
-    #loading-box {
-      padding: 18px 24px;
-
-      border-radius: 9px;
-
-      border: 1px solid #30394a;
-
-      background: #151b27;
-
-      font-family: monospace;
-      font-size: 13px;
+    #dependencies-title { flex: 1; font-size: 13px; font-weight: 700; }
+    #dependencies-description {
+      flex-shrink: 0;
+      padding: 10px;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.5;
     }
+    #dependencies-form {
+      flex-shrink: 0;
+      display: flex;
+      gap: 6px;
+      padding: 8px;
+    }
+    #dependency-name {
+      flex: 1;
+      min-width: 0;
+      padding: 8px;
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      background: #0b0e14;
+      color: var(--text);
+    }
+    #dependency-no-deps-option {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 10px 10px;
+      color: var(--muted);
+      font-size: 11px;
+      cursor: pointer;
+    }
+    #dependency-no-deps { margin: 0; accent-color: var(--accent); }
+    #dependencies-status {
+      flex-shrink: 0;
+      max-height: 90px; /* Evita que errores largos de pip colapsen la lista */
+      overflow-y: auto;
+      word-break: break-word;
+      padding: 0 10px 8px;
+      color: var(--muted);
+      font: 11px/1.4 ui-monospace, monospace;
+    }
+    #dependencies-list {
+      flex: 1 1 0%;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto !important;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+      padding: 7px;
+    }
+    .dependency-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px;
+      border-bottom: 1px solid var(--line);
+      font: 11px ui-monospace, monospace;
+    }
+    .dependency-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .dependency-state { color: var(--muted); }
+    .dependency-item button { padding: 4px 7px; font-size: 10px; flex-shrink: 0; }
 
+    /* --- PANEL: FUENTES --- */
+    #fonts-panel {
+      position: fixed;
+      z-index: 2147483647;
+      top: 56px;
+      right: 8px;
+      bottom: 8px;
+      width: min(390px, calc(100% - 16px));
+      display: none;
+      flex-direction: column;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(17, 22, 32, .99);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, .4);
+      overflow: hidden;
+    }
+    #fonts-panel.open { display: flex; }
+    #fonts-header {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px;
+      border-bottom: 1px solid var(--line);
+    }
+    #fonts-title { flex: 1; font-size: 13px; font-weight: 700; }
+    #fonts-summary {
+      flex-shrink: 0;
+      padding: 8px 10px 0;
+      color: var(--muted);
+      font: 11px/1.4 ui-monospace, monospace;
+    }
+    #fonts-search {
+      flex-shrink: 0;
+      margin: 8px;
+      padding: 8px;
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      background: #0b0e14;
+      color: var(--text);
+    }
+    #fonts-list {
+      flex: 1 1 0%;
+      min-height: 0;
+      overflow-x: hidden;
+      overflow-y: auto !important;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+      padding: 4px 8px;
+    }
+    .catalog-font {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 5px;
+      border-radius: 5px;
+      font: 11px ui-monospace, monospace;
+      cursor: pointer;
+    }
+    .catalog-font:hover { background: #1b2230; }
+    .catalog-font input { accent-color: var(--accent); flex-shrink: 0; }
+    .catalog-font span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .catalog-font small { color: var(--muted); flex-shrink: 0; }
+    #fonts-actions {
+      flex-shrink: 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 9px;
+      border-top: 1px solid var(--line);
+      background: var(--panel);
+    }
+    #fonts-actions button { flex: 1; min-width: 105px; }
+    #fonts-panel.drop-active {
+      border: 2px dashed var(--accent);
+      background: rgba(71, 125, 255, .10);
+    }
+    #assets-panel.drop-active {
+      border:2px dashed var(--accent);
+      background:rgba(71,125,255,.10);
+    }
+    #assets-drop-overlay {
+      position:absolute;
+      inset:0;
+      z-index:2;
+      display:none;
+      align-items:center;
+      justify-content:center;
+      pointer-events:none;
+      background:rgba(71,125,255,.10);
+      border:2px dashed var(--accent);
+      color:#fff;
+      font:600 13px ui-monospace,monospace;
+    }
+    #assets-panel.drop-active #assets-drop-overlay { display:flex; }
+    #editor-wrap { overflow:hidden; }
 
-    @media (max-width: 800px) {
-      body { overflow:auto; }
+    @media (max-width: 900px) {
+      html, body { overflow:hidden; }
 
       #toolbar {
         height:auto;
         min-height:48px;
         flex-wrap:wrap;
-        gap:8px;
-        padding:8px;
+        gap:7px;
+        padding:7px;
       }
 
       #status {
@@ -270,2404 +432,2409 @@
         order:3;
       }
 
-      #content {
+      #main {
+        display:flex;
         flex-direction:column;
-        overflow:auto;
+        overflow:hidden;
       }
 
-      #sidebar {
+      #editor-wrap {
         width:100%;
-        min-width:0;
+        height:55%;
+        min-height:280px;
         flex:none;
-        padding:12px;
         border-right:0;
-        border-bottom:1px solid #252c38;
+        border-bottom:1px solid var(--line);
+      }
+
+      #preview-wrap {
+        width:100%;
+        min-height:0;
+        flex:1;
       }
 
       #preview {
-        width:min(100%, 420px);
-        margin:0 auto;
+        padding:10px;
       }
 
-      #canvas-container {
-        width:100%;
-        min-height:55vh;
-        padding:12px;
-        flex:none;
-      }
+      #web-code { max-height:24%; }
+      #errors { max-height:24%; }
 
-    }
-
-    @media (max-width: 480px) {
-      #toolbar { padding:7px; }
-
-      #upload-button {
-        flex:1;
-        min-width:0;
-      }
-
-      #sidebar { padding:10px; }
-
-      #preview { width:100%; }
-
-      #canvas-container {
-        min-height:45vh;
-        padding:8px;
+      #assets-panel {
+        width:min(320px, calc(100% - 16px));
       }
     }
+
+    @media (max-width: 600px) {
+      #toolbar button {
+        padding:7px 9px;
+        font-size:12px;
+      }
+
+      #editor-wrap {
+        height:50%;
+        min-height:240px;
+      }
+
+      #preview { padding:6px; }
+
+      #web-code,
+      #errors {
+        margin-left:6px;
+        margin-right:6px;
+        margin-bottom:6px;
+      }
+
+      #assets-panel {
+        top:56px;
+        left:6px;
+        bottom:6px;
+        width:calc(100% - 12px);
+      }
+
+      #projects-panel,
+      #dependencies-panel,
+      #fonts-panel {
+        top:56px;
+        left:6px;
+        right:6px;
+        bottom:6px;
+        width:auto;
+      }
+    }
+    /* The line of code the scene's timeline is at, see manimlib/scene/timeline.py */
+    .timeline-line { background: rgba(255, 0, 51, 0.14); }
+    .timeline-gutter { background: #FF0033; width: 4px !important; margin-left: 4px; }
   </style>
 </head>
-
-
 <body>
-
   <div id="toolbar">
+    <button id="run" class="primary" disabled title="Run, carrying on from the moment the last run had got to">▶ Run</button>
+    <button id="run-fresh" disabled title="Run from the start">⏮ Restart</button>
+    <button id="fullscreen" disabled title="Show the canvas full screen (Esc to leave)">⛶ Full Screen</button>
+    <button id="stop" disabled>■ Stop</button>
+    <button id="lint-code" title="Check Python code for errors and warnings">Lint</button>
+    <button id="format-code" title="Format Python code with Black">Format</button>
+    <button id="format">Convert to Web</button>
+    <button id="projects-toggle">Projects</button>
+    <button id="assets-toggle">Assets</button>
+    <button id="fonts-toggle">Fonts</button>
+    <button id="dependencies-toggle">Dependencies</button>
+    <div id="status">Initializing Pyodide…</div>
+  </div>
+  <div id="main">
 
-    <button id="upload-button">
-      Subir imagen
-    </button>
-
-    <input
-      id="file-input"
-      type="file"
-      accept="image/png,image/jpeg,image/webp"
-    >
-
-    <div id="status">
-      Inicializando...
+    <section id="editor-wrap">
+      <div id="editor"></div>
+      <input id="asset-input" type="file" multiple
+        accept="image/*,video/*,audio/*,.svg,.json,.txt,.csv,.ttf,.otf,.woff,.woff2">
+    </section>
+    <section id="preview-wrap">
+      <div id="preview"><div id="canvas-stage"><canvas id="manim-canvas" width="1920" height="1080" tabindex="0"></canvas></div></div>
+      <div class="label">Generated Web Code</div>
+      <pre id="web-code"></pre>
+      <pre id="errors"></pre>
+    </section>
+  </div>
+    <div id="projects-panel" aria-label="Python Projects">
+      <div id="projects-header">
+        <div id="projects-title">Python Projects</div>
+        <button id="projects-close" title="Close">×</button>
+      </div>
+      <div id="projects-actions">
+        <button id="project-new" class="primary">＋ New</button>
+        <button id="project-rename">Rename</button>
+        <button id="project-delete">Delete</button>
+      </div>
+      <div id="projects-list"></div>
     </div>
-
-  </div>
-
-
-  <div id="content">
-
-    <aside id="sidebar">
-
-      <div class="section-title">
-        Entrada
+    <div id="dependencies-panel" aria-label="Python Dependencies">
+      <div id="dependencies-header">
+        <div id="dependencies-title">Python Dependencies</div>
+        <button id="dependencies-close" title="Close">×</button>
       </div>
-
-      <div id="preview">
-
-        <img
-          id="preview-image"
-          alt="Imagen"
-        >
-
-        <div id="preview-placeholder">
-          Sube una fotografía para que
-          SqueezeNet la clasifique.
-        </div>
-
-      </div>
-
-
-      <div
-        class="section-title"
-        style="margin-top: 18px;"
-      >
-        Top 5
-      </div>
-
-      <div id="results"></div>
-
-    </aside>
-
-
-    <main id="canvas-container">
-
-      <canvas
-        id="manim-canvas"
-        width="1920"
-        height="1080"
-      ></canvas>
-
-    </main>
-
-  </div>
-
-
-  <div id="loading">
-
-    <div id="loading-box">
-      Cargando...
+      <div id="dependencies-description">Install PyPI packages with micropip. Package names are saved in this browser and automatically reinstalled when the editor opens.</div>
+      <form id="dependencies-form">
+        <input id="dependency-name" type="text" autocomplete="off" spellcheck="false" placeholder="Package name (e.g. networkx)" aria-label="Python package name" required>
+        <button id="dependency-install" class="primary" type="submit">Install</button>
+      </form>
+      <label id="dependency-no-deps-option" title="Install only the requested package; its dependencies will not be installed automatically.">
+        <input id="dependency-no-deps" type="checkbox">
+        Install without dependencies
+      </label>
+      <div id="dependencies-status" role="status">Installed dependencies will appear here.</div>
+      <div id="dependencies-list"></div>
     </div>
-
-  </div>
-
-
-  <!-- ============================================================
-       ONNX RUNTIME WEB
-       ============================================================ -->
-
-  <script
-    src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/ort.min.js"
-  ></script>
-
-  <!-- ============================================================
-       ESCENA PYTHON
-       ============================================================ -->
-
-  <script
-    type="text/plain"
-    id="neural-network-scene"
-  >
-
-from manimlib import *
-import numpy as np
-
-
-class NeuralNetworkDemoScene(Scene):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.prediction_data = prediction_data
-
-
-    async def construct(self):
-
-        self.camera.background_rgba = (
-            color_to_rgba(
-                "#080b12",
-                1.0
-            )
-        )
-
-
-        predictions = (
-            self.prediction_data
-            .get(
-                "predictions",
-                []
-            )
-        )
-
-
-        # ---------------------------------------------------------
-        # TITLE
-        # ---------------------------------------------------------
-
-        title = Text.create(
-            "Una red neuronal clasifica una imagen"
-        )
-
-        title.scale(0.68)
-
-        title.to_edge(
-            UP,
-            buff=0.32
-        )
-
-        self.add(title)
-
-
-        subtitle = Text.create(
-            "SqueezeNet 1.1 · ImageNet"
-        )
-
-        subtitle.scale(0.34)
-
-        subtitle.set_color(
-            "#7f8ba0"
-        )
-
-        subtitle.next_to(
-            title,
-            DOWN,
-            buff=0.10
-        )
-
-        self.add(subtitle)
-
-
-        # ---------------------------------------------------------
-        # LAYERS
-        # ---------------------------------------------------------
-
-        layer_x = [
-            -5.7,
-            -3.0,
-            -0.3,
-            2.4,
-            5.0
-        ]
-
-        layer_counts = [
-            5,
-            7,
-            9,
-            7,
-            5
-        ]
-
-
-        layers = []
-
-
-        for x, count in zip(
-            layer_x,
-            layer_counts
-        ):
-
-            nodes = VGroup()
-
-
-            ys = np.linspace(
-                -2.0,
-                2.0,
-                count
-            )
-
-
-            for y in ys:
-
-                node = Circle(
-                    radius=0.105
-                )
-
-                node.set_fill(
-                    "#18243b",
-                    opacity=1
-                )
-
-                node.set_stroke(
-                    "#6f8fd8",
-                    width=2
-                )
-
-                node.move_to(
-                    np.array([
-                        x,
-                        y,
-                        0
-                    ])
-                )
-
-                nodes.add(node)
-
-
-            layers.append(nodes)
-
-            self.add(nodes)
-
-
-        # ---------------------------------------------------------
-        # CONNECTIONS
-        # ---------------------------------------------------------
-
-        connections = VGroup()
-
-
-        for left, right in zip(
-            layers[:-1],
-            layers[1:]
-        ):
-
-            for a in left:
-
-                for b in right:
-
-                    line = Line(
-                        a.get_center(),
-                        b.get_center()
-                    )
-
-                    line.set_stroke(
-                        "#28344b",
-                        width=0.7,
-                        opacity=0.35
-                    )
-
-                    connections.add(
-                        line
-                    )
-
-
-        self.add(connections)
-
-
-        # ---------------------------------------------------------
-        # LABELS
-        # ---------------------------------------------------------
-
-        labels = [
-            "entrada",
-            "features",
-            "features",
-            "features",
-            "clases"
-        ]
-
-
-        for x, label in zip(
-            layer_x,
-            labels
-        ):
-
-            text = Text.create(
-                label
-            )
-
-            text.scale(0.28)
-
-            text.set_color(
-                "#78859a"
-            )
-
-            text.move_to(
-                np.array([
-                    x,
-                    -2.65,
-                    0
-                ])
-            )
-
-            self.add(text)
-
-
-        # ---------------------------------------------------------
-        # ACTIVATION
-        # ---------------------------------------------------------
-
-        if layers:
-
-            activation = Dot(
-                radius=0.085
-            )
-
-            activation.set_color(
-                "#ffffff"
-            )
-
-            activation.move_to(
-                layers[0][2]
-            )
-
-            self.add(
-                activation
-            )
-
-
-            for left, right in zip(layers[:-1], layers[1:]):
-                for _ in range(1):
-                    target = right[len(right) // 2]
-
-                    await self.play_async(
-                        MoveAlongPath(
-                            activation,
-                            Line(
-                                activation.get_center(),
-                                target.get_center(),
-                            ),
-                        ),
-                        run_time=0.25,
-                    )
-
-
-        # ---------------------------------------------------------
-        # PREDICTIONS
-        # ---------------------------------------------------------
-
-        panel = RoundedRectangle(
-            width=5.7,
-            height=3.0,
-            corner_radius=0.16
-        )
-
-        panel.set_fill(
-            "#101722",
-            opacity=1
-        )
-
-        panel.set_stroke(
-            "#344158",
-            width=1.5
-        )
-
-        panel.to_corner(
-            UR,
-            buff=0.30
-        )
-
-        self.add(panel)
-
-
-        prediction_title = Text.create(
-            "Predicción"
-        )
-
-        prediction_title.scale(
-            0.40
-        )
-
-        prediction_title.set_color(
-            "#b8c5da"
-        )
-
-        prediction_title.move_to(
-            panel.get_top()
-            + DOWN * 0.40
-        )
-
-        self.add(
-            prediction_title
-        )
-
-
-        rows = VGroup()
-
-
-        for i, prediction in enumerate(
-            predictions[:5]
-        ):
-
-            label = str(
-                prediction.get(
-                    "label",
-                    "?"
-                )
-            )
-
-            probability = float(
-                prediction.get(
-                    "probability",
-                    0
-                )
-            )
-
-
-            row = Text.create(
-                f"{i + 1}. "
-                f"{label}   "
-                f"{probability * 100:.2f}%"
-            )
-
-            row.scale(0.27)
-
-            row.set_color(
-                "#ffffff"
-                if i == 0
-                else "#7f8ba0"
-            )
-
-            rows.add(row)
-
-
-        if len(rows) > 0:
-
-            rows.arrange(
-                DOWN,
-                aligned_edge=LEFT,
-                buff=0.16
-            )
-
-            rows.move_to(
-                panel.get_center()
-                + DOWN * 0.05
-            )
-
-            self.add(rows)
-
-
-        # ---------------------------------------------------------
-        # FOOTER
-        # ---------------------------------------------------------
-
-        footer = Text.create(
-            "imagen; convoluciones; representación; probabilidades"
-        )
-
-        footer.scale(0.29)
-
-        footer.set_color(
-            "#69758a"
-        )
-
-        footer.to_edge(
-            DOWN,
-            buff=0.28
-        )
-
-        self.add(
-            footer
-        )
-
-
-        await self.wait_async(
-            1
-        )
-  </script>
-
-  
-  <!-- ============================================================
-  MANIM BROWSER RUNTIME
-  ============================================================ -->
-  
+    <div id="fonts-panel" aria-label="Font Catalog">
+      <div id="fonts-header">
+        <div id="fonts-title">Fonts</div>
+        <button id="fonts-close" title="Close">×</button>
+      </div>
+      <div id="fonts-summary">Loading font catalog…</div>
+      <input id="fonts-search" type="search" placeholder="Search fonts…" aria-label="Search fonts">
+      <div id="fonts-list"></div>
+      <div id="fonts-actions">
+        <button id="fonts-load-selected" class="primary">Load Selected</button>
+        <button id="fonts-load-all">Load Entire Catalog</button>
+      </div>
+    </div>
+    <div id="assets-panel">
+      <div id="assets-header">
+        <div id="assets-title">Assets</div>
+        <button id="asset-upload">＋ Import</button>
+        <button id="asset-refresh" title="Refresh">↻</button>
+        <button id="asset-close" title="Close">×</button>
+      </div>
+      <div id="assets-list"></div>
+    </div>
+  <div id="loading"><div id="loading-box">Loading…</div></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.55.1/min/vs/loader.js"></script>
   <script type="module">
-import { initializeBrowserWasm } from "./browser_wasm/browser_wasm.js";
-
-
-/* ==========================================================================
- * CONFIGURATION
- * ========================================================================== */
-
-const params = new URLSearchParams(location.search);
-
-const pyodideUrl =
-  params.get("pyodide") ||
-  "https://cdn.jsdelivr.net/pyodide/v314.0.7/full/pyodide.mjs";
-
-const wheelManifestUrl = new URL(
-  params.get("wheels") ||
-    "./browser_wasm/dist/wheels/wheels.json",
-  document.baseURI,
-).href;
-
-
-/* ==========================================================================
- * DOM
- * ========================================================================== */
-
-const status =
-  document.getElementById("status");
-
-const canvas =
-  document.getElementById("manim-canvas");
-
-function resizeManimCanvas() {
-  const container =
-    document.getElementById("canvas-container");
-
-  if (!container) return;
-
-  const rect = container.getBoundingClientRect();
-  const width = Math.max(1, Math.floor(rect.width));
-  const height = Math.max(1, Math.floor(rect.height));
-  const aspect = 16 / 9;
-
-  let canvasWidth = width;
-  let canvasHeight = Math.floor(canvasWidth / aspect);
-
-  if (canvasHeight > height) {
-    canvasHeight = height;
-    canvasWidth = Math.floor(canvasHeight * aspect);
-  }
-
-  canvas.width = Math.max(1, canvasWidth);
-  canvas.height = Math.max(1, canvasHeight);
-}
-
-canvas.width = 1005;
-canvas.height = Math.floor(1005 * 9 / 16);
-
-const canvasResizeObserver =
-  new ResizeObserver(resizeManimCanvas);
-canvasResizeObserver.observe(
-  document.getElementById("canvas-container"),
-);
-
-const fileInput =
-  document.getElementById("file-input");
-
-const uploadButton =
-  document.getElementById("upload-button");
-
-const previewImage =
-  document.getElementById("preview-image");
-
-const previewPlaceholder =
-  document.getElementById("preview-placeholder");
-
-const resultsContainer =
-  document.getElementById("results");
-
-const loading =
-  document.getElementById("loading");
-
-const loadingBox =
-  document.getElementById("loading-box");
-
-const sceneSourceElement =
-  document.getElementById("neural-network-scene");
-
-
-/* ==========================================================================
- * RUNTIME STATE
- * ========================================================================== */
-
-let pyodide = null;
-
-let onnxSession = null;
-let imagenetLabels = null;
-
-let sceneStarted = false;
-let sceneRunnerPromise = null;
-
-let imageProcessingQueue =
-  Promise.resolve();
-
-let reconstructionRequestId = 0;
-
-let reconstructionQueue = [];
-
-
-/* ==========================================================================
- * UI
- * ========================================================================== */
-
-function setStatus(message) {
-  if (status) {
-    status.textContent =
-      String(message);
-  }
-}
-
-
-function setLoading(
-  isLoading,
-  message = "Cargando...",
-) {
-  if (!loading) {
-    return;
-  }
-
-  loading.style.display =
-    isLoading
-      ? "flex"
-      : "none";
-
-  if (loadingBox) {
-    loadingBox.textContent =
-      message;
-  }
-}
-
-
-/* ==========================================================================
- * IMAGE DECODING
- *
- * IMPORTANT:
- *
- * File
- *   ↓
- * ImageBitmap
- *   ├── preview
- *   └── ONNX preprocessing
- *
- * La imagen se decodifica UNA sola vez.
- * ========================================================================== */
-
-async function decodeImageFile(file) {
-  if (!(file instanceof File)) {
-    throw new TypeError(
-      "decodeImageFile() esperaba un File.",
-    );
-  }
-
-  if (
-    !file.type ||
-    !file.type.startsWith("image/")
-  ) {
-    throw new Error(
-      "El archivo seleccionado no es una imagen.",
-    );
-  }
-
-  const bitmap =
-    await createImageBitmap(file);
-
-  if (
-    !bitmap.width ||
-    !bitmap.height
-  ) {
-    bitmap.close();
-
-    throw new Error(
-      "La imagen no tiene dimensiones válidas.",
-    );
-  }
-
-  return bitmap;
-}
-
-
-/* ==========================================================================
- * PREVIEW
- * ========================================================================== */
-
-function updateImagePreview(
-  bitmap,
-) {
-  if (!previewImage) {
-    throw new Error(
-      "No existe #preview-image.",
-    );
-  }
-
-  if (!(bitmap instanceof ImageBitmap)) {
-    throw new TypeError(
-      "updateImagePreview() esperaba un ImageBitmap.",
-    );
-  }
-
-  /*
-   * El preview usa exactamente el mismo ImageBitmap
-   * que posteriormente recibirá el pipeline de ONNX.
-   */
-
-  const width =
-    bitmap.width;
-
-  const height =
-    bitmap.height;
-
-  /*
-   * Dibujamos a un canvas temporal.
-   *
-   * Esto evita:
-   *
-   *   FileReader
-   *   Blob URLs
-   *   <img> decoding
-   *   carreras de src
-   *
-   * El <img> recibe una imagen PNG ya generada.
-   */
-
-  const previewCanvas =
-    document.createElement(
-      "canvas",
-    );
-
-  previewCanvas.width =
-    width;
-
-  previewCanvas.height =
-    height;
-
-  const context =
-    previewCanvas.getContext(
-      "2d",
-    );
-
-  if (!context) {
-    throw new Error(
-      "No se pudo crear el contexto 2D del preview.",
-    );
-  }
-
-  context.drawImage(
-    bitmap,
-    0,
-    0,
-    width,
-    height,
-  );
-
-  /*
-   * Asignar el src reemplaza completamente
-   * la imagen anterior.
-   */
-
-  previewImage.src =
-    previewCanvas.toDataURL(
-      "image/png",
-    );
-
-  /*
-   * El CSS original tiene display:none.
-   * Lo hacemos explícitamente visible.
-   */
-
-  previewImage.style.display =
-    "block";
-
-  previewImage.hidden =
-    false;
-
-  if (previewPlaceholder) {
-    previewPlaceholder.style.display =
-      "none";
-
-    previewPlaceholder.hidden =
-      true;
-  }
-}
-
-
-/* ==========================================================================
- * IMAGE PREPROCESSING
- *
- * ImageNet / SqueezeNet:
- *
- * 1. RGB
- * 2. Resize del lado menor a 256
- * 3. Center crop 224x224
- * 4. /255
- * 5. ImageNet mean/std
- * 6. NCHW
- * ========================================================================== */
-
-function preprocessImageBitmap(
-  bitmap,
-) {
-  if (!(bitmap instanceof ImageBitmap)) {
-    throw new TypeError(
-      "preprocessImageBitmap() esperaba un ImageBitmap.",
-    );
-  }
-
-  const sourceWidth =
-    bitmap.width;
-
-  const sourceHeight =
-    bitmap.height;
-
-  if (
-    !sourceWidth ||
-    !sourceHeight
-  ) {
-    throw new Error(
-      "La imagen no tiene dimensiones válidas.",
-    );
-  }
-
-  const targetSize =
-    224;
-
-  const resizeTarget =
-    256;
-
-  /*
-   * Escalamos manteniendo aspect ratio
-   * de forma que el lado menor mida 256.
-   */
-
-  const scale =
-    resizeTarget /
-    Math.min(
-      sourceWidth,
-      sourceHeight,
-    );
-
-  const resizedWidth =
-    Math.round(
-      sourceWidth * scale,
-    );
-
-  const resizedHeight =
-    Math.round(
-      sourceHeight * scale,
-    );
-
-  const resizedCanvas =
-    document.createElement(
-      "canvas",
-    );
-
-  resizedCanvas.width =
-    resizedWidth;
-
-  resizedCanvas.height =
-    resizedHeight;
-
-  const resizedContext =
-    resizedCanvas.getContext(
-      "2d",
-      {
-        willReadFrequently: true,
-      },
-    );
-
-  if (!resizedContext) {
-    throw new Error(
-      "No se pudo crear el canvas de resize.",
-    );
-  }
-
-  resizedContext.imageSmoothingEnabled =
-    true;
-
-  resizedContext.imageSmoothingQuality =
-    "high";
-
-  resizedContext.drawImage(
-    bitmap,
-    0,
-    0,
-    resizedWidth,
-    resizedHeight,
-  );
-
-  /*
-   * Center crop.
-   */
-
-  const cropX =
-    Math.floor(
-      (resizedWidth -
-        targetSize) /
-        2,
-    );
-
-  const cropY =
-    Math.floor(
-      (resizedHeight -
-        targetSize) /
-        2,
-    );
-
-  const imageData =
-    resizedContext.getImageData(
-      cropX,
-      cropY,
-      targetSize,
-      targetSize,
-    );
-
-  const pixels =
-    imageData.data;
-
-  /*
-   * SqueezeNet / ImageNet normalization.
-   */
-
-  const mean = [
-    0.485,
-    0.456,
-    0.406,
-  ];
-
-  const std = [
-    0.229,
-    0.224,
-    0.225,
-  ];
-
-  /*
-   * NCHW:
-   *
-   * [ RRR... ]
-   * [ GGG... ]
-   * [ BBB... ]
-   */
-
-  const planeSize =
-    targetSize *
-    targetSize;
-
-  const tensor =
-    new Float32Array(
-      3 *
-        planeSize,
-    );
-
-  for (
-    let y = 0;
-    y < targetSize;
-    y++
-  ) {
-    for (
-      let x = 0;
-      x < targetSize;
-      x++
-    ) {
-      const pixelIndex =
-        (
-          y *
-            targetSize +
-          x
-        ) *
-        4;
-
-      const r =
-        pixels[pixelIndex] /
-        255;
-
-      const g =
-        pixels[pixelIndex + 1] /
-        255;
-
-      const b =
-        pixels[pixelIndex + 2] /
-        255;
-
-      const index =
-        y *
-          targetSize +
-        x;
-
-      tensor[index] =
-        (
-          r -
-          mean[0]
-        ) /
-        std[0];
-
-      tensor[
-        planeSize +
-        index
-      ] =
-        (
-          g -
-          mean[1]
-        ) /
-        std[1];
-
-      tensor[
-        2 *
-          planeSize +
-        index
-      ] =
-        (
-          b -
-          mean[2]
-        ) /
-        std[2];
-    }
-  }
-
-  return tensor;
-}
-
-
-/* ==========================================================================
- * SOFTMAX / TOP K
- * ========================================================================== */
-
-function softmax(
-  values,
-) {
-  let maxValue =
-    -Infinity;
-
-  for (
-    let i = 0;
-    i < values.length;
-    i++
-  ) {
-    if (
-      values[i] >
-      maxValue
-    ) {
-      maxValue =
-        values[i];
-    }
-  }
-
-  const probabilities =
-    new Float32Array(
-      values.length,
-    );
-
-  let sum = 0;
-
-  for (
-    let i = 0;
-    i < values.length;
-    i++
-  ) {
-    const value =
-      Math.exp(
-        values[i] -
-          maxValue,
-      );
-
-    probabilities[i] =
-      value;
-
-    sum += value;
-  }
-
-  if (sum === 0) {
-    throw new Error(
-      "Softmax produjo una suma cero.",
-    );
-  }
-
-  for (
-    let i = 0;
-    i < probabilities.length;
-    i++
-  ) {
-    probabilities[i] /=
-      sum;
-  }
-
-  return probabilities;
-}
-
-
-function topK(
-  probabilities,
-  k = 5,
-) {
-  const indices =
-    Array.from(
-      {
-        length:
-          probabilities.length,
-      },
-      (_, index) =>
-        index,
-    );
-
-  indices.sort(
-    (a, b) =>
-      probabilities[b] -
-      probabilities[a],
-  );
-
-  return indices.slice(
-    0,
-    k,
-  );
-}
-
-
-/* ==========================================================================
- * PREDICTION UI
- * ========================================================================== */
-
-function renderPredictions(
-  predictions,
-) {
-  if (!resultsContainer) {
-    return;
-  }
-
-  resultsContainer.innerHTML =
-    "";
-
-  for (
-    let i = 0;
-    i < predictions.length;
-    i++
-  ) {
-    const prediction =
-      predictions[i];
-
-    const row =
-      document.createElement(
-        "div",
-      );
-
-    row.className =
-      "prediction";
-
-    const rank =
-      document.createElement(
-        "div",
-      );
-
-    rank.className =
-      "prediction-rank";
-
-    rank.textContent =
-      `${i + 1}.`;
-
-    const label =
-      document.createElement(
-        "div",
-      );
-
-    label.className =
-      "prediction-label";
-
-    label.textContent =
-      prediction.label;
-
-    const probability =
-      document.createElement(
-        "div",
-      );
-
-    probability.className =
-      "prediction-probability";
-
-    probability.textContent =
-      `${(
-        prediction.probability *
-        100
-      ).toFixed(2)}%`;
-
-    row.appendChild(
-      rank,
-    );
-
-    row.appendChild(
-      label,
-    );
-
-    row.appendChild(
-      probability,
-    );
-
-    resultsContainer.appendChild(
-      row,
-    );
-  }
-}
-
-
-/* ==========================================================================
- * IMAGENET LABELS
- * ========================================================================== */
-
-async function loadLabels() {
-  if (imagenetLabels) {
-    return imagenetLabels;
-  }
-
-  const response =
-    await fetch(
-      "https://raw.githubusercontent.com/anishathalye/imagenet-simple-labels/master/imagenet-simple-labels.json",
-    );
-
-  if (!response.ok) {
-    throw new Error(
-      "No se pudieron cargar las etiquetas ImageNet: " +
-        response.status,
-    );
-  }
-
-  imagenetLabels =
-    await response.json();
-
-  if (
-    !Array.isArray(
-      imagenetLabels,
-    )
-  ) {
-    throw new Error(
-      "El archivo de etiquetas ImageNet no contiene un array.",
-    );
-  }
-
-  return imagenetLabels;
-}
-
-
-/* ==========================================================================
- * ONNX / SQUEEZENET
- * ========================================================================== */
-
-async function loadNeuralNetwork() {
-  if (onnxSession) {
-    return onnxSession;
-  }
-
-  if (!window.ort) {
-    throw new Error(
-      "ONNX Runtime Web no está disponible.",
-    );
-  }
-
-  setStatus(
-    "Loading SqueezeNet model...",
-  );
-
-  ort.env.wasm.wasmPaths =
-    "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.23.2/dist/";
-
-  const modelUrl =
-    "https://huggingface.co/onnxmodelzoo/squeezenet1.1-7/resolve/main/squeezenet1.1-7.onnx";
-
-  const response =
-    await fetch(
-      modelUrl,
-    );
-
-  if (!response.ok) {
-    throw new Error(
-      "No se pudo cargar SqueezeNet: " +
-        response.status,
-    );
-  }
-
-  const modelBuffer =
-    await response.arrayBuffer();
-
-  /*
-   * Intentamos WebGPU primero.
-   */
-
-  try {
-    onnxSession =
-      await ort.InferenceSession.create(
-        modelBuffer,
-        {
-          executionProviders: [
-            "webgpu",
-          ],
-          graphOptimizationLevel:
-            "all",
-        },
-      );
-
-    console.log(
-      "SqueezeNet running with WebGPU",
-    );
-  } catch (webgpuError) {
-    console.warn(
-      "WebGPU ONNX falló; usando WASM.",
-      webgpuError,
-    );
-
-    onnxSession =
-      await ort.InferenceSession.create(
-        modelBuffer,
-        {
-          executionProviders: [
-            "wasm",
-          ],
-          graphOptimizationLevel:
-            "all",
-        },
-      );
-
-    console.log(
-      "SqueezeNet running with WASM",
-    );
-  }
-
-  return onnxSession;
-}
-
-
-/* ==========================================================================
- * CLASSIFY IMAGE
- *
- * Recibe ImageBitmap.
- *
- * NO vuelve a leer el File.
- * NO vuelve a decodificar la imagen.
- * ========================================================================== */
-
-async function classifyImage(
-  bitmap,
-) {
-  const session =
-    await loadNeuralNetwork();
-
-  const labels =
-    await loadLabels();
-
-  const tensorData =
-    preprocessImageBitmap(
-      bitmap,
-    );
-
-  const inputTensor =
-    new ort.Tensor(
-      "float32",
-      tensorData,
-      [
-        1,
-        3,
-        224,
-        224,
-      ],
-    );
-
-  const inputName =
-    session.inputNames[0];
-
-  const outputs =
-    await session.run({
-      [inputName]:
-        inputTensor,
+    import { initializeBrowserWasm } from "./browser_wasm/browser_wasm.js";
+
+    window.__manimNextFrame = () => new Promise(resolve => {
+      let done = false;
+      let timerId = null;
+      const finish = ts => {
+        if (!done) {
+          done = true;
+          if (timerId !== null) {
+            clearTimeout(timerId);
+            timerId = null;
+          }
+          const now = typeof ts === "number" ? ts : performance.now();
+          window.__totalFrames = (window.__totalFrames || 0) + 1;
+          resolve(now);
+        }
+      };
+      const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame : null;
+      if (raf) {
+        raf(finish);
+      }
+      timerId = setTimeout(finish, 250);
     });
 
-  const outputName =
-    session.outputNames[0];
+    // The canvas sits in the preview, in this tab. Its size is set only through its width and
+    // height attributes: the largest 16:9 rectangle that fits the stage, counted in the
+    // display's own pixels. With the display scaled (125% in Windows, say) a CSS pixel is
+    // more than one of those, and the canvas would be shown that much larger and blurred, so
+    // a zoom of 1 / devicePixelRatio brings it back down to one canvas pixel per display pixel.
+    // ManimGL is told to follow the attributes (it is run with size=None, see buildRunner), and
+    // picks up any change to them as it draws.
+    const canvasStage = document.getElementById("canvas-stage");
+    const canvas = document.getElementById("manim-canvas");
+    const ASPECT = 16 / 9;
 
-  const outputTensor =
-    outputs[outputName];
+    function fitCanvas() {
+      const ratio = window.devicePixelRatio || 1;
+      // The room there is, in display pixels
+      const availableWidth = Math.floor(canvasStage.clientWidth * ratio);
+      const availableHeight = Math.floor(canvasStage.clientHeight * ratio);
+      if (availableWidth <= 0 || availableHeight <= 0) return;
+      const width = Math.max(1, Math.floor(Math.min(availableWidth, availableHeight * ASPECT)));
+      const height = Math.max(1, Math.floor(width / ASPECT));
+      const zoom = String(1 / ratio);
+      if (canvas.style.zoom !== zoom) canvas.style.zoom = zoom;
+      // Assigning either attribute clears the canvas, even to its current value
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
+    }
 
-  if (
-    !outputTensor ||
-    !outputTensor.data
-  ) {
-    throw new Error(
-      "SqueezeNet no produjo una salida válida.",
-    );
-  }
+    new ResizeObserver(fitCanvas).observe(canvasStage);
+    // The scale factor changes with the browser's zoom, or on moving to another monitor,
+    // without the stage changing size; each query matches only the ratio it was made for
+    function watchPixelRatio() {
+      matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener(
+        "change", () => { fitCanvas(); watchPixelRatio(); }, { once: true },
+      );
+    }
+    watchPixelRatio();
+    fitCanvas();
 
-  const probabilities =
-    softmax(
-      outputTensor.data,
-    );
+    // Full screen only when asked for. The stage goes full screen rather than the canvas, which
+    // a browser would otherwise stretch with CSS; fitCanvas then resizes it to the screen.
+    async function toggleFullscreen() {
+      try {
+        if (document.fullscreenElement) {
+          await document.exitFullscreen();
+        } else {
+          await canvasStage.requestFullscreen();
+          canvas.focus({ preventScroll: true });
+        }
+      } catch (error) {
+        setStatus("Could not switch full screen: " + error.message);
+      }
+    }
 
-  const indices =
-    topK(
-      probabilities,
-      5,
-    );
-
-  return indices.map(
-    (index) => ({
-      index,
-
-      label:
-        labels[index] ??
-        `Class ${index}`,
-
-      probability:
-        Number(
-          probabilities[
-            index
-          ],
-        ),
-    }),
-  );
-}
-
-
-/* ==========================================================================
- * MANIM RECONSTRUCTION QUEUE
- * ========================================================================== */
-
-function syncReconstructionQueue() {
-  window
-    .manimNeuralNetworkReconstructionQueue =
-    JSON.stringify(
-      reconstructionQueue,
-    );
-}
-
-
-function enqueueSceneReconstruction(
-  predictions,
-) {
-  reconstructionRequestId++;
-
-  reconstructionQueue.push({
-    id:
-      reconstructionRequestId,
-
-    prediction_data: {
-      predictions,
-    },
-  });
-
-  syncReconstructionQueue();
-}
-
-
-/* ==========================================================================
- * PYTHON SCENE SOURCE
- * ========================================================================== */
-
-function buildSceneSource(
-  predictions,
-) {
-  if (!sceneSourceElement) {
-    throw new Error(
-      "No existe #neural-network-scene.",
-    );
-  }
-
-  const source =
-    sceneSourceElement.textContent.trim();
-
-  if (!source) {
-    throw new Error(
-      "#neural-network-scene está vacío.",
-    );
-  }
-
-  const predictionData =
-    JSON.stringify({
-      predictions,
+    document.addEventListener("fullscreenchange", () => {
+      const button = document.getElementById("fullscreen");
+      button.textContent = document.fullscreenElement ? "⛶ Exit Full Screen" : "⛶ Full Screen";
+      fitCanvas();
     });
 
-  return `
-import json
-
-prediction_data = json.loads(
-    ${JSON.stringify(
-      predictionData,
-    )}
-)
-
-${source}
-`;
-}
+    canvas.addEventListener("pointerdown", () => canvas.focus({ preventScroll: true }));
+    window.__manimCanvasElement = canvas;
 
 
-/* ==========================================================================
- * START PERSISTENT MANIM SCENE
- * ========================================================================== */
+    const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v314.0.7/full/pyodide.mjs";
+    const WHEEL_MANIFEST = "./browser_wasm/dist/wheels/wheels.json";
 
-async function startManimScene(
-  predictions,
-) {
-  if (sceneStarted) {
-    return;
-  }
+    const DEFAULT_SOURCE = `from manimlib import *
 
-  if (!pyodide) {
-    throw new Error(
-      "Pyodide todavía no está inicializado.",
-    );
-  }
+class Demo(Scene):
+    def construct(self):
+        title = Text("Hello from ManimGL")
+        subtitle = Tex(r"f(x) = x^2 + 1")
 
-  sceneStarted = true;
+        title.to_edge(UP)
+        subtitle.next_to(title, DOWN)
 
-  /*
-   * La primera imagen forma parte de la construcción inicial.
-   */
-
-  const sceneSource =
-    buildSceneSource(
-      predictions,
-    );
-
-  /*
-   * MUY IMPORTANTE:
-   *
-   * Después de iniciar este runPythonAsync NO ejecutamos
-   * ningún otro runPythonAsync para preguntar por el estado.
-   *
-   * Todo Python relacionado con la Scene vive dentro de
-   * este único runner persistente.
-   */
-
-  const runnerSource = `
-${sceneSource}
-
-
-_original_construct = NeuralNetworkDemoScene.construct
-
-
-async def _browser_construct(self):
-
-    from js import window
-
-    globals()["scene"] = self
-
-    window.manimSceneReady = True
-
-    self.clear()
-    result = _original_construct(
-        self
-    )
-
-    if hasattr(
-        result,
-        "__await__",
-    ):
-        await result
-
-
-async def _browser_interaction_loop(self):
-
-    from manimlib.utils.browser_scheduler import (
-        next_animation_frame
-    )
-
-    from js import window
-
-    import json
-
-
-    while not self.is_window_closing():
-
-        self.window.poll_events()
-
-
-        if self.window.has_undrawn_event():
-
-            self.update_frame(
-                force_draw=True
-            )
-
-
-        queue_text = str(
-            getattr(
-                window,
-                "manimNeuralNetworkReconstructionQueue",
-                "[]",
-            )
+        self.add(title, subtitle)
+        self.play(
+            FadeIn(title),
+            FadeIn(subtitle),
         )
+        self.wait(1)
 
-
-        try:
-
-            queue = json.loads(
-                queue_text
-            )
-
-        except Exception:
-
-            queue = []
-
-
-        if queue:
-
-            request = queue[0]
-
-            /*
-             * No dejamos la solicitud en la cola mientras
-             * construct() está ejecutándose.
-             *
-             * Esto garantiza que nuevas imágenes queden
-             * detrás de la reconstrucción actual.
-             */
-
-            queue = queue[1:]
-
-            window.manimNeuralNetworkReconstructionQueue = (
-                json.dumps(queue)
-            )
-
-
-            self.prediction_data = (
-                request[
-                    "prediction_data"
-                ]
-            )
-
-
-            self.clear()
-
-
-            result = self.construct()
-
-
-            if hasattr(
-                result,
-                "__await__",
-            ):
-
-                await result
-
-
-            self.update_frame(
-                force_draw=True
-            )
-
-
-            self.window.poll_events()
-
-
-        await next_animation_frame()
-
-
-NeuralNetworkDemoScene.construct = (
-    _browser_construct
-)
-
-
-NeuralNetworkDemoScene.browser_interaction_loop = (
-    _browser_interaction_loop
-)
-
-
-await run_scene_from_class(
-    NeuralNetworkDemoScene,
-    "manim-canvas",
-    size=(1005, 1005 * 9 // 16)
-)
+        plane = NumberPlane()
+        self.play(ShowCreation(plane))
+        self.wait(1)
 `;
+    const CODE_STORAGE_KEY = "manimgl-editor:last-code:v1";
+    const ASSET_DB_NAME = "manimgl-editor-assets";
+    const ASSET_DB_VERSION = 4;
+    const PYTHON_DEPENDENCIES_KEY = "manimgl-editor:python-dependencies:v1";
+    const PYTHON_NO_DEPS_KEY = "manimgl-editor:python-no-deps:v1";
+    const ASSET_STORE_NAME = "assets";
+    const PROJECT_STORE_NAME = "projects";
+    const ACTIVE_PROJECT_KEY = "manimgl-editor:active-project:v1";
 
-  /*
-   * Corregimos el comentario anterior porque el código
-   * anterior es Python, no JavaScript.
-   *
-   * El reemplazo se hace antes de ejecutarlo.
-   */
+    const PYODIDE_CACHE_STORE = "pyodide-resources";
+    const PYODIDE_ENV_STORE = "pyodide-environments";
+    const nativeFetch = window.fetch.bind(window);
+    let pyodideResourceCacheDbPromise = null;
 
-  const fixedRunnerSource =
-    runnerSource.replace(
-      /\/\*[\s\S]*?\*\//g,
-      "",
-    );
-
-  window.manimSceneReady =
-    false;
-
-  sceneRunnerPromise =
-    pyodide.runPythonAsync(
-      fixedRunnerSource,
-    );
-
-  sceneRunnerPromise.catch(
-    (error) => {
-      console.error(
-        "Persistent Manim scene failed:",
-        error,
-      );
-
-      sceneStarted =
-        false;
-
-      window.manimSceneReady =
-        false;
-
-      setStatus(
-        "Manim scene failed:\n" +
-          String(error),
-      );
-    },
-  );
-
-  /*
-   * Esperamos exclusivamente mediante JS.
-   *
-   * NO llamamos runPythonAsync().
-   */
-
-  for (
-    let i = 0;
-    i < 1200;
-    i++
-  ) {
-    if (
-      window.manimSceneReady
-    ) {
-      setStatus(
-        "Scene ready — persistent Manim scene running.",
-      );
-
-      return;
+    function openPyodideResourceCache() {
+      if (pyodideResourceCacheDbPromise) return pyodideResourceCacheDbPromise;
+      pyodideResourceCacheDbPromise = new Promise((resolve, reject) => {
+        const request = indexedDB.open(ASSET_DB_NAME, ASSET_DB_VERSION);
+        request.onupgradeneeded = () => {
+          const db = request.result;
+          if (!db.objectStoreNames.contains(ASSET_STORE_NAME)) {
+            db.createObjectStore(ASSET_STORE_NAME, { keyPath: "name" });
+          }
+          if (!db.objectStoreNames.contains(PROJECT_STORE_NAME)) {
+            db.createObjectStore(PROJECT_STORE_NAME, { keyPath: "id" });
+          }
+          if (!db.objectStoreNames.contains(PYODIDE_CACHE_STORE)) {
+            db.createObjectStore(PYODIDE_CACHE_STORE, { keyPath: "url" });
+          }
+          if (!db.objectStoreNames.contains(PYODIDE_ENV_STORE)) {
+            db.createObjectStore(PYODIDE_ENV_STORE, { keyPath: "id" });
+          }
+        };
+        request.onsuccess = () => {
+          const db = request.result;
+          db.onversionchange = () => { db.close(); pyodideResourceCacheDbPromise = null; };
+          resolve(db);
+        };
+        request.onerror = () => reject(request.error || new Error("Could not open Pyodide cache."));
+      }).catch(error => {
+        pyodideResourceCacheDbPromise = null;
+        throw error;
+      });
+      return pyodideResourceCacheDbPromise;
     }
 
-    /*
-     * Si el runner ya terminó con error,
-     * no seguimos esperando.
-     */
-
-    if (
-      sceneRunnerPromise &&
-      typeof sceneRunnerPromise.then ===
-        "function"
-    ) {
-      /*
-       * El estado de ready lo controla Python.
-       * Simplemente esperamos el siguiente frame.
-       */
+    function shouldCachePyodideResource(url, input, options) {
+      const method = options?.method || input?.method || "GET";
+      const cacheMode = options?.cache || input?.cache || "default";
+      if (method.toUpperCase() !== "GET") return false;
+      if (cacheMode === "no-store" || cacheMode === "reload") return false;
+      try {
+        const parsed = new URL(url, document.baseURI);
+        if (parsed.origin === location.origin) {
+          return parsed.pathname.includes("/browser_wasm/dist/wheels/");
+        }
+        // Cache immutable runtime files and wheel payloads, not PyPI's mutable
+        // package metadata/API responses.
+        return parsed.hostname === "cdn.jsdelivr.net"
+          || parsed.hostname === "files.pythonhosted.org";
+      } catch {
+        return false;
+      }
     }
 
-    await new Promise(
-      (resolve) =>
-        requestAnimationFrame(
-          resolve,
-        ),
-    );
-  }
+    async function getCachedPyodideResource(url) {
+      const db = await openPyodideResourceCache();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(PYODIDE_CACHE_STORE, "readonly");
+        const request = tx.objectStore(PYODIDE_CACHE_STORE).get(url);
+        request.onsuccess = () => resolve(request.result || null);
+        request.onerror = () => reject(request.error || new Error("Could not read cached Pyodide resource."));
+        tx.oncomplete = () => {};
+        tx.onerror = () => reject(tx.error || new Error("Could not read cached Pyodide resource."));
+      });
+    }
 
-  throw new Error(
-    "Timeout esperando a que Manim inicialice la Scene.",
-  );
-}
+    async function saveCachedPyodideResource(url, response) {
+      if (!response || !response.ok || response.type === "opaque") return;
+      const body = await response.clone().arrayBuffer();
+      const entry = {
+        url,
+        status: response.status,
+        statusText: response.statusText,
+        headers: Array.from(response.headers.entries()),
+        body,
+        updatedAt: Date.now(),
+      };
+      const db = await openPyodideResourceCache();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(PYODIDE_CACHE_STORE, "readwrite");
+        tx.objectStore(PYODIDE_CACHE_STORE).put(entry);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error || new Error("Could not cache Pyodide resource."));
+        tx.onabort = () => reject(tx.error || new Error("Could not cache Pyodide resource."));
+      });
+    }
 
+    async function cachedPyodideFetch(input, options) {
+      const requestUrl = typeof input === "string" || input instanceof URL
+        ? input.toString()
+        : input.url;
+      if (!shouldCachePyodideResource(requestUrl, input, options)) {
+        return nativeFetch(input, options);
+      }
 
-/* ==========================================================================
- * MANIM REBUILD
- * ========================================================================== */
+      try {
+        const cached = await getCachedPyodideResource(new URL(requestUrl, document.baseURI).href);
+        if (cached) {
+          return new Response(cached.body.slice(0), {
+            status: cached.status,
+            statusText: cached.statusText,
+            headers: cached.headers,
+          });
+        }
+      } catch (error) {
+        console.warn("[Pyodide cache] Cache read failed; fetching normally:", error);
+      }
 
-async function rebuildManimScene(
-  predictions,
-) {
-  /*
-   * Primera imagen:
-   *
-   * crea la Scene y su Window/GPU.
-   */
+      const response = await nativeFetch(input, options);
+      if (response.ok) {
+        saveCachedPyodideResource(new URL(requestUrl, document.baseURI).href, response)
+          .catch(error => console.warn("[Pyodide cache] Could not persist resource:", error));
+      }
+      return response;
+    }
 
-  if (!sceneStarted) {
-    await startManimScene(
-      predictions,
-    );
+    // Pyodide, its standard-library packages, and the pinned wheels are large
+    // immutable/versioned resources. Cache their successful GET responses in
+    // IndexedDB so the next visit can reuse the downloaded bytes.
+    window.fetch = cachedPyodideFetch;
 
-    return;
-  }
+    function getSavedSource() {
+      try {
+        const saved = localStorage.getItem(CODE_STORAGE_KEY);
+        return saved !== null ? saved : DEFAULT_SOURCE;
+      } catch (error) {
+        console.warn("[editor persistence] Could not read saved code:", error);
+        return DEFAULT_SOURCE;
+      }
+    }
 
-  /*
-   * Imágenes posteriores:
-   *
-   * NO llamamos Python.
-   * NO creamos otra Scene.
-   * NO llamamos run_scene_from_class().
-   *
-   * Simplemente agregamos la reconstrucción
-   * a la cola que consume browser_interaction_loop().
-   */
+    function saveSource(source) {
+      try {
+        localStorage.setItem(CODE_STORAGE_KEY, source);
+      } catch (error) {
+        console.warn("[editor persistence] Could not save code:", error);
+      }
+    }
 
-  enqueueSceneReconstruction(
-    predictions,
-  );
-}
+    function openAssetDatabase() {
+      return new Promise((resolve, reject) => {
+        if (!("indexedDB" in window)) {
+          reject(new Error("IndexedDB is not available in this browser."));
+          return;
+        }
+        const request = indexedDB.open(ASSET_DB_NAME, ASSET_DB_VERSION);
+        request.onupgradeneeded = () => {
+          const db = request.result;
+          if (!db.objectStoreNames.contains(ASSET_STORE_NAME)) {
+            db.createObjectStore(ASSET_STORE_NAME, { keyPath: "name" });
+          }
+          if (!db.objectStoreNames.contains(PROJECT_STORE_NAME)) {
+            db.createObjectStore(PROJECT_STORE_NAME, { keyPath: "id" });
+          }
+          if (!db.objectStoreNames.contains(PYODIDE_CACHE_STORE)) db.createObjectStore(PYODIDE_CACHE_STORE, { keyPath: "url" });
+          if (!db.objectStoreNames.contains(PYODIDE_ENV_STORE)) db.createObjectStore(PYODIDE_ENV_STORE, { keyPath: "id" });
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error("Could not open IndexedDB."));
+      });
+    }
 
+    function assetDbRequest(mode, action) {
+      return openAssetDatabase().then(db => new Promise((resolve, reject) => {
+        const tx = db.transaction(ASSET_STORE_NAME, mode);
+        const store = tx.objectStore(ASSET_STORE_NAME);
+        let request;
+        try {
+          request = action(store);
+        } catch (error) {
+          db.close();
+          reject(error);
+          return;
+        }
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error("IndexedDB error."));
+        tx.oncomplete = () => db.close();
+        tx.onerror = () => {
+          db.close();
+          reject(tx.error || new Error("Error saving assets."));
+        };
+      }));
+    }
 
-/* ==========================================================================
- * IMAGE PROCESSING QUEUE
- * ========================================================================== */
+    function persistAsset(name, bytes) {
+      const copy = bytes instanceof Uint8Array ? bytes.slice().buffer : bytes;
+      return assetDbRequest("readwrite", store =>
+        store.put({ name, bytes: copy, updatedAt: Date.now() })
+      );
+    }
 
-function enqueueImageProcessing(
-  file,
-) {
-  /*
-   * Cada imagen espera a que termine completamente
-   * la anterior:
-   *
-   * decode
-   * preview
-   * ONNX
-   * render
-   * Manim enqueue
-   */
+    function loadPersistedAssets() {
+      return assetDbRequest("readonly", store => store.getAll());
+    }
 
-  imageProcessingQueue =
-    imageProcessingQueue.then(
-      () =>
-        processImageFile(
-          file,
-        ),
-    ).catch(
-      (error) => {
-        console.error(
-          "Image processing failed:",
-          error,
+    function deletePersistedAsset(name) {
+      return assetDbRequest("readwrite", store => store.delete(name));
+    }
+
+    function projectDbRequest(mode, action) {
+      return openAssetDatabase().then(db => new Promise((resolve, reject) => {
+        const tx = db.transaction(PROJECT_STORE_NAME, mode);
+        const store = tx.objectStore(PROJECT_STORE_NAME);
+        let request;
+        try {
+          request = action(store);
+        } catch (error) {
+          db.close();
+          reject(error);
+          return;
+        }
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error("Project IndexedDB error."));
+        tx.oncomplete = () => db.close();
+        tx.onerror = () => {
+          db.close();
+          reject(tx.error || new Error("Could not save projects."));
+        };
+      }));
+    }
+
+    function getProjects() {
+      return projectDbRequest("readonly", store => store.getAll());
+    }
+
+    function saveProject(project) {
+      return projectDbRequest("readwrite", store => store.put({
+        ...project,
+        updatedAt: Date.now(),
+      }));
+    }
+
+    function deleteProject(id) {
+      return projectDbRequest("readwrite", store => store.delete(id));
+    }
+
+    let editor;
+    let activeProject = null;
+    let projectSaveTimeout = null;
+    let projectSaveSequence = 0;
+    let pyodide = null;
+    let codeToolsPromise = null;
+    let lintTimeout = null;
+    let lintRequestId = 0;
+    const LINT_MARKER_OWNER = "manimgl-python-lint";
+    let running = false;
+    const dependenciesPanel = document.getElementById("dependencies-panel");
+    const dependenciesList = document.getElementById("dependencies-list");
+    const dependenciesStatus = document.getElementById("dependencies-status");
+    const dependencyNameInput = document.getElementById("dependency-name");
+    const dependencyInstallButton = document.getElementById("dependency-install");
+    const dependencyNoDepsInput = document.getElementById("dependency-no-deps");
+    const installedDependencyNames = new Set();
+    const installingDependencyNames = new Set();
+    let pythonCompletionIndex = { modules: [], exports: {}, aliases: {} };
+    let pythonCompletionRefreshPromise = null;
+
+    // Cache names from the live Pyodide runtime, without a language server or
+    // importing every installed package. This covers Manim and user packages.
+    async function refreshPythonCompletionIndex() {
+      if (!pyodide) return;
+      if (pythonCompletionRefreshPromise) return pythonCompletionRefreshPromise;
+      pythonCompletionRefreshPromise = (async () => {
+        const raw = await pyodide.runPythonAsync(`
+import importlib.metadata, json, pkgutil, sys
+_modules = set()
+try:
+    _modules.update(item.name for item in pkgutil.iter_modules())
+except Exception:
+    pass
+_modules.update(name.split(".", 1)[0] for name in sys.modules if name and not name.startswith("_"))
+# pip distribution names often differ from their import names. Include the
+# mapping published by installed distributions as well as actual importable modules.
+try:
+    for _dist, _names in importlib.metadata.packages_distributions().items():
+        if _names and _dist and not _dist.startswith("_"):
+            _modules.add(_dist)
+except Exception:
+    pass
+_exports = {}
+for _name, _module in list(sys.modules.items()):
+    if not _name or _module is None or "." in _name:
+        continue
+    try:
+        _attrs = [attr for attr in dir(_module) if not attr.startswith("_")]
+    except Exception:
+        continue
+    if _attrs:
+        _exports[_name] = _attrs[:3000]
+try:
+    import manimlib
+    _exports["manimlib"] = [attr for attr in dir(manimlib) if not attr.startswith("_")][:3000]
+except Exception:
+    pass
+json.dumps({"modules": sorted(_modules), "exports": _exports})
+`);
+        try {
+          const parsed = JSON.parse(raw);
+          const aliases = {};
+          const source = editor?.getValue() || "";
+          // Parse aliases directly from the current editor contents. Keep this
+          // separate from the runtime index, which may be refreshed mid-session.
+          for (const match of source.matchAll(/^\\s*import\\s+([\\w.]+)(?:\\s+as\\s+([A-Za-z_]\\w*))?/gm)) {
+            aliases[match[2] || match[1].split(".")[0]] = match[1];
+          }
+          for (const match of source.matchAll(/^\\s*from\\s+([\\w.]+)\\s+import\\s+([A-Za-z_]\\w*)(?:\\s+as\\s+([A-Za-z_]\\w*))?/gm)) {
+            aliases[match[3] || match[2]] = match[1] + "." + match[2];
+          }
+          pythonCompletionIndex = {
+            modules: Array.isArray(parsed.modules) ? parsed.modules : [],
+            exports: parsed.exports && typeof parsed.exports === "object" ? parsed.exports : {},
+            aliases,
+            pending: {},
+          };
+        } catch (error) {
+          console.warn("[Python completions] Could not parse runtime index:", error);
+        }
+      })().finally(() => { pythonCompletionRefreshPromise = null; });
+      return pythonCompletionRefreshPromise;
+    }
+
+    async function getPythonModuleMembers(moduleName) {
+      if (!pyodide || typeof moduleName !== "string" ||
+          !/^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(moduleName)) return [];
+      // Cache in-flight lookups so repeated Monaco requests don't import the
+      // same package concurrently while the user is typing.
+      pythonCompletionIndex.pending ||= {};
+      if (pythonCompletionIndex.pending[moduleName]) {
+        return pythonCompletionIndex.pending[moduleName];
+      }
+      pythonCompletionIndex.pending[moduleName] = (async () => {
+        try {
+          const raw = await pyodide.runPythonAsync(
+            "import importlib, json\n" +
+            "_name = " + JSON.stringify(moduleName) + "\n" +
+            "try:\n" +
+            "    _module = importlib.import_module(_name)\n" +
+            "    _members = [x for x in dir(_module) if not x.startswith('_')]\n" +
+            "    _result = {'name': _name, 'members': _members[:5000]}\n" +
+            "except Exception as _error:\n" +
+            "    _result = {'name': _name, 'members': [], 'error': str(_error)}\n" +
+            "json.dumps(_result)"
+          );
+          const result = JSON.parse(raw);
+          if (result.name && Array.isArray(result.members)) {
+            // Cache empty results too, to avoid repeatedly trying a module
+            // that cannot be imported in this Pyodide environment.
+            pythonCompletionIndex.exports[result.name] = result.members;
+            if (result.error) {
+              console.warn("[Python completions] Cannot import module:", moduleName, result.error);
+            }
+            return result.members;
+          }
+        } catch (error) {
+          console.warn("[Python completions] Module introspection failed:", moduleName, error);
+        }
+        return [];
+      })();
+      try {
+        return await pythonCompletionIndex.pending[moduleName];
+      } finally {
+        delete pythonCompletionIndex.pending[moduleName];
+      }
+    }
+
+    function getSavedPythonDependencies() {
+      try {
+        const value = JSON.parse(localStorage.getItem(PYTHON_DEPENDENCIES_KEY) || "[]");
+        return Array.isArray(value)
+          ? [...new Set(value.filter(item => typeof item === "string" && item.trim()).map(item => item.trim()))]
+          : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function savePythonDependencies() {
+      localStorage.setItem(PYTHON_DEPENDENCIES_KEY, JSON.stringify(getSavedPythonDependencies()));
+    }
+
+    function getSavedPythonNoDeps() {
+      try {
+        const value = JSON.parse(localStorage.getItem(PYTHON_NO_DEPS_KEY) || "[]");
+        return Array.isArray(value)
+          ? [...new Set(value.filter(item => typeof item === "string" && item.trim()).map(item => item.trim()))]
+          : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function setPythonDependencyNoDeps(name, noDeps) {
+      const saved = getSavedPythonNoDeps().filter(item => item !== name);
+      if (noDeps) saved.push(name);
+      localStorage.setItem(PYTHON_NO_DEPS_KEY, JSON.stringify(saved));
+    }
+
+    function renderPythonDependencies() {
+      if (!dependenciesList) return;
+      const names = getSavedPythonDependencies();
+      dependenciesList.replaceChildren();
+      if (!names.length) {
+        const empty = document.createElement("div");
+        empty.className = "asset-empty";
+        empty.textContent = "You have not added any dependencies yet.";
+        dependenciesList.appendChild(empty);
+      }
+      for (const name of names) {
+        const row = document.createElement("div");
+        row.className = "dependency-item";
+        const label = document.createElement("span");
+        label.className = "dependency-name";
+        label.textContent = name;
+        const state = document.createElement("span");
+        state.className = "dependency-state";
+        state.textContent = installingDependencyNames.has(name)
+          ? "Instalando…"
+          : installedDependencyNames.has(name) ? "Instalada" : pyodide ? "Pendiente" : "Guardada";
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "Quitar";
+        remove.title = "Remove from the saved list; this does not uninstall the package from the current session";
+        remove.addEventListener("click", () => {
+          const remaining = getSavedPythonDependencies().filter(item => item !== name);
+          localStorage.setItem(PYTHON_DEPENDENCIES_KEY, JSON.stringify(remaining));
+          renderPythonDependencies();
+          dependenciesStatus.textContent = name + " will be removed from future automatic installations.";
+        });
+        row.append(label, state, remove);
+        dependenciesList.appendChild(row);
+      }
+    }
+
+    async function installPythonDependency(rawName, persist = true, noDeps = dependencyNoDepsInput.checked) {
+      if (!pyodide) throw new Error("Pyodide is not ready yet.");
+      const name = String(rawName || "").trim();
+      if (!name || name.length > 200 || /[\r\n\0]/.test(name)) {
+        throw new Error("Enter a valid PyPI package name.");
+      }
+      if (installingDependencyNames.has(name)) return;
+      installingDependencyNames.add(name);
+      renderPythonDependencies();
+      dependenciesStatus.textContent = "Instalando " + name + (noDeps ? " sin dependencias…" : " con dependencias…");
+      dependencyInstallButton.disabled = true;
+      try {
+        await pyodide.runPythonAsync("import micropip\nawait micropip.install(" + JSON.stringify(name) + ", deps=" + (noDeps ? "False" : "True") + ")");
+        installedDependencyNames.add(name);
+        if (persist) {
+          const saved = getSavedPythonDependencies();
+          if (!saved.includes(name)) saved.push(name);
+          localStorage.setItem(PYTHON_DEPENDENCIES_KEY, JSON.stringify(saved));
+          setPythonDependencyNoDeps(name, Boolean(noDeps));
+        }
+        await refreshPythonCompletionIndex();
+        dependenciesStatus.textContent = name + " was installed successfully.";
+      } catch (error) {
+        dependenciesStatus.textContent = "Could not install " + name + ": " + String(error?.message || error);
+        throw error;
+      } finally {
+        installingDependencyNames.delete(name);
+        dependencyInstallButton.disabled = false;
+        renderPythonDependencies();
+      }
+    }
+    let runToken = 0;
+
+    const status = document.getElementById("status");
+    const loading = document.getElementById("loading");
+    const loadingBox = document.getElementById("loading-box");
+    const webCode = document.getElementById("web-code");
+    const errors = document.getElementById("errors");
+    const runButton = document.getElementById("run");
+    const runFreshButton = document.getElementById("run-fresh");
+    const stopButton = document.getElementById("stop");
+    const fullscreenButton = document.getElementById("fullscreen");
+    const assetsPanel = document.getElementById("assets-panel");
+    const projectsPanel = document.getElementById("projects-panel");
+    const projectsList = document.getElementById("projects-list");
+    const assetsList = document.getElementById("assets-list");
+    const assetInput = document.getElementById("asset-input");
+    const assetObjectUrls = new Map();
+    const assetFontMetadata = new Map();
+    const assetsDropZone = assetsPanel;
+
+    // Let the browser's native overflow scrolling handle menu lists. A global
+    // wheel listener can intercept input before the correct list receives it.
+
+    function setStatus(value) { status.textContent = String(value); }
+
+    async function ensurePythonCodeTools() {
+      if (!pyodide) throw new Error("Pyodide is not ready yet.");
+      if (!codeToolsPromise) {
+        codeToolsPromise = (async () => {
+          setStatus("Loading Python linting and formatting tools…");
+          await pyodide.runPythonAsync(
+            "import micropip\nawait micropip.install(['black', 'pyflakes'])"
+          );
+          await pyodide.runPythonAsync(
+            "import ast, black, json, pyflakes.checker, pyflakes.messages"
+          );
+        })().catch(error => {
+          codeToolsPromise = null;
+          throw error;
+        });
+      }
+      return codeToolsPromise;
+    }
+
+    // Lightweight, local-only Python completion. No language-server worker,
+    // copied site-packages, WASM filesystem mirror, or additional dependency.
+    function registerLightweightPythonCompletions() {
+      if (!monaco?.languages || window.__manimLightweightCompletionProvider) return;
+
+      const CompletionItemKind = monaco.languages.CompletionItemKind;
+      const apiNames = [
+        "Scene", "InteractiveScene", "Mobject", "VMobject", "VGroup", "Group",
+        "VectorizedPoint", "Point", "Dot", "DashedDot", "SmallDot",
+        "Text", "Tex", "TexText", "MarkupText", "DecimalNumber", "Integer",
+        "ImageMobject", "SVGMobject", "PMobject",
+        "Circle", "Ellipse", "Annulus", "Sector", "Arc", "ArcBetweenPoints",
+        "Line", "DashedLine", "Arrow", "DoubleArrow", "Vector", "CurvedArrow",
+        "Polygon", "RegularPolygon", "Triangle", "Square", "Rectangle",
+        "RoundedRectangle", "RoundedSquare", "Brace", "BraceBetweenPoints",
+        "SurroundingRectangle", "BackgroundRectangle", "Cross", "Elbow",
+        "NumberLine", "NumberPlane", "Axes", "ThreeDAxes", "ComplexPlane",
+        "ParametricFunction", "FunctionGraph", "Graph", "BarChart", "Table",
+        "ValueTracker", "ComplexValueTracker", "VectorField", "StreamLines",
+        "ScreenRectangle", "FullScreenRectangle", "FadeIn", "FadeOut",
+        "ShowCreation", "ShowPartial", "Write", "Unwrite", "Create", "Uncreate",
+        "DrawBorderThenFill", "Transform", "ReplacementTransform", "TransformFromCopy",
+        "MoveToTarget", "ApplyMethod", "ApplyFunction", "AnimationGroup",
+        "LaggedStart", "LaggedStartMap", "Succession", "Wait", "GrowFromCenter",
+        "GrowFromEdge", "GrowArrow", "SpinInFromNothing", "Indicate", "Flash",
+        "CircleIndicate", "FocusOn", "Wiggle", "WiggleOutThenIn", "Rotate",
+        "Rotating", "Shift", "ScaleInPlace", "ShrinkToCenter", "ShowPassingFlash",
+        "ShowPassingFlashAround", "FadeTransform", "FadeTransformPieces",
+        "TransformMatchingShapes", "TransformMatchingTex", "ApplyWave", "Broadcast",
+        "Circumscribe", "ShowCreationThenDestruction", "always", "f_always",
+        "always_redraw", "always_rotate", "always_shift", "turn_animation_into_updater",
+        "linear", "smooth", "rush_into", "rush_from", "there_and_back",
+        "there_and_back_with_pause", "running_start", "wiggle", "double_smooth",
+        "rate_functions", "config", "ORIGIN", "UP", "DOWN", "LEFT", "RIGHT", "IN",
+        "OUT", "UL", "UR", "DL", "DR", "X_AXIS", "Y_AXIS", "Z_AXIS", "PI", "TAU",
+        "DEGREES", "RADIANS", "FRAME_WIDTH", "FRAME_HEIGHT", "WHITE", "BLACK",
+        "GREY", "GRAY", "DARK_GREY", "LIGHT_GREY", "RED", "GREEN", "BLUE", "YELLOW",
+        "ORANGE", "PURPLE", "PINK", "TEAL", "GOLD", "MAROON", "BLUE_A", "BLUE_B",
+        "BLUE_C", "BLUE_D", "BLUE_E", "GREEN_A", "GREEN_B", "GREEN_C", "GREEN_D",
+        "GREEN_E", "RED_A", "RED_B", "RED_C", "RED_D", "RED_E",
+      ];
+      const pythonKeywords = [
+        "and", "as", "assert", "async", "await", "break", "class", "continue",
+        "def", "del", "elif", "else", "except", "False", "finally", "for",
+        "from", "global", "if", "import", "in", "is", "lambda", "None",
+        "nonlocal", "not", "or", "pass", "raise", "return", "True", "try",
+        "while", "with", "yield",
+      ];
+      const builtins = [
+        "abs", "all", "any", "ascii", "bin", "bool", "breakpoint", "bytearray",
+        "bytes", "callable", "chr", "classmethod", "complex", "dict", "dir",
+        "divmod", "enumerate", "eval", "filter", "float", "format", "frozenset",
+        "getattr", "hasattr", "hash", "help", "hex", "id", "input", "int",
+        "isinstance", "issubclass", "iter", "len", "list", "map", "max",
+        "memoryview", "min", "next", "object", "oct", "open", "ord", "pow",
+        "print", "property", "range", "repr", "reversed", "round", "set",
+        "setattr", "slice", "sorted", "staticmethod", "str", "sum", "super",
+        "tuple", "type", "vars", "zip", "__import__",
+      ];
+      const snippets = [
+        ["class Demo(Scene):\n    def construct(self):\n        \${1:pass}", "Scene class"],
+        ["def construct(self):\n    \${1:pass}", "Construct method"],
+        ["self.play(\${1:ShowCreation(mobject)})", "Play animation"],
+        ["self.wait(\${1:1})", "Wait"],
+        ["self.add(\${1:mobject})", "Add mobject"],
+        ["self.remove(\${1:mobject})", "Remove mobject"],
+        ["Text(\${1:\"Hello\"})", "Text object"],
+        ["Tex(r\"\${1:x^2}\")", "LaTeX object"],
+        ["MathTex(r\"\${1:\\\\frac{a}{b}}\")", "Math LaTeX object"],
+        ["always_redraw(lambda: \${1:Circle()})", "Always-redrawn mobject"],
+        ["ValueTracker(\${1:0})", "Value tracker"],
+        ["\${1:mobject}.animate.\${2:shift}(RIGHT)", "Animate mobject"],
+      ];
+
+      const globalItems = [
+        ...pythonKeywords.map(label => ({ label, kind: CompletionItemKind.Keyword })),
+        ...builtins.map(label => ({ label, kind: CompletionItemKind.Function })),
+        ...apiNames.map(label => ({ label, kind: CompletionItemKind.Class })),
+        ...snippets.map(([insertText, detail]) => ({
+          label: insertText.split("\n")[0].replace(/\$\{\d+:([^}]+)\}/g, "$1"),
+          insertText,
+          insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+          kind: CompletionItemKind.Snippet,
+          detail,
+        })),
+      ];
+      const objectMembers = [
+        "add", "add_background_rectangle", "add_updater", "align_to", "arrange",
+        "arrange_in_grid", "become", "center", "clear_updaters", "copy", "fade",
+        "fade_in", "fade_out", "flip", "get_center", "get_color", "get_corner",
+        "get_critical_point", "get_height", "get_left", "get_right", "get_top",
+        "get_bottom", "get_width", "get_x", "get_y", "get_z", "get_start",
+        "get_end", "get_start_and_end", "get_family", "get_points", "get_vertices",
+        "get_boundary_point", "get_edge_center", "get_tex_string", "get_value",
+        "insert_n_mobjects", "match_height", "match_width", "match_x", "match_y",
+        "move_to", "next_to", "put_start_and_end_on", "remove", "remove_updater",
+        "replace", "rotate", "scale", "set_color", "set_opacity", "set_fill",
+        "set_stroke", "set_width", "set_height", "set_x", "set_y", "set_z", "shift",
+        "stretch", "stretch_to_fit_height", "stretch_to_fit_width", "surround",
+        "to_corner", "to_edge", "update", "wag", "save_state", "restore", "animate",
+      ];
+
+      window.__manimLightweightCompletionProvider =
+        monaco.languages.registerCompletionItemProvider("python", {
+          // A space is essential here: Python import completions become relevant
+          // immediately after `from ... import `, where no identifier has been typed yet.
+          triggerCharacters: [".", "_", " "],
+          async provideCompletionItems(model, position) {
+            const word = model.getWordUntilPosition(position);
+            const range = new monaco.Range(
+              position.lineNumber, word.startColumn,
+              position.lineNumber, word.endColumn
+            );
+            const linePrefix = model.getLineContent(position.lineNumber)
+              .slice(0, position.column - 1);
+            const source = model.getValue();
+            const memberMatch = linePrefix.match(/([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*\.\s*([A-Za-z_]\w*)?$/);
+            const importContext = linePrefix.match(/^\s*import\s+([\w.]*)$/);
+            // Handle the entire "from" statement as it is being typed, not
+            // only after the word "import" has been completed.
+            const fromModuleContext = linePrefix.match(/^\s*from(?:\s+([\w.]*))?$/);
+            const fromContext = linePrefix.match(/^\s*from\s+([\w.]+)\s+import(?:\s+([\w.]*))?$/);
+            const CompletionItemKind = monaco.languages.CompletionItemKind;
+            let candidates = [];
+            const liveAliases = {};
+            for (const match of source.matchAll(/^\s*import\s+([\w.]+)(?:\s+as\s+([A-Za-z_]\w*))?/gm)) {
+              liveAliases[match[2] || match[1].split(".")[0]] = match[1];
+            }
+            for (const match of source.matchAll(/^\s*from\s+([\w.]+)\s+import\s+([\w*]+)(?:\s+as\s+([A-Za-z_]\w*))?/gm)) {
+              liveAliases[match[3] || match[2]] = match[1] + "." + match[2];
+            }
+
+            if (importContext || fromModuleContext) {
+              const modulePrefix = (importContext ? importContext[1] : fromModuleContext[1]) || "";
+              candidates = pythonCompletionIndex.modules
+                .filter(label => typeof label === "string" && label !== "*" && label.startsWith(modulePrefix))
+                .map(label => ({
+                  label, kind: CompletionItemKind.Module, detail: "Installed Python module",
+                }));
+            } else if (fromContext) {
+              const moduleName = fromContext[1];
+              let exports = pythonCompletionIndex.exports[moduleName];
+              // An empty cached list can mean the module was indexed before it
+              // was importable. Retry introspection instead of treating [] as a hit.
+              if ((!Array.isArray(exports) || exports.length === 0) && pyodide) {
+                exports = await getPythonModuleMembers(moduleName);
+              }
+              candidates = (exports || []).map(label => ({
+                label, kind: CompletionItemKind.Variable, detail: "Exported by " + moduleName,
+              }));
+            } else if (memberMatch) {
+              const expression = memberMatch[1];
+              const root = expression.split(".")[0];
+              const aliasTarget = liveAliases[root] || pythonCompletionIndex.aliases[root];
+              const moduleName = aliasTarget || root;
+              const suffix = expression.split(".").slice(1).join(".");
+              const fullModuleName = suffix ? moduleName + "." + suffix : moduleName;
+              let exports = pythonCompletionIndex.exports[fullModuleName];
+              if (!exports && pyodide) exports = await getPythonModuleMembers(fullModuleName);
+              // For "from package import object as alias", inspect the imported
+              // object's module first, then fall back to the parent package.
+              if (!exports && aliasTarget && aliasTarget.includes(".")) {
+                exports = await getPythonModuleMembers(moduleName);
+              }
+              if (!exports && fullModuleName !== moduleName) {
+                exports = pythonCompletionIndex.exports[moduleName];
+                if (!exports && pyodide) exports = await getPythonModuleMembers(moduleName);
+              }
+              candidates = (exports || (aliasTarget ? [] : objectMembers)).map(label => ({
+                label, kind: CompletionItemKind.Method, detail: fullModuleName,
+              }));
+            } else {
+              candidates = globalItems.slice();
+              const localNames = new Set();
+              const patterns = [
+                /^\s*(?:async\s+)?def\s+([A-Za-z_]\w*)/gm,
+                /^\s*class\s+([A-Za-z_]\w*)/gm,
+                /^\s*([A-Za-z_]\w*)\s*=/gm,
+                /^\s*([A-Za-z_]\w*)\s*[:,)]/gm,
+                /^\s*(?:from\s+[\w.]+\s+)?import\s+([A-Za-z_]\w*)/gm,
+              ];
+              for (const pattern of patterns) {
+                let match;
+                while ((match = pattern.exec(source))) localNames.add(match[1]);
+              }
+              for (const label of localNames) {
+                candidates.push({ label, kind: CompletionItemKind.Variable, detail: "Current file" });
+              }
+              // Imported names and aliases (e.g. "import numpy as np") are
+              // valid completion candidates even before the user types a dot.
+              for (const [alias, target] of Object.entries(liveAliases)) {
+                candidates.push({
+                  label: alias,
+                  kind: CompletionItemKind.Variable,
+                  detail: "Imported from " + target,
+                });
+              }
+            }
+
+            const prefix = String(word.word || "").toLowerCase();
+            const seen = new Set();
+            const suggestions = [];
+            for (const item of candidates) {
+              const label = typeof item.label === "string" ? item.label : item.label?.label;
+              if (typeof label !== "string" || !label || seen.has(label) || !label.toLowerCase().startsWith(prefix)) continue;
+              seen.add(label);
+              suggestions.push({
+                ...item,
+                label,
+                filterText: typeof item.filterText === "string" ? item.filterText : label,
+                insertText: typeof item.insertText === "string" ? item.insertText : label,
+                range,
+                sortText: "0" + label,
+              });
+            }
+            return { suggestions, incomplete: false };
+          },
+        });
+    }
+
+    async function lintPythonCode() {
+      if (!editor || !pyodide) return;
+      const requestId = ++lintRequestId;
+      const source = editor.getValue();
+      setStatus("Linting Python code…");
+      try {
+        await ensurePythonCodeTools();
+        if (requestId !== lintRequestId) return;
+        const result = await pyodide.runPythonAsync(
+          "import ast, json, pyflakes.checker, pyflakes.messages\n" +
+          "_source = " + JSON.stringify(source) + "\n" +
+          "_diagnostics = []\n" +
+          "try:\n    _tree = ast.parse(_source)\n" +
+          "except SyntaxError as _error:\n" +
+          "    _diagnostics.append({'line': _error.lineno or 1, 'column': _error.offset or 1, 'message': _error.msg, 'severity': 'error'})\n" +
+          "else:\n" +
+          "    _star_modules = {_node.module for _node in ast.walk(_tree) if isinstance(_node, ast.ImportFrom) and any(_alias.name == '*' for _alias in _node.names)}\n" +
+          "    _star_names = set()\n" +
+          "    if 'manimlib' in _star_modules:\n" +
+          "        try:\n            import manimlib\n" +
+          "            _star_names.update(getattr(manimlib, '__all__', [name for name in dir(manimlib) if not name.startswith('_')]))\n" +
+          "        except Exception:\n            pass\n" +
+          "    _checker = pyflakes.checker.Checker(_tree, '<editor>', builtins=_star_names)\n" +
+          "    for _message in _checker.messages:\n" +
+          "        _text = _message.message % _message.message_args\n" +
+          "        if isinstance(_message, pyflakes.messages.ImportStarUsed) or ('*' in _text and 'imported but unused' in _text.lower()) or ('import *' in _text.lower() and ('unable to detect undefined names' in _text.lower() or 'wildcard' in _text.lower() or 'star import' in _text.lower())):\n" +
+          "            continue\n" +
+          "        _diagnostics.append({'line': _message.lineno, 'column': getattr(_message, 'col', 0) + 1, 'message': _text, 'severity': 'warning'})\n" +
+          "json.dumps(_diagnostics)"
         );
-
-        setStatus(
-          "Error:\n" +
-            String(error),
-        );
-      },
-    );
-
-  return imageProcessingQueue;
-}
-
-
-/* ==========================================================================
- * PROCESS ONE IMAGE
- * ========================================================================== */
-
-async function processImageFile(
-  file,
-) {
-  if (!(file instanceof File)) {
-    return;
-  }
-
-  if (
-    !file.type ||
-    !file.type.startsWith(
-      "image/",
-    )
-  ) {
-    setStatus(
-      "El archivo seleccionado no es una imagen.",
-    );
-
-    return;
-  }
-
-  let bitmap =
-    null;
-
-  setLoading(
-    true,
-    "Procesando imagen...",
-  );
-
-  try {
-    /*
-     * ==============================================================
-     * 1. DECODIFICACIÓN ÚNICA
-     * ==============================================================
-     */
-
-    setStatus(
-      "Decodificando imagen...",
-    );
-
-    bitmap =
-      await decodeImageFile(
-        file,
-      );
-
-
-    /*
-     * ==============================================================
-     * 2. PREVIEW
-     * ==============================================================
-     *
-     * Usa el MISMO ImageBitmap.
-     */
-
-    setStatus(
-      "Actualizando preview...",
-    );
-
-    updateImagePreview(
-      bitmap,
-    );
-
-
-    /*
-     * ==============================================================
-     * 3. ONNX
-     * ==============================================================
-     *
-     * Usa el MISMO ImageBitmap.
-     */
-
-    setStatus(
-      "Clasificando imagen...",
-    );
-
-    const predictions =
-      await classifyImage(
-        bitmap,
-      );
-
-
-    /*
-     * ==============================================================
-     * 4. RESULTADOS HTML
-     * ==============================================================
-     */
-
-    renderPredictions(
-      predictions,
-    );
-
-
-    /*
-     * ==============================================================
-     * 5. MANIM
-     * ==============================================================
-     */
-
-    setStatus(
-      "Actualizando escena Manim...",
-    );
-
-    await rebuildManimScene(
-      predictions,
-    );
-
-
-    /*
-     * Si llegamos aquí, todo terminó correctamente.
-     */
-
-    setStatus(
-      "Imagen procesada correctamente.",
-    );
-
-  } catch (error) {
-    console.error(
-      "Error procesando imagen:",
-      error,
-    );
-
-    setStatus(
-      "Error:\n" +
-        String(error),
-    );
-
-  } finally {
-    /*
-     * El ImageBitmap se libera SOLAMENTE ahora.
-     *
-     * Para este momento:
-     *
-     * preview ya lo dibujó
-     * ONNX ya terminó
-     * Manim ya recibió sus predicciones
-     */
-
-    if (bitmap) {
-      bitmap.close();
-      bitmap = null;
+        if (requestId !== lintRequestId) return;
+        const diagnostics = JSON.parse(String(result));
+        const markers = diagnostics.map(item => ({
+          severity: item.severity === "error"
+            ? monaco.MarkerSeverity.Error
+            : monaco.MarkerSeverity.Warning,
+          message: item.message,
+          startLineNumber: item.line,
+          startColumn: item.column,
+          endLineNumber: item.line,
+          endColumn: item.column + 1,
+          source: "Python lint",
+        }));
+        monaco.editor.setModelMarkers(editor.getModel(), LINT_MARKER_OWNER, markers);
+        setStatus(markers.length
+          ? "Lint: " + markers.length + " issue" + (markers.length === 1 ? "" : "s") + "."
+          : "Lint: no issues found.");
+      } catch (error) {
+        if (requestId !== lintRequestId) return;
+        setStatus("Python linting unavailable: " + String(error?.message || error));
+        console.warn("[python lint]", error);
+      }
     }
 
-    setLoading(
-      false,
-    );
-  }
-}
+    function schedulePythonLint(delay = 700) {
+      if (lintTimeout !== null) clearTimeout(lintTimeout);
+      lintTimeout = setTimeout(() => {
+        lintTimeout = null;
+        if (pyodide && editor) lintPythonCode();
+      }, delay);
+    }
 
+    async function formatPythonCode() {
+      if (!editor || !pyodide) {
+        setStatus("Pyodide is not ready yet.");
+        return;
+      }
+      const source = editor.getValue();
+      const model = editor.getModel();
+      const version = model.getVersionId();
+      setStatus("Formatting Python code with Black…");
+      const button = document.getElementById("format-code");
+      button.disabled = true;
+      try {
+        await ensurePythonCodeTools();
+        const result = await pyodide.runPythonAsync(
+          "import black, json\n" +
+          "_source = " + JSON.stringify(source) + "\n" +
+          "try:\n    _formatted = black.format_file_contents(_source, fast=False, mode=black.FileMode())\n" +
+          "except black.NothingChanged:\n    _formatted = _source\n" +
+          "json.dumps(_formatted)"
+        );
+        const formatted = JSON.parse(String(result));
+        if (editor.getModel() === model && model.getVersionId() === version && formatted !== source) {
+          editor.setValue(formatted);
+          monaco.editor.setModelMarkers(model, LINT_MARKER_OWNER, []);
+          setStatus("Python code formatted with Black.");
+        } else if (editor.getModel() === model && model.getVersionId() === version) {
+          setStatus("Code is already formatted.");
+        } else {
+          setStatus("Formatting skipped because the code changed.");
+        }
+        schedulePythonLint(0);
+      } catch (error) {
+        setStatus("Could not format Python code: " + String(error?.message || error));
+        console.warn("[python formatter]", error);
+      } finally {
+        button.disabled = false;
+      }
+    }
 
-/* ==========================================================================
- * FILE INPUT
- * ========================================================================== */
+    function renderProjects(projects) {
+      const sorted = [...projects].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      const fragment = document.createDocumentFragment();
+      for (const project of sorted) {
+        const row = document.createElement("div");
+        row.className = "project-item" + (activeProject?.id === project.id ? " active" : "");
+        row.title = "Abrir " + project.name;
+        row.addEventListener("click", () => switchProject(project.id));
+        const info = document.createElement("div");
+        info.className = "project-info";
+        const name = document.createElement("div");
+        name.className = "project-name";
+        name.textContent = project.name || "Untitled Project";
+        const meta = document.createElement("div");
+        meta.className = "project-meta";
+        const date = project.updatedAt ? new Date(project.updatedAt).toLocaleString() : "Not saved";
+        meta.textContent = date;
+        info.append(name, meta);
+        row.appendChild(info);
+        if (project.id === activeProject?.id) {
+          const current = document.createElement("span");
+          current.textContent = "●";
+          current.style.color = "var(--accent)";
+          current.title = "Current project";
+          row.appendChild(current);
+        }
+        fragment.appendChild(row);
+      }
+      projectsList.replaceChildren(fragment);
+      if (!sorted.length) {
+        const empty = document.createElement("div");
+        empty.className = "project-empty";
+        empty.textContent = "There are no projects yet. Create one to get started.";
+        projectsList.appendChild(empty);
+      }
+    }
 
-if (
-  uploadButton &&
-  fileInput
-) {
-  uploadButton.addEventListener(
-    "click",
-    () => {
-      fileInput.click();
-    },
-  );
+    async function refreshProjects() {
+      try {
+        renderProjects(await getProjects());
+      } catch (error) {
+        console.warn("[projects persistence] Could not list projects:", error);
+        setStatus("Could not read saved projects.");
+      }
+    }
 
+    function persistActiveProject() {
+      if (!activeProject || !editor) return Promise.resolve();
+      const snapshot = { ...activeProject, source: editor.getValue() };
+      activeProject = snapshot;
+      const sequence = ++projectSaveSequence;
+      return saveProject(snapshot).then(() => {
+        if (sequence === projectSaveSequence) {
+          setStatus("Project “" + snapshot.name + "” saved automatically.");
+          refreshProjects();
+        }
+      }).catch(error => {
+        console.warn("[projects persistence] Could not save project:", error);
+        setStatus("Could not save the project; check your browser storage.");
+      });
+    }
 
-  fileInput.addEventListener(
-    "change",
-    (event) => {
-      const file =
-        event.target.files?.[0];
+    function scheduleProjectSave() {
+      if (projectSaveTimeout !== null) clearTimeout(projectSaveTimeout);
+      projectSaveTimeout = setTimeout(() => {
+        projectSaveTimeout = null;
+        saveSource(editor.getValue());
+        persistActiveProject();
+      }, 250);
+    }
 
-      /*
-       * Limpiamos inmediatamente el input.
-       *
-       * Esto permite seleccionar otra vez
-       * exactamente el mismo archivo.
-       */
+    async function switchProject(id) {
+      if (activeProject) await persistActiveProject();
+      const projects = await getProjects();
+      const next = projects.find(project => project.id === id);
+      if (!next) return;
+      activeProject = next;
+      localStorage.setItem(ACTIVE_PROJECT_KEY, next.id);
+      editor.setValue(next.source || "");
+      saveSource(next.source || "");
+      renderProjects(projects);
+      setStatus("Project opened: " + next.name);
+    }
 
-      event.target.value =
-        "";
+    async function createProject() {
+      if (activeProject) await persistActiveProject();
+      const name = prompt("New project name:", "New project");
+      if (name === null) return;
+      const cleanName = name.trim() || "Untitled Project";
+      const project = {
+        id: (typeof crypto !== "undefined" && crypto.randomUUID)
+          ? crypto.randomUUID()
+          : "project-" + Date.now() + "-" + Math.random().toString(16).slice(2),
+        name: cleanName,
+        source: DEFAULT_SOURCE,
+        updatedAt: Date.now(),
+      };
+      await saveProject(project);
+      activeProject = project;
+      localStorage.setItem(ACTIVE_PROJECT_KEY, project.id);
+      editor.setValue(project.source);
+      saveSource(project.source);
+      await refreshProjects();
+      setStatus("Project created: " + project.name);
+    }
 
-      if (!file) {
+    async function renameProject() {
+      if (!activeProject) return;
+      const name = prompt("New project name:", activeProject.name);
+      if (name === null) return;
+      activeProject.name = name.trim() || activeProject.name;
+      await persistActiveProject();
+      await refreshProjects();
+      setStatus("Project renamed: " + activeProject.name);
+    }
+
+    async function removeActiveProject() {
+      if (!activeProject) return;
+      const projects = await getProjects();
+      if (projects.length <= 1) {
+        setStatus("At least one project must remain. Create another project before deleting this one.");
+        return;
+      }
+      if (!confirm("Delete project “" + activeProject.name + "”? This action cannot be undone.")) return;
+      const removedId = activeProject.id;
+      await deleteProject(removedId);
+      const remaining = (await getProjects()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      activeProject = remaining[0];
+      localStorage.setItem(ACTIVE_PROJECT_KEY, activeProject.id);
+      editor.setValue(activeProject.source || "");
+      saveSource(activeProject.source || "");
+      renderProjects(remaining);
+      setStatus("Project deleted. Opened: " + activeProject.name);
+    }
+
+    async function initializeProjects() {
+      let projects = await getProjects();
+      if (!projects.length) {
+        const legacySource = localStorage.getItem(CODE_STORAGE_KEY);
+        const project = {
+          id: (typeof crypto !== "undefined" && crypto.randomUUID)
+            ? crypto.randomUUID()
+            : "project-" + Date.now() + "-" + Math.random().toString(16).slice(2),
+          name: "My First Project",
+          source: legacySource !== null ? legacySource : editor.getValue(),
+          updatedAt: Date.now(),
+        };
+        await saveProject(project);
+        projects = [project];
+      }
+      let selected = null;
+      try {
+        selected = localStorage.getItem(ACTIVE_PROJECT_KEY);
+      } catch (_) {}
+      activeProject = projects.find(project => project.id === selected)
+        || [...projects].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+      localStorage.setItem(ACTIVE_PROJECT_KEY, activeProject.id);
+      editor.setValue(activeProject.source ?? DEFAULT_SOURCE);
+      saveSource(editor.getValue());
+      await refreshProjects();
+    }
+    function setLoading(value, message) {
+      loading.style.display = value ? "flex" : "none";
+      if (message) loadingBox.textContent = message;
+    }
+    function showError(error) {
+      errors.style.display = "block";
+      errors.textContent = String(error?.stack || error);
+    }
+
+    const ASSET_DIR = "/assets";
+
+    function ensureAssetDir() {
+      if (!pyodide.FS.analyzePath(ASSET_DIR).exists) {
+        pyodide.FS.mkdir(ASSET_DIR);
+      }
+    }
+
+    function assetMimeType(name) {
+      const ext = name.toLowerCase().split(".").pop();
+      const types = {
+        png:"image/png", jpg:"image/jpeg", jpeg:"image/jpeg", gif:"image/gif",
+        webp:"image/webp", avif:"image/avif", svg:"image/svg+xml",
+        mp4:"video/mp4", webm:"video/webm", mov:"video/quicktime",
+        ogv:"video/ogg", mp3:"audio/mpeg", wav:"audio/wav", ogg:"audio/ogg",
+        m4a:"audio/mp4", json:"application/json", txt:"text/plain",
+        csv:"text/csv", ttf:"font/ttf", otf:"font/otf", woff:"font/woff",
+        woff2:"font/woff2",
+      };
+      return types[ext] || "application/octet-stream";
+    }
+
+    function assetUrl(path) {
+      const oldUrl = assetObjectUrls.get(path);
+      if (oldUrl) URL.revokeObjectURL(oldUrl);
+      const bytes = pyodide.FS.readFile(path);
+      const url = URL.createObjectURL(new Blob([bytes], {type: assetMimeType(path)}));
+      assetObjectUrls.set(path, url);
+      return url;
+    }
+
+    function insertAssetPath(path) {
+      const value = JSON.stringify(path);
+      const model = editor.getModel();
+      const selection = editor.getSelection();
+      editor.executeEdits("assets", [{
+        range: selection,
+        text: value,
+        forceMoveMarkers: true,
+      }]);
+      editor.focus();
+    }
+
+    function removeAssetObjectUrl(path) {
+      const url = assetObjectUrls.get(path);
+      if (url) {
+        URL.revokeObjectURL(url);
+        assetObjectUrls.delete(path);
+      }
+    }
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return bytes + " B";
+      if (bytes < 1024 ** 2) return (bytes / 1024).toFixed(1) + " KB";
+      return (bytes / 1024 ** 2).toFixed(1) + " MB";
+    }
+
+    function isFontAsset(name) {
+      const extension = name.toLowerCase().split(".").pop();
+      return ["ttf", "otf", "woff", "woff2"].includes(extension);
+    }
+
+    async function registerFontAsset(path) {
+      const result = await pyodide.runPythonAsync(
+        "from manimlib.utils.browser_fonts import register_browser_font_path\n"
+        + "register_browser_font_path(" + JSON.stringify(path) + ")"
+      );
+      return result;
+    }
+
+    async function readFontMetadata(path) {
+      const result = await pyodide.runPythonAsync(
+        "from manimlib.utils.browser_fonts import describe_browser_font_path\n"
+        + "describe_browser_font_path(" + JSON.stringify(path) + ")"
+      );
+      return JSON.parse(String(result));
+    }
+
+    function createAssetPreview(name, path) {
+      const preview = document.createElement("div");
+      preview.className = "asset-preview";
+      const mime = assetMimeType(name);
+
+      if (mime.startsWith("image/")) {
+        const image = document.createElement("img");
+        image.src = assetUrl(path);
+        image.alt = "";
+        preview.appendChild(image);
+      } else if (mime.startsWith("video/")) {
+        const video = document.createElement("video");
+        video.src = assetUrl(path);
+        video.muted = true;
+        video.preload = "metadata";
+        preview.appendChild(video);
+      } else if (mime.startsWith("audio/")) {
+        preview.textContent = "♫";
+      } else if (mime === "image/svg+xml") {
+        const image = document.createElement("img");
+        image.src = assetUrl(path);
+        image.alt = "";
+        preview.appendChild(image);
+      } else {
+        preview.textContent = "▣";
+      }
+      return preview;
+    }
+
+    function refreshAssets() {
+      if (!pyodide) return;
+      ensureAssetDir();
+
+      for (const path of assetObjectUrls.keys()) {
+        if (!pyodide.FS.analyzePath(path).exists) removeAssetObjectUrl(path);
+      }
+
+      const names = pyodide.FS.readdir(ASSET_DIR)
+        .filter(name => name !== "." && name !== "..")
+        .sort((a, b) => a.localeCompare(b, undefined, {numeric:true, sensitivity:"base"}));
+
+      assetsList.replaceChildren();
+
+      if (!names.length) {
+        const empty = document.createElement("div");
+        empty.className = "asset-empty";
+        empty.textContent = "No assets yet. Import images, videos, audio, or other files.";
+        assetsList.appendChild(empty);
         return;
       }
 
-      enqueueImageProcessing(
-        file,
+      for (const name of names) {
+        const path = ASSET_DIR + "/" + name;
+        const stat = pyodide.FS.stat(path);
+        if (stat.mode && pyodide.FS.isDir(stat.mode)) continue;
+
+        const item = document.createElement("div");
+        item.className = "asset-item";
+        item.title = path;
+
+        item.appendChild(createAssetPreview(name, path));
+
+        const info = document.createElement("div");
+        info.innerHTML = "";
+        const nameNode = document.createElement("div");
+        nameNode.className = "asset-name";
+        nameNode.textContent = name;
+        const typeNode = document.createElement("div");
+        typeNode.className = "asset-type";
+        if (isFontAsset(name)) {
+          const metadata = assetFontMetadata.get(path);
+          if (metadata) {
+            typeNode.textContent =
+              metadata.family + " · " +
+              metadata.style + " · " +
+              metadata.weight + " · " +
+              formatBytes(stat.size);
+          } else {
+            typeNode.textContent = "Font · " + formatBytes(stat.size);
+          }
+        } else {
+          typeNode.textContent = formatBytes(stat.size);
+        }
+        info.append(nameNode, typeNode);
+
+        const actions = document.createElement("div");
+        actions.className = "asset-actions";
+        const insertButton = document.createElement("button");
+        insertButton.textContent = "Insertar";
+        insertButton.addEventListener("click", event => {
+          event.stopPropagation();
+          insertAssetPath(path);
+        });
+        const deleteButton = document.createElement("button");
+        deleteButton.textContent = "×";
+        deleteButton.title = "Delete asset";
+        deleteButton.addEventListener("click", event => {
+          event.stopPropagation();
+          pyodide.FS.unlink(path);
+          removeAssetObjectUrl(path);
+          assetFontMetadata.delete(path);
+          deletePersistedAsset(name).catch(error =>
+            console.warn("[asset persistence] Could not delete saved asset:", name, error)
+          );
+          refreshAssets();
+        });
+        actions.append(insertButton, deleteButton);
+
+        item.append(info, actions);
+        item.addEventListener("dblclick", () => insertAssetPath(path));
+        assetsList.appendChild(item);
+      }
+    }
+
+    function uniqueAssetPath(fileName) {
+      const safeName = fileName.replace(/[/\\]/g, "_").trim() || "asset";
+      const dot = safeName.lastIndexOf(".");
+      const stem = dot > 0 ? safeName.slice(0, dot) : safeName;
+      const ext = dot > 0 ? safeName.slice(dot) : "";
+      let candidate = ASSET_DIR + "/" + safeName;
+      let index = 1;
+      while (pyodide.FS.analyzePath(candidate).exists) {
+        candidate = ASSET_DIR + "/" + stem + "_" + index++ + ext;
+      }
+      return candidate;
+    }
+
+    async function importAssets(files) {
+      if (!pyodide || !files?.length) return;
+      ensureAssetDir();
+
+      let imported = 0;
+      for (const file of Array.from(files)) {
+        if (!file || typeof file.arrayBuffer !== "function") continue;
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const path = uniqueAssetPath(file.name);
+        const storedName = path.slice(ASSET_DIR.length + 1);
+        pyodide.FS.writeFile(path, bytes);
+        try {
+          await persistAsset(storedName, bytes);
+        } catch (error) {
+          console.warn("[asset persistence] Could not save asset:", storedName, error);
+          setStatus("Asset imported, but could not be saved persistently: " + storedName);
+        }
+
+        const extension = file.name.toLowerCase().split(".").pop();
+        if (["ttf", "otf", "woff", "woff2"].includes(extension)) {
+          const metadata = await readFontMetadata(path);
+          await registerFontAsset(path);
+          assetFontMetadata.set(path, metadata);
+        }
+
+        imported++;
+      }
+
+      refreshAssets();
+      if (imported) {
+        setStatus(imported === 1
+          ? "Asset imported."
+          : imported + " assets imported.");
+      }
+    }
+
+    async function importClipboardData(clipboardData) {
+      if (!clipboardData) return;
+
+      const files = Array.from(clipboardData.files || []);
+      if (files.length) {
+        await importAssets(files);
+        return true;
+      }
+
+      const items = Array.from(clipboardData.items || []);
+      const imageItems = items.filter(item =>
+        item.kind === "file" && item.type.startsWith("image/")
       );
-    },
-  );
+
+      if (!imageItems.length) return false;
+
+      const filesFromClipboard = [];
+      for (const item of imageItems) {
+        const blob = item.getAsFile();
+        if (!blob) continue;
+        const extension = blob.type.split("/")[1]?.replace("jpeg", "jpg") || "png";
+        filesFromClipboard.push(
+          new File([blob], "pasted-image." + extension, {type: blob.type})
+        );
+      }
+
+      await importAssets(filesFromClipboard);
+      return filesFromClipboard.length > 0;
+    }
+
+    function clearError() {
+      errors.style.display = "none";
+      errors.textContent = "";
+    }
+
+    function loadMonaco() {
+      return new Promise((resolve, reject) => {
+        require.config({ paths: { vs: "https://cdn.jsdelivr.net/npm/monaco-editor@0.55.1/min/vs" } });
+        require(["vs/editor/editor.main"], () => resolve(), reject);
+      });
+    }
+
+    async function transformSource(source) {
+      const result = await pyodide.runPythonAsync(
+        "from manimlib.utils.browser_code_transform import transform_browser_source\n"
+        + "transform_browser_source(" + JSON.stringify(source) + ")"
+      );
+      return String(result);
+    }
+
+    function buildRunner(transformed, token, source, keepTime) {
+      return `
+import sys
+import traceback
+from manimlib import *
+from manimlib.config import manim_config
+
+# Inter is the default text family in the browser editor.
+manim_config.text.font = "Inter"
+
+async def _browser_add_number_line_numbers(line):
+    await line.add_numbers_async(excluding=line.numbers_to_exclude)
+    return line
+
+def _browser_schedule_task(coro_or_val):
+    import asyncio, inspect
+    if inspect.isawaitable(coro_or_val):
+        return asyncio.create_task(coro_or_val)
+    return coro_or_val
+
+# Where the last run had got to, and the moment of its past being looked at, to carry on from,
+# see Scene.arrive_at_resume
+_resume = {}
+_resume_from = None
+if ${keepTime ? "True" : "False"}:
+    from manimlib.scene.timeline import active_timeline
+    _resume_timeline = active_timeline()
+    if _resume_timeline is not None and _resume_timeline.duration > 0:
+        _resume_from = type(_resume_timeline.scene).__name__
+        _resume = dict(
+            resume_time=float(_resume_timeline.duration),
+            resume_view=float(_resume_timeline.time) if _resume_timeline.browsing else None,
+        )
+
+_previous_scene = globals().get("_editor_scene")
+_reusable_window = (
+    getattr(_previous_scene, "window", None)
+    if _previous_scene is not None
+    else None
+)
+if _previous_scene is not None:
+    try:
+        _previous_scene.tear_down()
+    except Exception:
+        pass
+    globals()["_editor_scene"] = None
+
+_exec_before = {
+    id(value)
+    for value in globals().values()
+    if isinstance(value, type)
+    and issubclass(value, Scene)
+    and value is not Scene
 }
 
+try:
+    # Compiled from the transformed tree, so that lines keep their numbers in what was
+    # written: errors point at the editor's lines, and the timeline at the line of each play
+    from manimlib.utils.browser_code_transform import compile_browser_source
+    _editor_code = compile_browser_source(${JSON.stringify(source)}, "<editor>")
+except ImportError:
+    _editor_code = ${JSON.stringify(transformed)}
+exec(_editor_code, globals(), globals())
 
-/* ==========================================================================
- * CLIPBOARD / PASTE
- * ========================================================================== */
+_candidates = [
+    value
+    for value in globals().values()
+    if isinstance(value, type)
+    and issubclass(value, Scene)
+    and value is not Scene
+    and id(value) not in _exec_before
+]
 
-document.addEventListener(
-  "paste",
-  (event) => {
-    const items =
-      event.clipboardData?.items;
+if not _candidates:
+    raise RuntimeError("The code does not define a class that inherits from Scene.")
 
-    if (!items) {
-      return;
+_scene_class = _candidates[-1]
+
+from js import window
+_canvas_target = window.__manimCanvasElement
+if _canvas_target is None:
+    raise RuntimeError("The canvas element is missing from the page.")
+
+_editor_scene = await run_scene_from_class(
+    _scene_class,
+    _canvas_target,
+    # The page sizes the canvas through its attributes, see fitCanvas
+    size=None,
+    window=_reusable_window,
+    # Only for the same scene as before
+    **(_resume if _resume_from == _scene_class.__name__ else {}),
+)
+_editor_scene_token = ${token}`;
     }
 
-    for (
-      const item of items
-    ) {
-      if (
-        item.kind !== "file" ||
-        !item.type.startsWith(
-          "image/",
-        )
-      ) {
-        continue;
+    // A run asked for while one is under way, done once it is: the latest asked for only
+    let queuedRun = null;
+
+    async function runScene(options = {}) {
+      if (!pyodide) return;
+      if (running) {
+        if (options.queue) queuedRun = options;
+        return;
       }
+      const keepTime = options.keepTime !== false;
+      running = true;
+      const token = ++runToken;
+      runButton.disabled = true;
+      runFreshButton.disabled = true;
+      stopButton.disabled = false;
+      clearError();
 
-      const file =
-        item.getAsFile();
+      try {
+        setStatus("Converting native code → web…");
+        const source = editor.getValue();
+        const transformed = await transformSource(source);
+        webCode.textContent = transformed;
 
-      if (!file) {
-        continue;
+        setStatus("Preparando renderizado…");
+        const runnerCode = buildRunner(transformed, token, source, keepTime);
+        await pyodide.runPythonAsync(runnerCode);
+        setStatus("Scene finished.");
+      } catch (error) {
+        showError(error);
+        setStatus("Error running the scene.");
+      } finally {
+        running = false;
+        runButton.disabled = false;
+        runFreshButton.disabled = false;
+        stopButton.disabled = true;
+        if (queuedRun) {
+          const next = queuedRun;
+          queuedRun = null;
+          runScene(next);
+        }
       }
+    }
 
+    async function transformOnly() {
+      if (!pyodide) return;
+      clearError();
+      try {
+        const transformed = await transformSource(editor.getValue());
+        webCode.textContent = transformed;
+        setStatus("Code converted.");
+      } catch (error) {
+        showError(error);
+        setStatus("Could not convert the code.");
+      }
+    }
+
+    async function stopScene() {
+      if (!pyodide || !running) return;
+      try {
+        await pyodide.runPythonAsync(
+          "scene = globals().get('_editor_scene')\n" +
+          "scene.should_end_playing = True if scene is not None else False"
+        );
+      } catch (_) {}
+    }
+
+    document.getElementById("projects-toggle").addEventListener("click", () => {
+      projectsPanel.classList.toggle("open");
+      assetsPanel.classList.remove("open");
+      document.getElementById("fonts-panel").classList.remove("open");
+      if (projectsPanel.classList.contains("open")) refreshProjects();
+    });
+    document.getElementById("projects-close").addEventListener("click", () => {
+      projectsPanel.classList.remove("open");
+    });
+    document.getElementById("project-new").addEventListener("click", () => {
+      createProject().catch(error => {
+        console.error("[projects]", error);
+        setStatus("Could not create the project.");
+      });
+    });
+    document.getElementById("project-rename").addEventListener("click", () => {
+      renameProject().catch(error => {
+        console.error("[projects]", error);
+        setStatus("Could not rename the project.");
+      });
+    });
+    document.getElementById("project-delete").addEventListener("click", () => {
+      removeActiveProject().catch(error => {
+        console.error("[projects]", error);
+        setStatus("Could not delete the project.");
+      });
+    });
+
+    document.getElementById("assets-toggle").addEventListener("click", () => {
+      assetsPanel.classList.toggle("open");
+      projectsPanel.classList.remove("open");
+      document.getElementById("fonts-panel").classList.remove("open");
+      if (assetsPanel.classList.contains("open")) refreshAssets();
+    });
+    document.getElementById("asset-close").addEventListener("click", () => {
+      assetsPanel.classList.remove("open");
+    });
+    document.getElementById("asset-refresh").addEventListener("click", refreshAssets);
+    document.getElementById("asset-upload").addEventListener("click", () => assetInput.click());
+    assetInput.addEventListener("change", async () => {
+      try {
+        await importAssets(assetInput.files);
+      } catch (error) {
+        showError(error);
+        setStatus("Could not import assets.");
+      } finally {
+        assetInput.value = "";
+      }
+    });
+
+    let dragDepth = 0;
+
+    assetsDropZone.addEventListener("dragenter", event => {
       event.preventDefault();
+      dragDepth++;
+      assetsPanel.classList.add("drop-active");
+    });
 
-      enqueueImageProcessing(
-        file,
-      );
+    assetsDropZone.addEventListener("dragover", event => {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+    });
 
-      return;
-    }
-  },
-);
+    assetsDropZone.addEventListener("dragleave", event => {
+      event.preventDefault();
+      dragDepth--;
+      if (dragDepth <= 0) {
+        dragDepth = 0;
+        assetsPanel.classList.remove("drop-active");
+      }
+    });
 
+    assetsDropZone.addEventListener("drop", async event => {
+      event.preventDefault();
+      dragDepth = 0;
+      assetsPanel.classList.remove("drop-active");
+      try {
+        await importAssets(event.dataTransfer.files);
+      } catch (error) {
+        showError(error);
+        setStatus("Could not import assets.");
+      }
+    });
 
-/* ==========================================================================
- * INITIALIZATION
- * ========================================================================== */
+    window.addEventListener("dragover", event => {
+      if (assetsPanel.classList.contains("open")) event.preventDefault();
+    });
 
-async function initialize() {
-  try {
-    /*
-     * ---------------------------------------------------------------
-     * Browser WASM
-     * ---------------------------------------------------------------
-     */
+    window.addEventListener("drop", event => {
+      if (assetsPanel.classList.contains("open")) event.preventDefault();
+    });
 
-    setStatus(
-      "Loading browser WASM backends...",
+    window.addEventListener("paste", async event => {
+      if (!assetsPanel.classList.contains("open")) return;
+      try {
+        const imported = await importClipboardData(event.clipboardData);
+        if (imported) event.preventDefault();
+      } catch (error) {
+        showError(error);
+        setStatus("Could not import clipboard contents.");
+      }
+    });
+
+    document.getElementById("dependencies-toggle").addEventListener("click", () => {
+      dependenciesPanel.classList.toggle("open");
+      document.getElementById("assets-panel").classList.remove("open");
+      document.getElementById("projects-panel").classList.remove("open");
+      document.getElementById("fonts-panel").classList.remove("open");
+      if (dependenciesPanel.classList.contains("open")) dependencyNameInput.focus();
+      renderPythonDependencies();
+    });
+    document.getElementById("dependencies-close").addEventListener("click", () =>
+      dependenciesPanel.classList.remove("open")
     );
+    document.getElementById("dependencies-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      const name = dependencyNameInput.value.trim();
+      if (!name) return;
+      try {
+        await installPythonDependency(name, true, dependencyNoDepsInput.checked);
+        dependencyNameInput.value = "";
+        dependencyNoDepsInput.checked = false;
+      } catch (error) {
+        showError(error);
+      }
+    });
 
-    await initializeBrowserWasm();
+    runButton.addEventListener("click", () => runScene());
+    runFreshButton.addEventListener("click", () => runScene({ keepTime: false }));
+    fullscreenButton.addEventListener("click", toggleFullscreen);
+    stopButton.addEventListener("click", stopScene);
+    document.getElementById("format").addEventListener("click", transformOnly);
+    document.getElementById("lint-code").addEventListener("click", () => lintPythonCode());
+    document.getElementById("format-code").addEventListener("click", () => formatPythonCode());
 
+    // The scene's timeline and the editor follow each other: going through the scene's past
+    // lights up the line each play or wait was called from, and a line can be gone to in the
+    // scene, see manimlib/scene/timeline.py
+    let timelineDecorations = null;
 
-    /*
-     * ---------------------------------------------------------------
-     * Pango
-     * ---------------------------------------------------------------
-     */
-
-    const pango =
-      await import(
-        "./browser_wasm/dist/pango_text_loader.js"
-      );
-
-    if (
-      typeof pango.initializePangoText !==
-      "function"
-    ) {
-      throw new Error(
-        "PangoCairo loader does not export initializePangoText().",
-      );
-    }
-
-    await pango.initializePangoText();
-
-    if (
-      typeof window.manimPangoTextToSvg !==
-      "function"
-    ) {
-      throw new Error(
-        "PangoCairo WASM initialized, but window.manimPangoTextToSvg was not installed.",
-      );
-    }
-
-
-    /*
-     * ---------------------------------------------------------------
-     * Browser font
-     * ---------------------------------------------------------------
-     */
-
-    setStatus(
-      "Loading browser font...",
-    );
-
-    const fontUrl =
-      "https://raw.githubusercontent.com/openmaptiles/fonts/refs/heads/master/roboto/Roboto-Regular.ttf";
-
-    const fontResponse =
-      await fetch(
-        fontUrl,
-      );
-
-    if (!fontResponse.ok) {
-      throw new Error(
-        "Failed to load browser font: " +
-          fontResponse.status,
-      );
-    }
-
-    const fontBytes =
-      await fontResponse.arrayBuffer();
-
-    const registeredFont =
-      await window.manimRegisterPangoFont(
-        fontBytes,
-        "Roboto-Regular.ttf",
-      );
-
-    window.manimBrowserFontFamily =
-      String(
-        registeredFont.family,
-      );
-
-
-    /*
-     * ---------------------------------------------------------------
-     * Pyodide
-     * ---------------------------------------------------------------
-     */
-
-    setStatus(
-      "Loading Pyodide...",
-    );
-
-    const {
-      loadPyodide,
-    } = await import(
-      pyodideUrl
-    );
-
-    pyodide =
-      await loadPyodide();
-
-
-    /*
-     * ---------------------------------------------------------------
-     * Python dependencies
-     * ---------------------------------------------------------------
-     */
-
-    setStatus(
-      "Installing Python/WebGPU dependencies...",
-    );
-
-    await pyodide.loadPackage([
-      "micropip",
-      "numpy",
-      "scipy",
-      "pillow",
-      "sympy",
-      "matplotlib",
-      "pygments",
-      "pyyaml",
-      "tqdm",
-      "fonttools",
-    ]);
-
-
-    /*
-     * ---------------------------------------------------------------
-     * Wheels
-     * ---------------------------------------------------------------
-     */
-
-    const wheelManifestRequest =
-      new Request(
-        wheelManifestUrl,
-        {
-          cache: "no-store",
-        },
-      );
-
-    const wheelManifest =
-      await fetch(
-        wheelManifestRequest,
-      ).then(
-        async (response) => {
-          if (!response.ok) {
-            throw new Error(
-              "Failed to load wheel manifest: " +
-                response.status,
+    function setUpTimelineLink() {
+      timelineDecorations = editor.createDecorationsCollection();
+      window.manimTimelineChanged = (data) => {
+        if (!data || !data.browsing || data.file !== "<editor>" || !data.line) {
+          timelineDecorations.clear();
+          return;
+        }
+        timelineDecorations.set([{
+          range: new monaco.Range(data.line, 1, data.line, 1),
+          options: {
+            isWholeLine: true,
+            className: "timeline-line",
+            linesDecorationsClassName: "timeline-gutter",
+          },
+        }]);
+        editor.revealLineInCenterIfOutsideViewport(data.line);
+      };
+      editor.addAction({
+        id: "manim-timeline-go-to-line",
+        label: "Go to this line in the scene",
+        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter],
+        contextMenuGroupId: "navigation",
+        contextMenuOrder: 0,
+        run: async (ed) => {
+          if (!pyodide) return;
+          const line = ed.getPosition().lineNumber;
+          try {
+            const found = await pyodide.runPythonAsync(
+              "from manimlib.scene.timeline import active_timeline\n" +
+              "_tl = active_timeline()\n" +
+              "(_tl is not None and _tl.go_to_line(" + line + ", '<editor>') is not None)"
             );
+            if (!found) setStatus("No play or wait at or after line " + line + ".");
+          } catch (error) {
+            console.warn("[timeline]", error);
+          }
+        },
+      });
+    }
+
+    // A number in the code, dragged sideways with Alt held, changes as it goes, and the scene
+    // is run again with each change, carrying on from the moment being looked at: a step of
+    // its last decimal place for every few pixels, ten with Shift too
+    function setUpNumberScrubbing() {
+      const dom = editor.getDomNode();
+      let drag = null;
+      const numberPattern = /-?\d+(?:\.\d+)?/g;
+
+      dom.addEventListener("mousedown", (event) => {
+        if (!event.altKey || event.button !== 0) return;
+        const target = editor.getTargetAtClientPoint(event.clientX, event.clientY);
+        if (!target || !target.position) return;
+        const { lineNumber, column } = target.position;
+        const text = editor.getModel().getLineContent(lineNumber);
+        numberPattern.lastIndex = 0;
+        let match;
+        while ((match = numberPattern.exec(text))) {
+          const start = match.index + 1;
+          const end = start + match[0].length;
+          if (column < start || column > end) continue;
+          // Part of a name, x2 or v_1, is not a number
+          const before = text[match.index - 1];
+          if (before && /[A-Za-z_]/.test(before)) return;
+          drag = {
+            lineNumber, start, end,
+            value: parseFloat(match[0]),
+            decimals: (match[0].split(".")[1] || "").length,
+            x: event.clientX,
+            last: match[0],
+          };
+          event.preventDefault();
+          event.stopPropagation();
+          document.body.style.cursor = "ew-resize";
+          return;
+        }
+      }, true);
+
+      window.addEventListener("mousemove", (event) => {
+        if (!drag) return;
+        const steps = Math.round((event.clientX - drag.x) / 6);
+        const step = drag.decimals > 0 ? Math.pow(10, -drag.decimals) : 1;
+        const value = drag.value + steps * step * (event.shiftKey ? 10 : 1);
+        const text = value.toFixed(drag.decimals);
+        if (text === drag.last) return;
+        editor.executeEdits("number-scrub", [{
+          range: new monaco.Range(drag.lineNumber, drag.start, drag.lineNumber, drag.end),
+          text,
+        }]);
+        drag.end = drag.start + text.length;
+        drag.last = text;
+        runScene({ keepTime: true, queue: true });
+      });
+
+      window.addEventListener("mouseup", () => {
+        if (!drag) return;
+        drag = null;
+        document.body.style.cursor = "";
+      });
+    }
+
+    async function initialize() {
+      try {
+        setLoading(true, "Loading Monaco…");
+        await loadMonaco();
+        editor = monaco.editor.create(document.getElementById("editor"), {
+          value: getSavedSource(),
+          language: "python",
+          theme: "vs-dark",
+          automaticLayout: true,
+          fontSize: 14,
+          fontFamily: "JetBrains Mono, monospace",
+          tabSize: 4,
+          insertSpaces: true,
+          minimap: { enabled: false },
+          scrollBeyondLastLine: false,
+          wordWrap: "off",
+          bracketPairColorization: { enabled: true },
+          // Show lightweight completion suggestions while typing and let Tab
+          // accept the highlighted completion instead of only inserting spaces.
+          tabCompletion: "on",
+          suggestOnTriggerCharacters: true,
+          quickSuggestions: {
+            other: true,
+            comments: false,
+            strings: true,
+          },
+          acceptSuggestionOnEnter: "on",
+          suggest: {
+            preview: true,
+            showWords: true,
+          },
+        });
+        window.editor = editor;
+        setUpTimelineLink();
+        setUpNumberScrubbing();
+        registerLightweightPythonCompletions();
+
+        // Explicitly request suggestions when the user types the space after
+        // "from package import". onDidType runs after Monaco updates the cursor.
+        editor.onDidType((typedText) => {
+          if (!typedText.includes(" ")) return;
+          const position = editor.getPosition();
+          const model = editor.getModel();
+          if (!position || !model) return;
+          const linePrefix = model.getLineContent(position.lineNumber)
+            .slice(0, position.column - 1);
+          if (/^\s*from\s+[\w.]+\s+import\s+$/.test(linePrefix)) {
+            editor.trigger("python-from-import-completions", "editor.action.triggerSuggest", {});
+          }
+        });
+
+        await initializeProjects();
+
+        
+        editor.onDidChangeModelContent(() => {
+          scheduleProjectSave();
+          schedulePythonLint();
+        });
+        window.addEventListener("pagehide", () => {
+          saveSource(editor.getValue());
+          if (activeProject) {
+            const snapshot = { ...activeProject, source: editor.getValue() };
+            const request = indexedDB.open(ASSET_DB_NAME, ASSET_DB_VERSION);
+            request.onsuccess = () => {
+              const db = request.result;
+              try {
+                const tx = db.transaction(PROJECT_STORE_NAME, "readwrite");
+                tx.objectStore(PROJECT_STORE_NAME).put({ ...snapshot, updatedAt: Date.now() });
+                tx.oncomplete = () => db.close();
+                tx.onerror = () => db.close();
+              } catch (_) { db.close(); }
+            };
+          }
+        });
+        window.addEventListener("beforeunload", () => saveSource(editor.getValue()));
+
+        setLoading(true, "Loading backends WASM…");
+        await initializeBrowserWasm();
+
+        const pango = await import("./browser_wasm/dist/pango_text_loader.js");
+        await pango.initializePangoText();
+
+        setStatus("Loading basic fonts…");
+
+        async function registerCatalogFont(fileName, url) {
+          const response = await fetch(url, { cache: "force-cache" });
+          if (!response.ok) {
+            throw new Error("HTTP " + response.status + " while loading " + fileName);
           }
 
-          return response.json();
-        },
-      );
+          const bytes = await response.arrayBuffer();
+          if (bytes.byteLength < 4) throw new Error("Font file is empty or incomplete");
+          const signature = new Uint8Array(bytes, 0, 4);
+          const signatureText = Array.from(signature, byte =>
+            byte.toString(16).padStart(2, "0")
+          ).join("");
+          const extension = fileName.toLowerCase().split(".").pop();
+          if (extension === "ttf" &&
+              !(signatureText.startsWith("00010000") ||
+                signatureText.startsWith("4f54544f") ||
+                signatureText.startsWith("74727565") ||
+                signatureText.startsWith("74797031") ||
+                signatureText.startsWith("74746366"))) {
+            throw new Error("The .ttf file does not have a valid TrueType signature (signature: " + signatureText + ")");
+          }
 
-    const wheelBase =
-      new URL(
-        ".",
-        wheelManifestUrl,
-      ).href;
+          const result = { name: fileName, pango: null, typst: false, errors: [] };
+          try {
+            result.pango = await window.manimRegisterPangoFont(bytes.slice(0), fileName);
+          } catch (error) {
+            result.errors.push("Pango: " + String(error?.message || error));
+          }
+          try {
+            const compiler = window.manimTypstCompiler;
+            if (!compiler || typeof compiler.addFonts !== "function") {
+              throw new Error("The browser Typst compiler does not expose addFonts()");
+            }
+            await compiler.addFonts(...[new Uint8Array(bytes.slice(0))]);
+            result.typst = true;
+          } catch (error) {
+            result.errors.push("Typst: " + String(error?.message || error));
+          }
+          if (!result.pango && !result.typst) {
+            throw new Error(result.errors.join(" | ") || "Neither engine accepted the font");
+          }
+          return result;
+        }
 
-    const wgpuWheel =
-      new URL(
-        wheelManifest.wgpu,
-        wheelBase,
-      ).href;
+        const fontManifestUrl = new URL("./fonts/fonts.json", document.baseURI);
+        const fontManifestResponse = await fetch(fontManifestUrl, { cache: "force-cache" });
+        if (!fontManifestResponse.ok) {
+          throw new Error("Could not load fonts/fonts.json: HTTP " + fontManifestResponse.status);
+        }
+        const fontManifest = await fontManifestResponse.json();
+        if (!Array.isArray(fontManifest)) {
+          throw new Error("fonts/fonts.json must contain an array of fonts.");
+        }
+        const availableFonts = fontManifest.filter(font =>
+          font && typeof font.name === "string" && typeof font.url === "string"
+        );
+        if (!availableFonts.length) {
+          throw new Error("fonts/fonts.json contains no available fonts.");
+        }
 
-    const manimWheel =
-      new URL(
-        wheelManifest.manimgl,
-        wheelBase,
-      ).href;
+        const basicFontNames = new Set([
+          "NewCM10-Regular.otf",
+          "NewCM10-Bold.otf",
+          "NewCM10-Italic.otf",
+          "NewCM10-BoldItalic.otf",
+          "NewCMMath-Regular.otf",
+          "NewCMMono10-Regular.otf",
+          "JetBrainsMono-Regular.ttf",
+          "Inter[opsz,wght].ttf",
+        ]);
+        const loadedFontNames = new Set();
+        const selectedFontNames = new Set();
+        const loadingFontNames = new Set();
+        const failedFontNames = new Map();
+        const fontStats = { pango: 0, typst: 0, success: 0 };
+        const fontsPanel = document.getElementById("fonts-panel");
+        const fontsList = document.getElementById("fonts-list");
+        const fontsSummary = document.getElementById("fonts-summary");
+        const fontsSearch = document.getElementById("fonts-search");
+        const fontsToggle = document.getElementById("fonts-toggle");
+        const fontsLoadSelected = document.getElementById("fonts-load-selected");
+        const fontsLoadAll = document.getElementById("fonts-load-all");
 
+        function updateFontsSummary(message) {
+          fontsSummary.textContent = message || (
+            loadedFontNames.size + " de " + availableFonts.length +
+            " fonts loaded · Pango " + fontStats.pango + " · Typst " + fontStats.typst
+          );
+        }
 
-    await pyodide.runPythonAsync(`
+        function renderFontCatalog() {
+          const query = fontsSearch.value.trim().toLocaleLowerCase();
+          const fragment = document.createDocumentFragment();
+          const filtered = availableFonts.filter(font =>
+            (font.name + " " + (font.fileName || "")).toLocaleLowerCase().includes(query)
+          );
+          for (const font of filtered) {
+            const fileName = font.fileName || font.name;
+            const row = document.createElement("label");
+            row.className = "catalog-font";
+            const checkbox = document.createElement("input");
+            checkbox.type = "checkbox";
+            checkbox.value = fileName;
+            checkbox.disabled = loadedFontNames.has(fileName) || loadingFontNames.has(fileName);
+            checkbox.checked = loadedFontNames.has(fileName) || selectedFontNames.has(fileName);
+            checkbox.addEventListener("change", () => {
+              if (checkbox.checked) selectedFontNames.add(fileName);
+              else selectedFontNames.delete(fileName);
+            });
+            const name = document.createElement("span");
+            name.textContent = font.name;
+            const state = document.createElement("small");
+            state.textContent = loadedFontNames.has(fileName)
+              ? "Loaded"
+              : loadingFontNames.has(fileName)
+                ? "Loading…"
+                : failedFontNames.has(fileName) ? "Error" : "";
+            row.append(checkbox, name, state);
+            fragment.appendChild(row);
+          }
+          fontsList.replaceChildren(fragment);
+          if (!filtered.length) {
+            const empty = document.createElement("div");
+            empty.className = "asset-empty";
+            empty.textContent = "No fonts match your search.";
+            fontsList.appendChild(empty);
+          }
+          updateFontsSummary();
+        }
+
+        async function loadCatalogFont(font) {
+          const fileName = font.fileName || font.name;
+          if (loadedFontNames.has(fileName) || loadingFontNames.has(fileName)) return;
+          loadingFontNames.add(fileName);
+          failedFontNames.delete(fileName);
+          renderFontCatalog();
+          updateFontsSummary("Loading " + fileName + "…");
+          try {
+            const url = new URL(font.url, fontManifestUrl).href;
+            const result = await registerCatalogFont(fileName, url);
+            if (result.pango) {
+              fontStats.pango++;
+              window.manimBrowserFontFamily = String(result.pango.family);
+            }
+            if (result.typst) fontStats.typst++;
+            loadedFontNames.add(fileName);
+            selectedFontNames.delete(fileName);
+            fontStats.success++;
+            if (result.errors.length) {
+              failedFontNames.set(fileName, result.errors.join(" | "));
+              console.warn("[font catalog] Partial registration:", fileName, result.errors);
+            }
+          } catch (error) {
+            failedFontNames.set(fileName, String(error?.message || error));
+            console.warn("[font catalog]", fileName, error);
+          } finally {
+            loadingFontNames.delete(fileName);
+            renderFontCatalog();
+          }
+        }
+
+        async function loadFontBatch(fonts) {
+          const pending = fonts.filter(font => {
+            const fileName = font.fileName || font.name;
+            return !loadedFontNames.has(fileName) && !loadingFontNames.has(fileName);
+          });
+          if (!pending.length) {
+            updateFontsSummary("The selected fonts are already loaded.");
+            return;
+          }
+          fontsLoadSelected.disabled = true;
+          fontsLoadAll.disabled = true;
+          let done = 0;
+          try {
+            for (const font of pending) {
+              await loadCatalogFont(font);
+              done++;
+              updateFontsSummary("Loading additional fonts: " + done + "/" + pending.length);
+            }
+          } finally {
+            fontsLoadSelected.disabled = false;
+            fontsLoadAll.disabled = false;
+            renderFontCatalog();
+            updateFontsSummary();
+          }
+        }
+
+        fontsToggle.addEventListener("click", () => {
+          fontsPanel.classList.toggle("open");
+          assetsPanel.classList.remove("open");
+          projectsPanel.classList.remove("open");
+          if (fontsPanel.classList.contains("open")) fontsSearch.focus();
+        });
+        document.getElementById("fonts-close").addEventListener("click", () =>
+          fontsPanel.classList.remove("open")
+        );
+        fontsSearch.addEventListener("input", renderFontCatalog);
+        fontsLoadSelected.addEventListener("click", () => {
+          const selectedNames = new Set(
+            Array.from(fontsList.querySelectorAll('input[type="checkbox"]:checked'))
+              .map(input => input.value)
+              .filter(name => !loadedFontNames.has(name))
+          );
+          loadFontBatch(availableFonts.filter(font =>
+            selectedNames.has(font.fileName || font.name)
+          ));
+        });
+        fontsLoadAll.addEventListener("click", () => loadFontBatch(availableFonts));
+        renderFontCatalog();
+
+        // Load only a small set of commonly used fonts. The rest of the catalog
+        // remains available under “Fonts” and is downloaded only when requested.
+        const basicFonts = availableFonts.filter(font =>
+          basicFontNames.has(font.fileName || font.name) ||
+          basicFontNames.has(font.name)
+        );
+        for (const font of basicFonts) await loadCatalogFont(font);
+        if (!loadedFontNames.size) {
+          throw new Error("Could not register any of the basic fonts.");
+        }
+        updateFontsSummary();
+        console.info("Font Catalog:", {
+          available: availableFonts.length,
+          loadedInitially: loadedFontNames.size,
+          loadedInPango: fontStats.pango,
+          loadedInTypst: fontStats.typst,
+          failed: Array.from(failedFontNames.entries()),
+        });
+        setStatus("Basic fonts ready (" + loadedFontNames.size + "/" + availableFonts.length +
+          "). Load the remaining fonts from “Fonts”.");
+        
+        setLoading(true, "Loading Pyodide…");
+        const { loadPyodide } = await import(PYODIDE_URL);
+        pyodide = await loadPyodide();
+        window.pyodide = pyodide;
+        window.transformSource = transformSource;
+
+        setStatus("Installing Python dependencies…");
+        await pyodide.loadPackage([
+          "micropip", "numpy", "scipy", "pillow", "sympy",
+          "matplotlib", "pygments", "pyyaml", "tqdm", "fonttools",
+        ]);
+
+        const manifestUrl = new URL(WHEEL_MANIFEST, document.baseURI);
+        const manifest = await fetch(manifestUrl, { cache: "no-store" }).then(r => {
+          if (!r.ok) throw new Error("Could not load wheels.json: " + r.status);
+          return r.json();
+        });
+        const wheelBase = new URL(".", manifestUrl).href;
+
+        await pyodide.runPythonAsync(`
 import micropip
-
-await micropip.install(
-    ${JSON.stringify(
-      wgpuWheel,
-    )}
-)
-
-await micropip.install(
-    ${JSON.stringify(
-      manimWheel,
-    )}
-)
-${wheelManifest.native ? `
+await micropip.install(${JSON.stringify(new URL(manifest.wgpu, wheelBase).href)})
+await micropip.install(${JSON.stringify(new URL(manifest.manimgl, wheelBase).href)})
+${manifest.native ? `
 # Optional: manimlib computes the same without it, only slower
 try:
-    await micropip.install(${JSON.stringify(new URL(wheelManifest.native, wheelBase).href)})
+    await micropip.install(${JSON.stringify(new URL(manifest.native, wheelBase).href)})
 except Exception as e:
     print("manimlib_native not installed:", e)
 ` : ""}
 `);
 
+        try {
+          const transformSourceUrl = new URL("../manimlib/utils/browser_code_transform.py", document.baseURI);
+          const transformCode = await fetch(transformSourceUrl, { cache: "no-store" }).then(r => r.ok ? r.text() : null);
+          if (transformCode) {
+            await pyodide.runPythonAsync(`
+import sys
+from types import ModuleType
+_mod = ModuleType("manimlib.utils.browser_code_transform")
+exec(${JSON.stringify(transformCode)}, _mod.__dict__)
+sys.modules["manimlib.utils.browser_code_transform"] = _mod
+`);
+          }
+        } catch (e) {
+          console.warn("[browser_code_transform sync]", e);
+        }
 
-    /*
-     * ---------------------------------------------------------------
-     * ONNX Runtime
-     * ---------------------------------------------------------------
-     *
-     * El <script> ya está en el HTML.
-     * Solamente verificamos que haya cargado.
-     * ---------------------------------------------------------------
-     */
+        try {
+          const windowSourceUrl = new URL("../manimlib/window.py", document.baseURI);
+          const windowCode = await fetch(windowSourceUrl, { cache: "no-store" }).then(r => r.ok ? r.text() : null);
+          if (windowCode) {
+            await pyodide.runPythonAsync(`
+import sys
+_wmod = sys.modules.get("manimlib.window")
+if _wmod:
+    exec(${JSON.stringify(windowCode)}, _wmod.__dict__)
+`);
+          }
+        } catch (e) {
+          console.warn("[window sync]", e);
+        }
 
-    setStatus(
-      "Loading ONNX Runtime...",
-    );
+        // Restore the user's package list after the editor's pinned runtime wheels.
+        const savedDependencies = getSavedPythonDependencies();
+        const savedNoDeps = new Set(getSavedPythonNoDeps());
+        for (const dependency of savedDependencies) {
+          try {
+            await installPythonDependency(dependency, false, savedNoDeps.has(dependency));
+          } catch (error) {
+            console.warn("[micropip persistence] Could not restore " + dependency, error);
+          }
+        }
+        renderPythonDependencies();
+        await refreshPythonCompletionIndex();
 
-    if (!window.ort) {
-      throw new Error(
-        "ONNX Runtime Web no cargó.",
-      );
+        setLoading(true, "Restoring saved assets…");
+        ensureAssetDir();
+        try {
+          const savedAssets = await loadPersistedAssets();
+          for (const savedAsset of savedAssets) {
+            if (!savedAsset || typeof savedAsset.name !== "string" || !savedAsset.bytes) continue;
+            const path = ASSET_DIR + "/" + savedAsset.name;
+            const bytes = new Uint8Array(savedAsset.bytes);
+            pyodide.FS.writeFile(path, bytes);
+            const extension = savedAsset.name.toLowerCase().split(".").pop();
+            if (["ttf", "otf", "woff", "woff2"].includes(extension)) {
+              try {
+                const metadata = await readFontMetadata(path);
+                await registerFontAsset(path);
+                assetFontMetadata.set(path, metadata);
+              } catch (error) {
+                console.warn("[asset persistence] Could not restore font:", savedAsset.name, error);
+              }
+            }
+          }
+        } catch (error) {
+          console.warn("[asset persistence] Could not restore assets:", error);
+          setStatus("Could not restore saved assets; you can import them again.");
+        }
+        setLoading(false);
+        runButton.disabled = false;
+        runFreshButton.disabled = false;
+        fullscreenButton.disabled = false;
+        refreshAssets();
+        renderPythonDependencies();
+        setStatus("Ready. Code, assets, and Python dependencies are saved in this browser.");
+        schedulePythonLint(0);
+        await transformOnly();
+      } catch (error) {
+        showError(error);
+        setLoading(false);
+        setStatus("Initialization error.");
+      }
     }
 
-    await loadNeuralNetwork();
-
-    await loadLabels();
-
-
-    /*
-     * ---------------------------------------------------------------
-     * Reconstruction queue
-     * ---------------------------------------------------------------
-     */
-
-    reconstructionQueue =
-      [];
-
-    reconstructionRequestId =
-      0;
-
-    window.manimNeuralNetworkReconstructionQueue =
-      "[]";
-
-    window.manimSceneReady =
-      false;
-
-
-    /*
-     * ---------------------------------------------------------------
-     * READY
-     * ---------------------------------------------------------------
-     */
-
-    setStatus(
-      "Ready — upload or paste an image.",
-    );
-
-  } catch (error) {
-    console.error(
-      "Initialization failed:",
-      error,
-    );
-
-    setLoading(
-      false,
-    );
-
-    setStatus(
-      "Failed to start:\n" +
-        String(error),
-    );
-  }
-}
-
-
-await initialize();
-
-</script>
+    initialize();
+  </script>
 </body>
-
 </html>

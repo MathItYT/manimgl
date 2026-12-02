@@ -90,11 +90,11 @@ which calls `build_async()`. That executes `construct()`, and accepts an async `
 
 ## Monaco Manim editor
 
-The branch also contains `examples/manim_editor.html`, a browser editor backed by Monaco and Pyodide. It accepts native synchronous ManimGL scene code and transforms it to the asynchronous browser API before executing it. Start the development server with:
+The branch also contains `examples/index.html`, a browser editor backed by Monaco and Pyodide. It accepts native synchronous ManimGL scene code and transforms it to the asynchronous browser API before executing it. Start the development server with:
 
     python examples/browser_wasm/serve.py
 
-Then open `/manim_editor.html`.
+Then open `/`.
 
 ### Browser `.create(...)` constructors
 
