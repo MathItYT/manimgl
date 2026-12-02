@@ -1,17 +1,17 @@
 from __future__ import annotations
-import os
+import hashlib
 import numpy as np
 from typing import Callable, Any
 
 from manimlib.constants import FRAME_WIDTH, FRAME_HEIGHT, ORIGIN
 from manimlib.mobject.mobject import Mobject
 from manimlib.renderer.drawing import Drawing
+from manimlib.renderer.shader_source import register_shader_source
 from manimlib.renderer.uniform_block import (
     COMMON_UNIFORMS,
     uniform_block_dtype,
     Uniforms,
 )
-from manimlib.utils.directories import get_shader_dir
 
 
 def infer_uniform_size(val: Any) -> int:
@@ -129,8 +129,8 @@ class ShaderMobject(Mobject):
             size = infer_uniform_size(func)
             self.uniforms[key] = sanitize_uniform_value(func(0.0), size)
 
-        # 6. Escribir el sombreador dentro del directorio oficial de shaders
-        self.shader_file = self._write_shader_file(shader_code)
+        # 6. Registrar el sombreador en memoria sin escribir archivos temporales
+        self.shader_file = self._register_shader_source(shader_code)
 
         # 7. Definir los 4 puntos del quad (UL, DL, UR, DR)
         half_w = width / 2.0
@@ -148,14 +148,12 @@ class ShaderMobject(Mobject):
         if self.dynamic_uniforms:
             self.add_updater(self._update_uniforms)
 
-    def _write_shader_file(self, user_code: str) -> str:
+    def _register_shader_source(self, user_code: str) -> str:
         adapted_code = user_code.replace("uniforms.", "mob.")
         full_source = SHADER_MOBJECT_TEMPLATE.replace("///// USER_WGSL_CODE /////", adapted_code)
-        
-        filename = f"_custom_shader_{abs(id(self))}.wgsl"
-        filepath = os.path.join(get_shader_dir(), filename)
-        with open(filepath, "w", encoding="utf-8") as f:
-            f.write(full_source)
+        digest = hashlib.sha256(full_source.encode("utf-8")).hexdigest()[:16]
+        filename = f"_custom_shader_{digest}.wgsl"
+        register_shader_source(filename, full_source)
         return filename
 
     def _update_uniforms(self, mob: ShaderMobject, dt: float) -> None:

@@ -3179,7 +3179,7 @@ class VFXAnimation(Animation):
         self.update_params_func = func
 
     def interpolate_mobject(self, alpha: float):
-        alpha = self.rate_func(alpha)
+        alpha = self.rate_func(self.time_spanned_alpha(alpha))
         params = self.update_params_func(alpha)
 
         # El efecto entregado por el usuario puede ser el objeto original

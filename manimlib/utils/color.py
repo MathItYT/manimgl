@@ -196,10 +196,8 @@ def get_colormap_list(
     twilight_shifted
     turbo
     """
-    from matplotlib.cm import cmaps_listed
-
     if map_name == "3b1b_colormap":
         rgbs = np.array([color_to_rgb(color) for color in COLORMAP_3B1B])
-    else:
-        rgbs = cmaps_listed[map_name].colors  # Make more general?
-    return resize_with_interpolation(np.array(rgbs), n_colors)
+        return resize_with_interpolation(rgbs, n_colors)
+    cmap = pyplot.get_cmap(map_name)
+    return np.asarray(cmap(np.linspace(0, 1, n_colors))[:, :3], dtype=float)

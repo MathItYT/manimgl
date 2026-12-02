@@ -371,8 +371,6 @@ class SceneFileWriter(object):
         )
         # What can be known now, its fades, goes in now; the very segment where there are none
         new_segment = clip.processed()
-        if time is not None:
-            time -= self.audio_time_offset
         scene_time = time
         if scene_time is not None:
             self.audio_events.append((scene_time, new_segment, gain_to_background))

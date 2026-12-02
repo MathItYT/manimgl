@@ -100,23 +100,35 @@ def texture_binding_code(
     return "\n".join(lines)
 
 
+_MEMORY_SHADERS: dict[str, str] = {}
+
+
+def register_shader_source(filename: str, source: str) -> None:
+    """Register an in-memory WGSL shader source without writing a file to disk."""
+    _MEMORY_SHADERS[filename] = source
+    read_shader_file.cache_clear()
+
+
 @lru_cache()
 def read_shader_file(filename: str) -> str | None:
     """The source of one shader, with the files it names by "#INSERT" pasted into it"""
     if not filename:
         return None
 
-    try:
-        filepath = find_file(
-            filename,
-            directories=[get_shader_dir(), "/"],
-            extensions=[],
-        )
-    except IOError:
-        return None
+    if filename in _MEMORY_SHADERS:
+        result = _MEMORY_SHADERS[filename]
+    else:
+        try:
+            filepath = find_file(
+                filename,
+                directories=[get_shader_dir(), "/"],
+                extensions=[],
+            )
+        except IOError:
+            return None
 
-    with open(filepath, "r") as f:
-        result = f.read()
+        with open(filepath, "r") as f:
+            result = f.read()
 
     # Functions shared between shaders live in files of their own, named by "#INSERT" lines
     insertions = re.findall(r"^#INSERT .*\.wgsl$", result, flags=re.MULTILINE)

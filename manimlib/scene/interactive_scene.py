@@ -556,7 +556,7 @@ class InteractiveScene(Scene):
             self.clear_selection()
         elif char in GRAB_KEYS and not (modifiers & Mods.ANY):
             self.prepare_grab()
-        elif char == RESIZE_KEY and (modifiers & Mods.SHIFT):
+        elif char == RESIZE_KEY and not (modifiers & (Mods.ANY & ~Mods.SHIFT)):
             self.prepare_resizing(about_corner=((modifiers & Mods.SHIFT) > 0))
         elif symbol == Keys.SHIFT:
             if self.window and self.window.is_key_pressed(ord("t")):
@@ -580,10 +580,10 @@ class InteractiveScene(Scene):
         elif char == "a" and (modifiers & Mods.CTRL_OR_CMD):
             self.clear_selection()
             self.add_to_selection(*self.mobjects)
+        elif char == "g" and (modifiers & Mods.CTRL_OR_CMD) and (modifiers & Mods.SHIFT):
+            self.ungroup_selection()
         elif char == "g" and (modifiers & Mods.CTRL_OR_CMD):
             self.group_selection()
-        elif char == "g" and (modifiers & (Mods.CTRL_OR_CMD | Mods.SHIFT)):
-            self.ungroup_selection()
         elif char == "t" and (modifiers & Mods.CTRL_OR_CMD):
             self.toggle_selection_mode()
         elif char == "d" and (modifiers & Mods.SHIFT):
