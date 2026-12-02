@@ -78,8 +78,10 @@ class SoundClip(object):
         source=None,
         transcription: dict | None = None,
         transcript=None,
+        window_mixer=None,
     ):
         self.file_writer = file_writer
+        self.window_mixer = window_mixer
         # What it was made from, a file's name or a Sound, for transcribing it, see transcript
         self.source = source
         # How to transcribe it unless told otherwise, see Scene.set_transcription
@@ -92,6 +94,8 @@ class SoundClip(object):
         self.browser_scene = None
         self.browser_event: tuple | None = None
         self.browser_gain: float = 0.0
+        self.browser_gain_baked: bool = False
+        self.browser_gain_to_background: float | None = None
         # As given, gain included, before anything here is done to it
         self.raw = segment
         self.scene_start = scene_start
@@ -130,7 +134,9 @@ class SoundClip(object):
 
     @property
     def is_null(self) -> bool:
-        return self.file_writer is None or self.raw is None
+        if self.browser_scene is not None:
+            return False
+        return (self.file_writer is None and self.window_mixer is None) or self.raw is None
 
     @property
     def loops_until_end(self) -> bool:
@@ -260,8 +266,17 @@ class SoundClip(object):
 
     def now(self) -> float:
         """How far into the clip the scene now is"""
-        scene = self.file_writer.scene
+        if self.file_writer is not None:
+            scene = self.file_writer.scene
+        elif self.window_mixer is not None:
+            scene = self.window_mixer.scene
+        else:
+            scene = self.browser_scene
         return float(scene.get_time()) - self.scene_start
+
+    def _notify_mixer(self) -> None:
+        if self.window_mixer is not None:
+            self.window_mixer.mark_dirty(self)
 
     # Asked for while the scene runs
 
@@ -279,6 +294,7 @@ class SoundClip(object):
         keys.append((start + max(float(duration), 0.0), float(gain)))
         self.gain_keys = keys
         self.pending = True
+        self._notify_mixer()
         return self
 
     def fade_to(self, gain: float, duration: float = 1.0) -> SoundClip:
@@ -313,6 +329,7 @@ class SoundClip(object):
             return self
         self.edits.append((a, b, function, max(float(crossfade), 0.0)))
         self.pending = True
+        self._notify_mixer()
         if self.browser_scene is not None:
             self._play_edited_in_browser()
         return self
@@ -376,6 +393,7 @@ class SoundClip(object):
         self.stop_at = max(self.now(), 0.0) + fade_out
         self.stop_fade = fade_out
         self.pending = True
+        self._notify_mixer()
         return self
 
     # Mixing

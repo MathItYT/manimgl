@@ -736,37 +736,50 @@ def rewind(
             tl._enter()
         cached_before = set(tl._cache.keys())
         orig_get_state = scene.get_state
-        scene.get_state = lambda *a, **kw: tl.snapshots[0].state
-        for car in cars:
-            car._skip_mesh_transforms = True
-        without_updated()
-        try:
-            for loc in sorted(set(locs) | {nxt for nxt, _ in blends if nxt is not None}):
-                tl._show(*loc)
-                without_updated()
-                mobs = list(scene.mobjects)
-                dyn = []
-                for m in mobs:
-                    mid = id(m)
-                    if mid in static_ids or mid in cars_set:
-                        continue
-                    prev_mc = prev_dyn.get(mid)
-                    if prev_mc is not None and state_cls.unchanged(m, prev_mc):
-                        mc = prev_mc
-                    else:
-                        mc = (state_cls._copy_sharing_data(m, prev_mc) if prev_mc is not None else None) or m.copy()
-                        state_cls._tag_copy(m, mc)
-                        prev_dyn[mid] = mc
-                    dyn.append((m, mc))
-                car_vals = [(c, c.distance, getattr(c, "rolled", 0.0)) for c in cars]
-                frames_by_loc[loc] = (scene.time, scene.num_plays, mobs, dyn, car_vals)
-        finally:
-            scene.get_state = orig_get_state
-            for k_cache in list(tl._cache.keys()):
-                if k_cache not in cached_before:
-                    del tl._cache[k_cache]
+        stride = max(1, int(round(tl._fps() * 0.25)))
+        needed_by_chunk: dict[tuple[int, int], list[tuple[int, int]]] = {}
+        for loc in sorted(set(locs) | {nxt for nxt, _ in blends if nxt is not None}):
+            chunk_key = (loc[0], loc[1] // stride)
+            needed_by_chunk.setdefault(chunk_key, []).append(loc)
+
+        def ensure_loc(target_loc: tuple[int, int]) -> None:
+            if target_loc in frames_by_loc:
+                return
+            chunk_key = (target_loc[0], target_loc[1] // stride)
+            batch = needed_by_chunk.pop(chunk_key, [target_loc])
+            scene.get_state = lambda *a, **kw: tl.snapshots[0].state
             for car in cars:
-                car._skip_mesh_transforms = False
+                car._skip_mesh_transforms = True
+            without_updated()
+            try:
+                for loc in batch:
+                    if loc in frames_by_loc:
+                        continue
+                    tl._show(*loc)
+                    without_updated()
+                    mobs = list(scene.mobjects)
+                    dyn = []
+                    for m in mobs:
+                        mid = id(m)
+                        if mid in static_ids or mid in cars_set:
+                            continue
+                        prev_mc = prev_dyn.get(mid)
+                        if prev_mc is not None and state_cls.unchanged(m, prev_mc):
+                            mc = prev_mc
+                        else:
+                            mc = (state_cls._copy_sharing_data(m, prev_mc) if prev_mc is not None else None) or m.copy()
+                            state_cls._tag_copy(m, mc)
+                            prev_dyn[mid] = mc
+                        dyn.append((m, mc))
+                    car_vals = [(c, c.distance, getattr(c, "rolled", 0.0)) for c in cars]
+                    frames_by_loc[loc] = (scene.time, scene.num_plays, mobs, dyn, car_vals)
+            finally:
+                scene.get_state = orig_get_state
+                for k_cache in list(tl._cache.keys()):
+                    if k_cache not in cached_before:
+                        del tl._cache[k_cache]
+                for car in cars:
+                    car._skip_mesh_transforms = False
 
         wall_start = time.time()
         prog = scene.get_time_progression(run_time, desc=f"{scene.num_plays} Rewind")
@@ -776,6 +789,10 @@ def rewind(
                 without_updated()
                 tl._show(*loc)
             else:
+                ensure_loc(loc)
+                nxt, alpha = blends[idx]
+                if nxt is not None:
+                    ensure_loc(nxt)
                 t_val, n_plays, mobs, dyn, car_vals = frames_by_loc[loc]
                 scene.time = t_val
                 scene.num_plays = n_plays
@@ -785,7 +802,6 @@ def rewind(
                 for c, d_val, r_val in car_vals:
                     c.distance = d_val
                     c.rolled = r_val
-                nxt, alpha = blends[idx]
                 if nxt is not None:
                     t_b, _, _, dyn_b, car_vals_b = frames_by_loc[nxt]
                     copies_b = {id(m): mc for m, mc in dyn_b}

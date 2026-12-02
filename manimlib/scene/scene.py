@@ -199,6 +199,8 @@ class Scene(object):
         self.quit_interaction = False
         self._active_sound_processes: list[subprocess.Popen] = []
         self._interactive_sound_events: list[tuple[float, str, float]] = []
+        self._browser_sound_clips: list[SoundClip] = []
+        self._window_audio_mixer = None
         # Background animations and scheduled calls, see manimlib.scene.scene_task
         self.tasks: list[SceneTask] = []
         self._in_task: bool = False
@@ -259,6 +261,11 @@ class Scene(object):
         except KeyboardInterrupt:
             print("", end="\r")
             self.file_writer.ended_with_interrupt = True
+        if self._window_audio_mixer is not None:
+            self._window_audio_mixer.finalize_open_loops(self.time)
+        for clip in self._browser_sound_clips:
+            if clip.loops_until_end and clip.loop_until is None:
+                clip.loop_until = max(0.0, self.time - clip.scene_start)
         return self
 
     async def build_async(self):
@@ -278,6 +285,11 @@ class Scene(object):
         except KeyboardInterrupt:
             print("", end="\r")
             self.file_writer.ended_with_interrupt = True
+        if self._window_audio_mixer is not None:
+            self._window_audio_mixer.finalize_open_loops(self.time)
+        for clip in self._browser_sound_clips:
+            if clip.loops_until_end and clip.loop_until is None:
+                clip.loop_until = max(0.0, self.time - clip.scene_start)
         return self
 
     async def run_live(self):
@@ -300,6 +312,9 @@ class Scene(object):
             print("", end="\r")
             self.file_writer.ended_with_interrupt = True
 
+        for clip in self._browser_sound_clips:
+            if clip.loops_until_end and clip.loop_until is None:
+                clip.loop_until = max(0.0, self.time - clip.scene_start)
         self.arrive_at_resume()
         # Present the final live scene automatically. Explicit browser_present()
         # calls are no longer required from user scenes.
@@ -340,9 +355,17 @@ class Scene(object):
         # To be implemented in subclasses
         pass
 
+    def _get_window_audio_mixer(self):
+        if self._window_audio_mixer is None:
+            from manimlib.utils.window_audio import WindowAudioMixer
+            self._window_audio_mixer = WindowAudioMixer(self)
+        return self._window_audio_mixer
+
     def stop_sound_processes(self) -> None:
+        if self._window_audio_mixer is not None:
+            self._window_audio_mixer.stop()
         for process in self._active_sound_processes:
-            if process.poll() is None:
+            if isinstance(process, subprocess.Popen) and process.poll() is None:
                 process.terminate()
         self._active_sound_processes.clear()
 
@@ -350,7 +373,11 @@ class Scene(object):
         if self.window is None:
             return
         if sys.platform == "emscripten":
-            browser_audio.seek(scene_time, self._interactive_sound_events)
+            browser_audio.seek(scene_time, self._interactive_sound_events, self._browser_sound_clips)
+            return
+
+        if self._window_audio_mixer is not None and self._window_audio_mixer.has_clips():
+            self._window_audio_mixer.play_from(scene_time)
             return
 
         for event_time, sound_file, duration in self._interactive_sound_events:
@@ -371,6 +398,9 @@ class Scene(object):
         if self.recorder.recording:
             self.recorder.stop()
         self.stop_sound_processes()
+        if self._window_audio_mixer is not None:
+            self._window_audio_mixer.close()
+            self._window_audio_mixer = None
         self.stop_skipping()
         self.clear_event_listeners()
 
@@ -421,6 +451,9 @@ class Scene(object):
         if self.recorder.recording:
             self.recorder.stop()
         self.stop_sound_processes()
+        if self._window_audio_mixer is not None:
+            self._window_audio_mixer.close()
+            self._window_audio_mixer = None
         self.clear_event_listeners()
         self.tasks.clear()
 
@@ -700,6 +733,13 @@ class Scene(object):
         start = self.time
         self.time += dt
         self.max_time = max(self.max_time, self.time)
+        if (
+            self._window_audio_mixer is not None
+            and not self.skip_animations
+            and not self.paused
+            and not self.timeline.browsing
+        ):
+            self._window_audio_mixer.sync_clock(self.time)
         if self.tasks and not self.timeline.browsing:
             timeline = self.timeline
             before = timeline.task_signature(self.tasks) if timeline.enabled else None
@@ -987,7 +1027,7 @@ class Scene(object):
             # based updaters are evaluated at the moment the frame stands for.
             self.increment_time(dt)
             if sys.platform == "emscripten":
-                browser_audio.sync(self.time, self._interactive_sound_events)
+                browser_audio.sync(self.time, self._interactive_sound_events, self._browser_sound_clips)
             for animation in animations:
                 animation.update_reference_mobjects(dt, frame_rate=self.camera.fps)
                 alpha = t / animation.run_time
@@ -1011,9 +1051,18 @@ class Scene(object):
 
     def pause(self) -> None:
         self.paused = True
+        if sys.platform == "emscripten":
+            browser_audio.stop_all()
+        elif self._window_audio_mixer is not None:
+            self._window_audio_mixer.stop()
 
     def resume(self) -> None:
         self.paused = False
+        if sys.platform == "emscripten":
+            if self._interactive_sound_events:
+                browser_audio.seek(self.time, self._interactive_sound_events, self._browser_sound_clips)
+        elif self._window_audio_mixer is not None and self._window_audio_mixer.has_clips():
+            self._window_audio_mixer.play_from(self.time)
 
     def play(
         self,
@@ -1145,7 +1194,7 @@ class Scene(object):
             # cannot deadlock keyboard-triggered animations. If media is behind,
             # hold this frame until its clock catches up; if media is ahead, pause it.
             if not browser_audio.can_advance_scene(
-                self.time, self.time + dt, self._interactive_sound_events
+                self.time, self.time + dt, self._interactive_sound_events, self._browser_sound_clips
             ):
                 continue
 
@@ -1156,7 +1205,7 @@ class Scene(object):
                 animation.interpolate(float(elapsed) / animation.run_time)
             await self.update_mobjects_in_steps_async(dt)
             self.timeline.note_frame(dt, elapsed, stepped=True)
-            browser_audio.sync(self.time, self._interactive_sound_events)
+            browser_audio.sync(self.time, self._interactive_sound_events, self._browser_sound_clips)
             self.draw_frame(dt, force_draw=True)
             self.emit_frame()
         self.timeline._advancing -= 1
@@ -1241,13 +1290,13 @@ class Scene(object):
                     continue
 
                 if not browser_audio.can_advance_scene(
-                    self.time, self.time + dt, self._interactive_sound_events
+                    self.time, self.time + dt, self._interactive_sound_events, self._browser_sound_clips
                 ):
                     continue
 
                 elapsed += dt
                 await self.update_frame_async(dt, force_draw=True)
-                browser_audio.sync(self.time, self._interactive_sound_events)
+                browser_audio.sync(self.time, self._interactive_sound_events, self._browser_sound_clips)
                 self.emit_frame()
                 if stop_condition is not None and stop_condition():
                     break
@@ -1272,11 +1321,11 @@ class Scene(object):
             if dt <= 0.0:
                 continue
             if not browser_audio.can_advance_scene(
-                self.time, self.time + dt, self._interactive_sound_events
+                self.time, self.time + dt, self._interactive_sound_events, self._browser_sound_clips
             ):
                 continue
             await self.update_frame_async(dt=dt, force_draw=True)
-            browser_audio.sync(self.time, self._interactive_sound_events)
+            browser_audio.sync(self.time, self._interactive_sound_events, self._browser_sound_clips)
         self.hold_on_wait = True
         # The scene's code goes on from now
         self.timeline.go_live()
@@ -1424,37 +1473,67 @@ class Scene(object):
             if sys.platform == "emscripten":
                 # Register browser audio during scene construction. Playback starts
                 # as the scene clock advances through each event's scheduled time.
-                if isinstance(sound_file, Sound):
+                is_sound = isinstance(sound_file, Sound)
+                if is_sound:
                     key = f"manimgl-sound-{id(sound_file)}"
                     browser_audio.register_wav(key, sound_file.gain(gain or 0).to_wav_bytes())
-                    sound_file = key
+                    event_sound_ref = key
                 else:
                     browser_audio.register(sound_file)
-                self._interactive_sound_events.append((event_time, sound_file, 0.0))
-                # So that what process does to it is heard here too
-                quiet_clip.browser_scene = self
-                quiet_clip.browser_event = self._interactive_sound_events[-1]
-                quiet_clip.browser_gain = gain or 0.0
+                    event_sound_ref = sound_file
+                self._interactive_sound_events.append((event_time, event_sound_ref, 0.0))
+                browser_clip = SoundClip(
+                    source=sound_file,
+                    scene_start=event_time,
+                    fade_in=fade_in,
+                    fade_out=fade_out,
+                    voice=voice,
+                    duck=duck,
+                    loop=loop,
+                    transcription=transcription,
+                    transcript=transcript,
+                )
+                browser_clip.browser_scene = self
+                browser_clip.browser_event = self._interactive_sound_events[-1]
+                browser_clip.browser_gain = gain or 0.0
+                browser_clip.browser_gain_baked = is_sound
+                browser_clip.browser_gain_to_background = gain_to_background
+                self._browser_sound_clips.append(browser_clip)
+                return self._note_voice(browser_clip, voice)
             else:
+                from pydub import AudioSegment
                 if isinstance(sound_file, Sound):
-                    duration = sound_file.duration
-                    sound_file = sound_file.gain(gain or 0).temp_file()
+                    new_segment = sound_file.to_segment()
+                    event_ref = ""
                 else:
-                    from pydub import AudioSegment
-                    duration = len(AudioSegment.from_file(get_full_sound_file_path(sound_file))) / 1000.0
-                self._interactive_sound_events.append((event_time, sound_file, duration))
-
-                def start_playing(sound_file=sound_file):
-                    if self.skip_animations:
-                        # Skipped through, see arrive_at_resume for what is heard of it
-                        return
-                    self._active_sound_processes.append(play_sound(sound_file))
-
-                if event_time > self.get_time() + 1.0 / self.camera.fps:
-                    # Played when the scene's clock gets there
-                    self.tasks.append(ScheduledCall(self, event_time, start_playing))
-                else:
-                    start_playing()
+                    file_path = get_full_sound_file_path(sound_file)
+                    new_segment = AudioSegment.from_file(file_path)
+                    event_ref = str(sound_file)
+                if gain:
+                    new_segment = new_segment.apply_gain(gain)
+                mixer = self._get_window_audio_mixer()
+                clip = SoundClip(
+                    None,
+                    new_segment,
+                    scene_start=event_time,
+                    fade_in=fade_in,
+                    fade_out=fade_out,
+                    voice=voice,
+                    duck=duck,
+                    loop=loop,
+                    source=sound_file,
+                    transcription=transcription,
+                    transcript=transcript,
+                    window_mixer=mixer,
+                )
+                handle = mixer.add_clip(
+                    clip,
+                    gain_to_background=gain_to_background,
+                    start_playback=not self.skip_animations,
+                )
+                self._active_sound_processes.append(handle)
+                self._interactive_sound_events.append((event_time, event_ref, clip.duration))
+                return self._note_voice(clip, voice)
             return self._note_voice(quiet_clip, voice)
 
         return self._note_voice(self.file_writer.add_sound(
@@ -2085,10 +2164,10 @@ class Scene(object):
 
         if char == manim_config.key_bindings.reset:
             self.play(self.camera.frame.animate.to_default_state(), register=False)
+        elif char == "z" and (modifiers & Mods.CTRL_OR_CMD) and (modifiers & Mods.SHIFT):
+            self.redo()
         elif char == "z" and (modifiers & Mods.CTRL_OR_CMD):
             self.undo()
-        elif char == "z" and (modifiers & (Mods.CTRL_OR_CMD | Mods.SHIFT)):
-            self.redo()
         # command + q
         elif char == manim_config.key_bindings.quit and (modifiers & Mods.CTRL_OR_CMD):
             self.quit_interaction = True
@@ -2118,10 +2197,10 @@ class Scene(object):
                 self.camera.frame.animate.to_default_state(),
                 register=False,
             )
+        elif char == "z" and (modifiers & Mods.CTRL_OR_CMD) and (modifiers & Mods.SHIFT):
+            self.redo()
         elif char == "z" and (modifiers & Mods.CTRL_OR_CMD):
             self.undo()
-        elif char == "z" and (modifiers & (Mods.CTRL_OR_CMD | Mods.SHIFT)):
-            self.redo()
         # command + q
         elif char == manim_config.key_bindings.quit and (modifiers & Mods.CTRL_OR_CMD):
             self.quit_interaction = True

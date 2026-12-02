@@ -838,13 +838,14 @@ fn apply2(m: vec4f, v: vec2f) -> vec2f {
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4f {
     let color = textureSampleLevel(in_tex, in_smp, in.uv, 0.0);
-    let here = distance_at(in.uv);
     let count = i32(params.info.x);
     for (var k = 0; k < MAX_SPINNING; k++) {
         if (k >= count) { break; }
         let s = params.spinners[k];
         let disk = apply2(s.to_disk, in.uv - s.center.xy);
         if (dot(disk, disk) > 1.0) { continue; }
+        // Only read MSAA depth for pixels actually inside a spinning wheel disk
+        let here = distance_at(in.uv);
         // Only what is the wheel itself, not the body over it nor the street behind it
         let expected = s.center.z + dot(s.slope.xy, disk);
         if (abs(here - expected) > s.slope.z) { continue; }
@@ -894,7 +895,15 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
             self.buf = None
 
         def is_active(self, processor) -> bool:
-            return getattr(processor, "camera", None) is not None
+            if getattr(processor, "camera", None) is None:
+                return False
+            try:
+                return any(
+                    abs(turn) * self.shutter >= 1e-3
+                    for _, _, _, turn in self.source.spinning()
+                )
+            except Exception:
+                return True
 
         def spinners(self, camera, width, height) -> np.ndarray:
             """Each spinning disk as the shader takes it, from where it is in the scene"""

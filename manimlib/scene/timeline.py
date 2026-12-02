@@ -788,6 +788,16 @@ class SceneTimeline(object):
             frames.append((now, last_dt, elapsed, stepped))
             return
         frames.append((now, dt, elapsed, stepped))
+        snapshot = self.snapshots[-1]
+        frame = len(frames)
+        stride = max(1, int(round(self._fps() * 0.25)))
+        if frame % stride == 0 and (id(snapshot), frame) not in self._cache:
+            self._cache[(id(snapshot), frame)] = (
+                self.scene.get_state(previous=snapshot.state),
+                capture_animations(snapshot.animations),
+            )
+            while len(self._cache) > REPLAY_CACHE_SIZE:
+                self._cache.popitem(last=False)
 
     @staticmethod
     def task_signature(tasks: list[SceneTask]) -> tuple:
@@ -824,7 +834,8 @@ class SceneTimeline(object):
                 if not any(id(sm) in present for sm in mob.get_family()):
                     self.live_outside.append((mob, mob.copy()))
         self._outside_cache.clear()
-        self._audio_stop()
+        if not self.playing:
+            self._audio_stop()
         if hasattr(scene, "clear_selection"):
             scene.clear_selection()
 
@@ -1028,9 +1039,21 @@ class SceneTimeline(object):
             return False
         i, k = self._snapshot_i, self._frame
         snapshot = self.snapshots[i]
+        mixer = getattr(scene, "_window_audio_mixer", None)
+        events = getattr(scene, "_interactive_sound_events", None)
+        if sys.platform == "emscripten":
+            from manimlib.utils.browser_audio import browser_audio
+            audio_active = browser_audio.is_playing
+        else:
+            audio_active = mixer is not None and mixer.is_playing
+        keep_playing = (
+            audio_active
+            and (events is None or len(events) <= snapshot.n_sounds)
+        )
         self.playing = False
         self._dragging_bar = False
-        self._audio_stop()
+        if not keep_playing:
+            self._audio_stop()
         self._hide_overlay()
 
         if k == 0 and snapshot.before is not None and snapshot.pending is None:
@@ -1053,6 +1076,12 @@ class SceneTimeline(object):
         events = getattr(scene, "_interactive_sound_events", None)
         if events is not None:
             del events[snapshot.n_sounds:]
+        browser_clips = getattr(scene, "_browser_sound_clips", None)
+        if browser_clips is not None:
+            del browser_clips[snapshot.n_sounds:]
+        mixer = getattr(scene, "_window_audio_mixer", None)
+        if mixer is not None:
+            mixer.truncate(snapshot.n_sounds)
 
         snapshot.frames = snapshot.frames[:k]
         del self.snapshots[i + 1:]
@@ -1082,7 +1111,8 @@ class SceneTimeline(object):
         if hasattr(scene, "clear_selection"):
             scene.clear_selection()
         self._draw()
-        self._audio_resume_live()
+        if not keep_playing:
+            self._audio_resume_live()
         log.info(f"Timeline: the future is erased, now is t = {scene.time:.2f}s")
         return True
 
@@ -1329,11 +1359,18 @@ class SceneTimeline(object):
         else:
             self.scene.stop_sound_processes()
 
+    def _browser_clips(self):
+        return getattr(self.scene, "_browser_sound_clips", None)
+
     def _audio_start(self, t: float) -> None:
         """Every sound which is playing at `t`, from where it is then"""
         if sys.platform == "emscripten":
             from manimlib.utils.browser_audio import browser_audio
-            browser_audio.seek(t, self._events())
+            browser_audio.seek(t, self._events(), self._browser_clips())
+            return
+        mixer = getattr(self.scene, "_window_audio_mixer", None)
+        if mixer is not None and mixer.has_clips():
+            mixer.play_from(t)
             return
         for event_time, sound_file, duration in self._events():
             if event_time <= t + EPSILON and t - event_time < duration:
@@ -1345,7 +1382,11 @@ class SceneTimeline(object):
             return
         if sys.platform == "emscripten":
             from manimlib.utils.browser_audio import browser_audio
-            browser_audio.sync(t1, self._events())
+            browser_audio.sync(t1, self._events(), self._browser_clips())
+            return
+        mixer = getattr(self.scene, "_window_audio_mixer", None)
+        if mixer is not None and mixer.has_clips():
+            mixer.sync_clock(t1)
             return
         for event_time, sound_file, duration in self._events():
             if t0 < event_time <= t1 + EPSILON:
@@ -1354,7 +1395,7 @@ class SceneTimeline(object):
     def _audio_resume_live(self) -> None:
         if sys.platform == "emscripten":
             from manimlib.utils.browser_audio import browser_audio
-            browser_audio.seek(self.scene.time, self._events())
+            browser_audio.seek(self.scene.time, self._events(), self._browser_clips())
         else:
             self.scene.replay_interactive_sounds(self.scene.time)
 
