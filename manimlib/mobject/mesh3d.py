@@ -44,6 +44,7 @@ sharp edges where walls meet them.
 from __future__ import annotations
 
 import inspect
+import os
 
 import numpy as np
 
@@ -1622,6 +1623,10 @@ class Mesh3D(Mobject):
         from manimlib.mobject.materials import PBRMaterial
         from manimlib.renderer.texture import ImageFile
         color = kwargs.pop("color", None)
+        if isinstance(source, (str, os.PathLike)):
+            source, loaded_material = self._source_from_model_file(source)
+            if material is None and loaded_material is not None:
+                material = loaded_material
         self.material = material or PBRMaterial()
         kwargs["textures"] = {
             name: ImageFile(path) for name, path in self.material.texture_files().items()
@@ -1655,6 +1660,40 @@ class Mesh3D(Mobject):
         if color is not None:
             self.set_color(color)
         self.add_updater(lambda m, dt: m._advance(dt))
+
+    @staticmethod
+    def _source_from_model_file(path: str | os.PathLike):
+        """Load a 3D model file (.glb, .gltf, .obj, .ply, .stl, ...) as a single TriangleMesh."""
+        from manimlib.mobject.model import load_model
+        model = load_model(str(path), lights=False)
+        parts = [m for m in model.meshes.values() if isinstance(m.source, TriangleMesh) and len(m.source.faces)]
+        if not parts:
+            raise ValueError(f"Model file contains no triangle meshes: {path}")
+        if len(parts) == 1:
+            return parts[0].source, parts[0].material
+        verts_list = []
+        faces_list = []
+        uvs_list = []
+        colors_list = []
+        has_uv = all(p.source.uv is not None for p in parts)
+        has_colors = all(p.source.colors is not None for p in parts)
+        offset = 0
+        for p in parts:
+            src = p.source
+            verts_list.append(src.vertices)
+            faces_list.append(src.faces + offset)
+            if has_uv:
+                uvs_list.append(src.uv)
+            if has_colors:
+                colors_list.append(src.colors)
+            offset += len(src.vertices)
+        combined = TriangleMesh(
+            np.vstack(verts_list),
+            np.vstack(faces_list),
+            uv=np.vstack(uvs_list) if has_uv else None,
+            colors=np.vstack(colors_list) if has_colors else None,
+        )
+        return combined, parts[0].material
 
     def _apply_material_uniforms(self) -> None:
         u = self.material.uniforms()

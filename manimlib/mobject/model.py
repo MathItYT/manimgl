@@ -34,6 +34,7 @@ skeletons, and its cameras can be looked through:
 from __future__ import annotations
 
 import json
+import os
 import struct
 from pathlib import Path
 
@@ -465,7 +466,10 @@ def load_model(
     mesh_kwargs: for each Mesh3D, shading or smooth_angle say
     """
     from manimlib.utils.file_ops import find_file
-    path = Path(find_file(str(path)))
+    dirs = [""]
+    if os.path.isdir("/assets"):
+        dirs.append("/assets")
+    path = Path(find_file(str(path), directories=dirs))
     to_scene = Y_UP_TO_Z_UP if y_up else np.eye(4)
     if smooth_angle is not None:
         mesh_kwargs["smooth_angle"] = smooth_angle

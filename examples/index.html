@@ -527,7 +527,7 @@
     <section id="editor-wrap">
       <div id="editor"></div>
       <input id="asset-input" type="file" multiple
-        accept="image/*,video/*,audio/*,.svg,.json,.txt,.csv,.py,.ttf,.otf,.woff,.woff2">
+        accept="image/*,video/*,audio/*,.svg,.json,.txt,.csv,.py,.glb,.gltf,.obj,.ply,.stl,.bin,.mtl,.hdr,.exr,.ttf,.otf,.woff,.woff2">
     </section>
     <section id="preview-wrap">
       <div id="preview"><div id="canvas-stage"><canvas id="manim-canvas" width="1920" height="1080" tabindex="0"></canvas></div></div>
@@ -1727,8 +1727,9 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
         mp4:"video/mp4", webm:"video/webm", mov:"video/quicktime",
         ogv:"video/ogg", mp3:"audio/mpeg", wav:"audio/wav", ogg:"audio/ogg",
         m4a:"audio/mp4", json:"application/json", txt:"text/plain",
-        csv:"text/csv", ttf:"font/ttf", otf:"font/otf", woff:"font/woff",
-        woff2:"font/woff2",
+        csv:"text/csv", py:"text/x-python", glb:"model/gltf-binary",
+        gltf:"model/gltf+json", ttf:"font/ttf", otf:"font/otf",
+        woff:"font/woff", woff2:"font/woff2",
       };
       return types[ext] || "application/octet-stream";
     }
