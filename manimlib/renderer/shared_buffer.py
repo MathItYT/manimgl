@@ -83,6 +83,9 @@ class SharedBuffer(object):
         capacity = max(self.capacity, self.first_capacity)
         while capacity < needed:
             capacity *= 2
+        max_size = (getattr(self.device, "limits", None) or {}).get("max-buffer-size")
+        if isinstance(max_size, (int, float)) and max_size > 0 and capacity > max_size >= needed:
+            capacity = int(max_size) & ~3
         if capacity == self.capacity:
             return False
 

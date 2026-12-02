@@ -182,7 +182,16 @@ class Window(object):
 
         device = kwargs.pop("device", None)
         if device is None:
-            device = await adapter.request_device_async()
+            from manimlib.renderer.gpu import preferred_device_limits
+            limits = preferred_device_limits(adapter)
+            try:
+                device = (
+                    await adapter.request_device_async(required_limits=limits)
+                    if limits
+                    else await adapter.request_device_async()
+                )
+            except Exception:
+                device = await adapter.request_device_async()
             if device is None or device is jsnull:
                 raise RuntimeError(
                     "WebGPU no pudo crear un dispositivo en este navegador. "

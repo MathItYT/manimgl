@@ -182,6 +182,25 @@ def request_adapter():
     return wgpu.gpu.request_adapter_sync(power_preference="high-performance")
 
 
+def preferred_device_limits(adapter) -> dict:
+    """
+    Request higher buffer limits supported by `adapter` (up to 1 GiB) so large 3D scenes
+    don't exceed WebGPU's conservative 256 MiB / 128 MiB browser defaults.
+    """
+    limits = getattr(adapter, "limits", None)
+    if not limits:
+        return {}
+    out = {}
+    for key, target in (
+        ("max-buffer-size", 1024 * 1024 * 1024),
+        ("max-storage-buffer-binding-size", 1024 * 1024 * 1024),
+    ):
+        supported = limits.get(key)
+        if isinstance(supported, (int, float)) and supported > 0:
+            out[key] = int(min(supported, target)) & ~3
+    return out
+
+
 class Gpu(object):
     """
     The device everything is made from, and every cache built on it: the modules shaders are
@@ -211,7 +230,11 @@ class Gpu(object):
         if self.adapter is None:
             self.adapter = request_adapter()
         if self.device is None:
-            self.device = self.adapter.request_device_sync()
+            limits = preferred_device_limits(self.adapter)
+            try:
+                self.device = self.adapter.request_device_sync(required_limits=limits) if limits else self.adapter.request_device_sync()
+            except Exception:
+                self.device = self.adapter.request_device_sync()
         self.queue = self.device.queue
 
         self.frame_uniforms = Uniforms(FRAME_DTYPE)
