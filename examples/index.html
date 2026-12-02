@@ -527,7 +527,7 @@
     <section id="editor-wrap">
       <div id="editor"></div>
       <input id="asset-input" type="file" multiple
-        accept="image/*,video/*,audio/*,.svg,.json,.txt,.csv,.ttf,.otf,.woff,.woff2">
+        accept="image/*,video/*,audio/*,.svg,.json,.txt,.csv,.py,.ttf,.otf,.woff,.woff2">
     </section>
     <section id="preview-wrap">
       <div id="preview"><div id="canvas-stage"><canvas id="manim-canvas" width="1920" height="1080" tabindex="0"></canvas></div></div>
@@ -1890,6 +1890,11 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
           pyodide.FS.unlink(path);
           removeAssetObjectUrl(path);
           assetFontMetadata.delete(path);
+          if (name.toLowerCase().endsWith(".py")) {
+            syncPythonAssetImports([name]).catch(error =>
+              console.warn("[asset python sync]", name, error)
+            );
+          }
           deletePersistedAsset(name).catch(error =>
             console.warn("[asset persistence] Could not delete saved asset:", name, error)
           );
@@ -1916,11 +1921,27 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
       return candidate;
     }
 
+    async function syncPythonAssetImports(fileNames = []) {
+      if (!pyodide) return;
+      const modNames = fileNames
+        .filter(name => typeof name === "string" && name.toLowerCase().endsWith(".py"))
+        .map(name => name.slice(0, -3));
+      await pyodide.runPythonAsync(`
+import importlib, sys
+if ${JSON.stringify(ASSET_DIR)} not in sys.path:
+    sys.path.insert(0, ${JSON.stringify(ASSET_DIR)})
+for _m in ${JSON.stringify(modNames)}:
+    sys.modules.pop(_m, None)
+importlib.invalidate_caches()
+`);
+    }
+
     async function importAssets(files) {
       if (!pyodide || !files?.length) return;
       ensureAssetDir();
 
       let imported = 0;
+      const importedPyNames = [];
       for (const file of Array.from(files)) {
         if (!file || typeof file.arrayBuffer !== "function") continue;
         const bytes = new Uint8Array(await file.arrayBuffer());
@@ -1935,6 +1956,9 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
         }
 
         const extension = file.name.toLowerCase().split(".").pop();
+        if (extension === "py") {
+          importedPyNames.push(storedName);
+        }
         if (["ttf", "otf", "woff", "woff2"].includes(extension)) {
           const metadata = await readFontMetadata(path);
           await registerFontAsset(path);
@@ -1942,6 +1966,10 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
         }
 
         imported++;
+      }
+
+      if (importedPyNames.length) {
+        await syncPythonAssetImports(importedPyNames);
       }
 
       refreshAssets();
@@ -2056,6 +2084,11 @@ _exec_before = {
     and issubclass(value, Scene)
     and value is not Scene
 }
+
+import importlib, sys
+if ${JSON.stringify(ASSET_DIR)} not in sys.path:
+    sys.path.insert(0, ${JSON.stringify(ASSET_DIR)})
+importlib.invalidate_caches()
 
 try:
     # Compiled from the transformed tree, so that lines keep their numbers in what was
@@ -2818,6 +2851,7 @@ if _wmod:
           console.warn("[asset persistence] Could not restore assets:", error);
           setStatus("Could not restore saved assets; you can import them again.");
         }
+        await syncPythonAssetImports();
         setLoading(false);
         runButton.disabled = false;
         runFreshButton.disabled = false;
