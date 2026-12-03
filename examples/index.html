@@ -2078,7 +2078,16 @@ if _previous_scene is not None:
         _previous_scene.tear_down()
     except Exception:
         pass
+    try:
+        _prev_renderer = getattr(getattr(_previous_scene, "camera", None), "renderer", None)
+        if _prev_renderer is not None and hasattr(_prev_renderer, "release"):
+            _prev_renderer.release()
+    except Exception:
+        pass
     globals()["_editor_scene"] = None
+    _previous_scene = None
+    import gc as _gc
+    _gc.collect()
 
 _exec_before = {
     id(value)

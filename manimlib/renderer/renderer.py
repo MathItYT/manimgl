@@ -132,6 +132,18 @@ class Renderer(object):
         for shared in self.shared_buffers.values():
             shared.upload()
 
+    def release(self) -> None:
+        self.bundling.invalidate()
+        for shared in self.shared_buffers.values():
+            shared.destroy()
+        self.shared_buffers.clear()
+        self.drawings.clear()
+        self.offscreen_drawings.clear()
+        self.offscreen_leaders.clear()
+        self.materials.clear()
+        self.drawn = []
+        self.leaders = []
+
     def get_vfx_group(self, mob: Mobject) -> Mobject | None:
         global CameraFrame
         if CameraFrame is None:

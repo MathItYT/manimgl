@@ -115,6 +115,21 @@ class SharedBuffer(object):
     def reset(self) -> None:
         self.used = 0
 
+    def destroy(self) -> None:
+        if self.buffer is not None:
+            try:
+                self.buffer.destroy()
+            except Exception:
+                pass
+            self.buffer = None
+        self.bind_group = None
+        self.blocks = np.zeros(0, dtype=np.uint8)
+        self.bytes = memoryview(self.blocks)
+        self.capacity = 0
+        self.used = 0
+        self.dirty_start = -1
+        self.dirty_end = 0
+
     def put(
         self,
         offset: int,

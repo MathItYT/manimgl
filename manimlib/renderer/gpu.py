@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import sys
 import weakref
 
 import numpy as np
@@ -204,6 +205,81 @@ def preferred_device_limits(adapter) -> dict:
     return out
 
 
+def _patch_pyodide_queue(queue: Any) -> None:
+    """
+    Work around Pyodide's signed-int32 pointer overflow in `to_js(memoryview)` when the
+    WASM linear memory heap grows past 2 GiB (0x80000000). Reading directly from
+    `module.HEAPU8.subarray(ptr + start, ptr + end)` with an unsigned 32-bit pointer is
+    both immune to the 2 GiB overflow (up to 4 GiB) and zero-copy.
+    """
+    if getattr(queue, "_manim_heapu8_patched", False):
+        return
+    internal = getattr(queue, "_internal", None)
+    if internal is None:
+        return
+    module = None
+    try:
+        import pyodide_js  # type: ignore[import-not-found]
+        module = getattr(pyodide_js, "_module", None)
+    except Exception:
+        pass
+    if module is None:
+        try:
+            import js  # type: ignore[import-not-found]
+            pyodide_obj = getattr(js, "pyodide", None)
+            module = getattr(pyodide_obj, "_module", None) if pyodide_obj is not None else None
+        except Exception:
+            pass
+    if module is None or not hasattr(module, "HEAPU8"):
+        return
+
+    try:
+        from wgpu.backends.js_webgpu._helpers import to_js_value
+    except Exception:
+        return
+
+    orig_write_buffer = queue.write_buffer
+    orig_write_texture = queue.write_texture
+
+    def _byte_array(data: Any) -> np.ndarray:
+        mv = memoryview(data)
+        if mv.c_contiguous:
+            return np.frombuffer(mv.cast("B"), dtype=np.uint8)
+        return np.ascontiguousarray(data).view(np.uint8).ravel()
+
+    def write_buffer(buffer, buffer_offset, data, data_offset=0, size=None):
+        arr = _byte_array(data)
+        end = arr.nbytes if size is None else data_offset + size
+        if end <= data_offset:
+            return
+        ptr = int(arr.__array_interface__["data"][0]) & 0xFFFFFFFF
+        heap = module.HEAPU8
+        if ptr + end > int(heap.byteLength):
+            return orig_write_buffer(buffer, buffer_offset, data, data_offset, size)
+        view = heap.subarray(ptr + data_offset, ptr + end)
+        internal.writeBuffer(to_js_value(buffer), buffer_offset, view)
+
+    def write_texture(destination, data, data_layout, size):
+        arr = _byte_array(data)
+        if arr.nbytes == 0:
+            return
+        ptr = int(arr.__array_interface__["data"][0]) & 0xFFFFFFFF
+        heap = module.HEAPU8
+        if ptr + arr.nbytes > int(heap.byteLength):
+            return orig_write_texture(destination, data, data_layout, size)
+        view = heap.subarray(ptr, ptr + arr.nbytes)
+        internal.writeTexture(
+            to_js_value(destination),
+            view,
+            to_js_value(data_layout),
+            to_js_value(size),
+        )
+
+    queue.write_buffer = write_buffer
+    queue.write_texture = write_texture
+    queue._manim_heapu8_patched = True
+
+
 class Gpu(object):
     """
     The device everything is made from, and every cache built on it: the modules shaders are
@@ -239,6 +315,8 @@ class Gpu(object):
             except Exception:
                 self.device = self.adapter.request_device_sync()
         self.queue = self.device.queue
+        if sys.platform == "emscripten":
+            _patch_pyodide_queue(self.queue)
 
         self.frame_uniforms = Uniforms(FRAME_DTYPE)
         # Which version of them was last sent, none having been, see StructuredArray.version
