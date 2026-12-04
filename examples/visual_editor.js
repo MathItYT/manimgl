@@ -342,7 +342,11 @@ export function createVisualEditor({
     const isBusy = Boolean(busy);
     isTimelinePlaying = next;
     const pBtn = bottomDockEl?.querySelector("#vs-tl-play-btn");
+    // Followed many times a second: the button is touched only when what it shows changes
+    const key = `${next ? 1 : 0}${isBusy ? 1 : 0}`;
+    if (pBtn && pBtn.dataset.state === key) return;
     if (pBtn) {
+      pBtn.dataset.state = key;
       pBtn.disabled = isBusy;
       pBtn.style.opacity = isBusy ? "0.45" : "";
       pBtn.style.cursor = isBusy ? "not-allowed" : "";
@@ -354,26 +358,46 @@ export function createVisualEditor({
     }
   }
 
-  async function refreshLiveLayout() {
+  // The Python side of live tracking, looked up once: calling it straight from here spares
+  // compiling a snippet of Python on every tick
+  let liveTickFn = null;
+  let liveTickPy = null;
+  let liveLayoutSignature = "";
+  let lastDetailedLayoutMs = 0;
+
+  function getLiveTickFn(py) {
+    if (liveTickFn && liveTickPy === py) return liveTickFn;
+    try {
+      liveTickFn?.destroy?.();
+    } catch (_) {}
+    liveTickFn = py.pyimport("manimlib.utils.visual_editor").live_editor_tick;
+    liveTickPy = py;
+    return liveTickFn;
+  }
+
+  // `detailed`: the whole layout, submobjects included, whatever the scene is doing; else, as
+  // live tracking asks, a light one while the scene moves and a detailed one once it is
+  // still and has changed
+  async function refreshLiveLayout({ detailed = true } = {}) {
     const py = getPyodide();
     if (!py) return;
     try {
-      const raw = await py.runPythonAsync(
-        "import json\n" +
-        "from manimlib.scene.timeline import active_timeline\n" +
-        "from manimlib.utils.visual_editor import inspect_live_scene_layout\n" +
-        "_tl = active_timeline()\n" +
-        "_res = inspect_live_scene_layout(_tl.scene if _tl is not None else None)\n" +
-        "_res['timeline_time'] = round(float(_tl.time), 3) if _tl is not None else None\n" +
-        "_res['timeline_playing'] = bool(getattr(_tl, 'playing', False)) if _tl is not None else False\n" +
-        "json.dumps(_res)"
-      );
-      liveLayout = JSON.parse(String(raw));
+      const wantLayout = detailed || selected.type === "object" || Boolean(hoveredHit);
+      const raw = getLiveTickFn(py)(wantLayout, liveLayoutSignature, detailed);
+      const res = JSON.parse(String(raw));
+      liveLayoutSignature = res.signature || "";
+      if (res.layout) {
+        liveLayout = res.layout;
+        if (res.layout.detailed) lastDetailedLayoutMs = performance.now();
+      }
+      liveLayout.timeline_time = res.timeline_time;
+      liveLayout.timeline_playing = res.timeline_playing;
       const isBusy = Boolean(isSceneRunning?.());
-      const nowPlaying = isBusy || Boolean(liveLayout.timeline_playing);
+      // Playing: the construct pass, the past playing back, or now running on by itself
+      const nowPlaying = isBusy || Boolean(res.timeline_playing) || Boolean(res.live_moving);
       setPlayingState(nowPlaying, isBusy);
-      if (!isScrubbingRuler && typeof liveLayout.timeline_time === "number" && Number.isFinite(liveLayout.timeline_time)) {
-        const t = liveLayout.timeline_time;
+      if (!isScrubbingRuler && typeof res.timeline_time === "number" && Number.isFinite(res.timeline_time)) {
+        const t = res.timeline_time;
         if (Math.abs(t - playheadTime) > 0.015) {
           playheadTime = t;
           const ph = bottomDockEl?.querySelector("#vs-playhead");
@@ -396,10 +420,12 @@ export function createVisualEditor({
         return;
       }
       liveTrackRaf = requestAnimationFrame(tick);
-      if (liveTrackBusy || isDraggingGizmo || wheelScaleTarget !== null || wheelRotTarget !== null || (now - lastLiveTrackMs) < 60) return;
+      if (liveTrackBusy || isDraggingGizmo || wheelScaleTarget !== null || wheelRotTarget !== null || (now - lastLiveTrackMs) < 100) return;
       lastLiveTrackMs = now;
       liveTrackBusy = true;
-      refreshLiveLayout()
+      // A still scene is looked at in detail again now and then, for what changes it without
+      // its clock, its camera or its mobjects changing, the scene's own mouse handling say
+      refreshLiveLayout({ detailed: (now - lastDetailedLayoutMs) > 1500 && !isTimelinePlaying })
         .then(() => {
           if (isActive && !isDraggingGizmo) updateGizmoInPlace();
         })

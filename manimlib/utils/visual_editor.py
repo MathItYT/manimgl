@@ -3194,12 +3194,16 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "source": new_source, "model": model}
 
 
-def inspect_live_scene_layout(scene: Any) -> dict[str, Any]:
+def inspect_live_scene_layout(scene: Any, detailed: bool = True) -> dict[str, Any]:
     """Project live top-level scene mobjects into normalized [0..1] canvas bounds.
 
     Uses the exact same view + perspective projection as `project_point.wgsl`, so
     bounding boxes stay pixel-accurate even when the camera frame is rotated in 3D,
     zoomed, panned, tilted, or when mobjects are fixed in frame.
+
+    Not `detailed`, while the scene moves, only the top-level mobjects are given, from the
+    corners of their cached bounding boxes: a walk through every family's points on every
+    frame takes the time the frames need, the same thread drawing them
     """
     if scene is None or not hasattr(scene, "frame"):
         return {"objects": [], "frame_width": 14.222, "frame_height": 8.0}
@@ -3291,7 +3295,7 @@ def inspect_live_scene_layout(scene: Any) -> dict[str, Any]:
         if id(mob) in ignore:
             continue
         try:
-            pts = mob.get_all_points()
+            pts = mob.get_all_points() if detailed else None
             if pts is None or len(pts) == 0:
                 bb = mob.get_bounding_box()
                 xs = [bb[0][0], bb[2][0]]
@@ -3303,7 +3307,7 @@ def inspect_live_scene_layout(scene: Any) -> dict[str, Any]:
             if uv is None:
                 continue
             center = mob.get_center()
-            sub_items = _collect_mob_entry(mob, [], 1, [256])
+            sub_items = _collect_mob_entry(mob, [], 1, [256]) if detailed else []
             items.append({
                 "index": idx,
                 "type": type(mob).__name__,
@@ -3314,7 +3318,129 @@ def inspect_live_scene_layout(scene: Any) -> dict[str, Any]:
             })
         except Exception:
             continue
-    return {"objects": items, "frame_width": round(fw, 4), "frame_height": round(fh, 4)}
+    return {
+        "objects": items,
+        "frame_width": round(fw, 4),
+        "frame_height": round(fh, 4),
+        "detailed": bool(detailed),
+    }
+
+
+def live_scene_is_moving(scene: Any, timeline: Any = None) -> bool:
+    """Whether the live scene changes from frame to frame by itself: a play or wait under
+    way, the past being played back, or, now, updaters or background tasks running and the
+    scene not paused"""
+    if scene is None:
+        return False
+    if timeline is not None:
+        if getattr(timeline, "playing", False) or getattr(timeline, "advancing", False):
+            return True
+        if getattr(timeline, "browsing", False):
+            return False
+    if getattr(scene, "paused", False):
+        return False
+    try:
+        if scene.should_update_mobjects():
+            return True
+    except Exception:
+        pass
+    return any(not getattr(task, "done", False) for task in getattr(scene, "tasks", None) or [])
+
+
+def _live_layout_signature(scene: Any) -> str:
+    """What a detailed layout depends on, besides edits: the moment shown, the mobjects and
+    the camera"""
+    try:
+        import numpy as np
+        frame = scene.frame
+        view = np.asarray(frame.get_view_matrix(), dtype=float)
+        parts = (
+            round(float(scene.time), 4),
+            tuple(id(m) for m in scene.mobjects),
+            round(float(frame.get_width()), 5),
+            round(float(frame.get_height()), 5),
+            tuple(np.round(view.ravel(), 5).tolist()),
+        )
+        return str(hash(parts))
+    except Exception:
+        return ""
+
+
+def live_editor_tick(
+    want_layout: bool = True,
+    previous_signature: str = "",
+    force_detailed: bool = False,
+) -> str:
+    """
+    What the browser visual editor follows the live scene by, as JSON, called many times a
+    second from the page, on the thread that draws the scene, so it is kept cheap:
+
+    - the timeline's time, whether the past is playing, whether the scene moves by itself
+      and whether it is paused, always;
+    - while the scene moves, and `want_layout`, a light layout, see inspect_live_scene_layout;
+    - while it is still, a detailed layout only when `force_detailed` or something it
+      depends on changed since `previous_signature`, which the result gives back.
+    """
+    import json
+    from manimlib.scene.timeline import active_timeline
+
+    timeline = active_timeline()
+    scene = timeline.scene if timeline is not None else None
+    moving = live_scene_is_moving(scene, timeline)
+    result: dict[str, Any] = {
+        "timeline_time": round(float(timeline.time), 3) if timeline is not None else None,
+        "timeline_playing": bool(getattr(timeline, "playing", False)) if timeline is not None else False,
+        "timeline_browsing": bool(getattr(timeline, "browsing", False)) if timeline is not None else False,
+        "live_moving": bool(moving),
+        "scene_paused": bool(getattr(scene, "paused", False)) if scene is not None else False,
+    }
+    if scene is None:
+        return json.dumps(result)
+    if moving:
+        if want_layout:
+            result["layout"] = inspect_live_scene_layout(scene, detailed=False)
+        result["signature"] = ""
+    else:
+        signature = _live_layout_signature(scene)
+        if force_detailed or not signature or signature != previous_signature:
+            result["layout"] = inspect_live_scene_layout(scene, detailed=True)
+        result["signature"] = signature
+    return json.dumps(result)
+
+
+def toggle_live_playback() -> str:
+    """
+    The visual editor's play/pause button: pauses whatever moves, the past playing back or
+    the live scene running on after construct (its updaters, background animations and
+    scheduled calls), and plays again what was paused. A still scene is played back from
+    its start, or from the moment shown in the past. 'need_run' when there is nothing to
+    play, else 'playing' or 'paused'.
+    """
+    from manimlib.scene.timeline import active_timeline
+
+    timeline = active_timeline()
+    if timeline is None or not timeline.snapshots:
+        return "need_run"
+    scene = timeline.scene
+    if timeline.playing:
+        timeline.pause()
+        return "paused"
+    if not timeline.browsing:
+        if scene.paused:
+            scene.resume()
+            return "playing"
+        if live_scene_is_moving(scene, timeline):
+            scene.pause()
+            return "paused"
+    # A paused scene played back from the past must run on once the playback reaches now
+    if scene.paused:
+        scene.resume()
+    if timeline.time >= timeline.duration - 0.05:
+        timeline.seek(0.0)
+    elif not timeline.browsing:
+        timeline.seek(timeline.time)
+    timeline.play()
+    return "playing"
 
 
 def _resolve_live_mob(scene: Any, mob_ref: int | list[int]) -> Any:

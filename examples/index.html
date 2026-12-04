@@ -8010,22 +8010,10 @@ _editor_mode`;
         // Prohibit premature pause while the scene is running its initial pass
         if (running) return true;
         try {
+          // Pauses the live scene too, running on after construct, see toggle_live_playback
           const state = String(await pyodide.runPythonAsync(
-            "from manimlib.scene.timeline import active_timeline\n" +
-            "_tl = active_timeline()\n" +
-            "if _tl is None or not _tl.snapshots:\n" +
-            "    'need_run'\n" +
-            "else:\n" +
-            "    if getattr(_tl, 'playing', False):\n" +
-            "        _tl.pause()\n" +
-            "        'paused'\n" +
-            "    else:\n" +
-            "        if _tl.time >= _tl.duration - 0.05:\n" +
-            "            _tl.seek(0.0)\n" +
-            "        elif not getattr(_tl, 'browsing', False):\n" +
-            "            _tl.seek(_tl.time)\n" +
-            "        _tl.play()\n" +
-            "        'playing'\n"
+            "from manimlib.utils.visual_editor import toggle_live_playback\n" +
+            "toggle_live_playback()"
           ));
           if (state === "need_run") {
             runScene({ keepTime: false, queue: true });
