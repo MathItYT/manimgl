@@ -197,4 +197,7 @@ convert.py
 live_stream.py
 *.webp
 *.json
+!examples/docs/api_reference.json
+!examples/fonts/fonts.json
+!examples/browser_wasm/dist/wheels/wheels.json
 *.glb
