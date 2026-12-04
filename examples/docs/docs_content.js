@@ -176,6 +176,7 @@ export const DOCS_SECTIONS = [
           <tr><td><code>manimgl scene.py MyScene --presenter_mode</code></td><td>Interactive slide-by-slide presentation mode</td></tr>
           <tr><td><code>manimgl scene.py MyScene -t -w</code></td><td>Exports video with a transparent background (alpha channel)</td></tr>
           <tr><td><code>manimgl scene.py MyScene -r 1920x1080 --fps 60</code></td><td>Sets a custom resolution and frame rate</td></tr>
+          <tr><td><code>manimgl scene.py MyScene --aspect 9:16 --safe_zones youtube_shorts</code></td><td>Vertical Shorts/Reels/TikTok preset (<code>9:16</code>, <code>1:1</code>, <code>4:5</code>, <code>21:9</code>) with preview-only safe-zone guides</td></tr>
         </tbody>
       </table>
     `,
@@ -229,7 +230,14 @@ data = np.random.default_rng(0).normal(size=1000)
 print(f"mean = {data.mean():.3f}, std = {data.std():.3f}")</code></pre>
       <p>The <strong>Output</strong> panel also shows what scenes print while they play; it is cleared on every run.</p>
 
-      <h2>4. Keyboard Shortcuts</h2>
+      <h2>4. Browser Video/PNG Export, Aspect Ratios and Safe Zones</h2>
+      <ul>
+        <li><strong>Aspect Ratio Selector:</strong> switch the preview canvas between <code>16:9</code>, <code>9:16</code> (Shorts/Reels/TikTok), <code>1:1</code>, <code>4:5</code> and <code>21:9</code> directly from the preview header.</li>
+        <li><strong>Safe Zones:</strong> overlay preview-only UI guides for <strong>YouTube Shorts</strong>, <strong>TikTok</strong>, <strong>Instagram Reels</strong> and <strong>Broadcast Safe</strong>. Guides are never included in exported images or videos.</li>
+        <li><strong>PNG &amp; Video Export:</strong> click <strong>PNG</strong> to render and snapshot the current WebGPU frame at full export resolution (1080p–4K matching the active aspect ratio), or <strong>Video</strong> to record either the full scene from <code>t=0</code> or a manual interactive session at 720p/1080p/1440p/4K, 30/60 FPS, and high bitrates (25–120 Mbps) as <code>.mp4</code> / <code>.webm</code>.</li>
+      </ul>
+
+      <h2>5. Keyboard Shortcuts</h2>
       <table>
         <thead><tr><th>Shortcut</th><th>Context</th><th>Action</th></tr></thead>
         <tbody>
@@ -243,6 +251,7 @@ print(f"mean = {data.mean():.3f}, std = {data.std():.3f}")</code></pre>
           <tr><td><code>[</code> / <code>]</code> and <code>Shift+E</code></td><td>Canvas</td><td>Mark a range and export it</td></tr>
           <tr><td><code>Shift+Delete</code></td><td>Canvas (past)</td><td>Erase the future from the current frame</td></tr>
           <tr><td><code>Shift+P</code></td><td>Canvas</td><td>Show / hide the performance overlay (FPS)</td></tr>
+          <tr><td><code>Shift+G</code></td><td>Canvas</td><td>Show / hide preview-only safe-zone guides</td></tr>
           <tr><td><code>Shift+R</code> / <code>M</code> / <code>O</code></td><td>Canvas</td><td>Record interaction / play back / generate code</td></tr>
         </tbody>
       </table>
@@ -383,9 +392,18 @@ print(f"mean = {data.mean():.3f}, std = {data.std():.3f}")</code></pre>
         <li><code>set_glitch(intensity=0.6, speed=8.0, slice_height=16.0)</code>: glitch distortion.</li>
         <li><code>set_chromatic_aberration(offset=0.02)</code>: RGB chromatic aberration.</li>
         <li><code>set_liquid_glass(...)</code>: liquid-glass style refraction.</li>
+        <li><code>ColorGrading(...)</code>: filmic color grading (<code>exposure</code>, <code>contrast</code>, <code>saturation</code>, <code>vibrance</code>, <code>temperature</code>, <code>tint</code>, <code>gamma</code>, <code>lift</code>, <code>gain</code>, ACES/Reinhard tone mapping, plus presets <code>ColorGrading.cinematic()</code>, <code>.teal_orange()</code>, <code>.noir()</code>, <code>.vintage()</code>).</li>
+        <li><code>AnamorphicLensFlare(...)</code>: horizontal anamorphic highlight streaks.</li>
+        <li><code>Halation(...)</code>: 35mm film red-orange highlight bleed.</li>
+        <li><code>Letterbox(aspect=2.39, amount=1.0)</code>: animatable cinematic aspect-ratio bars.</li>
+        <li><code>CameraShake(self.frame, intensity=0.25, frequency=22.0)</code>: procedural trauma-based damped camera shake animation.</li>
+        <li><code>ShaderFill(...)</code> / <code>mob.set_gradient_fill(...)</code> / <code>mob.set_image_fill(...)</code>: 100% GPU WGSL multi-stop linear/radial/conic gradients and image fills with smooth GPU interpolation during <code>Transform</code>.</li>
         <li><code>set_mask(mask, invert=False, mode="intersect"|"subtract")</code>: dynamic GPU masking.</li>
         <li><code>CustomVFX(wgsl_body, ...)</code>: write your own custom WGSL effect.</li>
       </ul>
+
+      <h2>Example: Cinematic Color Grading, Halation and GPU Shader Fills</h2>
+      <div class="doc-example" data-example-id="example:vfx-cinematic-shader-fill"></div>
 
       <h2>Example: Glow, Drop Shadow, Vignette and Grain</h2>
       <div class="doc-example" data-example-id="example:vfx-presets"></div>
@@ -477,6 +495,34 @@ print(f"mean = {data.mean():.3f}, std = {data.std():.3f}")</code></pre>
     `,
   },
   {
+    id: "physics-reactive-layouts-css",
+    title: "Physics, Reactive, Layouts & CSS",
+    html: `
+      <h1>Spring Physics, Reactive State, Layouts &amp; Manim CSS</h1>
+
+      <h2>Real Spring Physics &amp; Animations</h2>
+      <ul>
+        <li><strong>Analytical spring rate functions:</strong> <code>spring</code>, <code>bouncy_spring</code>, <code>snappy_spring</code>, <code>gentle_spring</code>, <code>stiff_spring</code>, <code>critically_damped_spring</code>, and custom <code>spring_rate_func(stiffness, damping, mass)</code>.</li>
+        <li><strong>Continuous physics:</strong> <code>SpringTracker</code> (momentum-preserving <code>ValueTracker</code>), <code>SpringAnimation</code> (auto settling duration), <code>attach_spring(mob, target)</code>, <code>SpringChain(mobs)</code>, and <code>attach_gravity_bounce(...)</code>.</li>
+      </ul>
+      <div class="doc-example" data-example-id="example:physics-springs"></div>
+
+      <h2>Reactive State System (<code>manimlib.reactive</code>)</h2>
+      <p>Fine-grained signals inspired by modern reactive UI frameworks:</p>
+      <ul>
+        <li><code>State(initial)</code> (alias <code>Signal</code>): reactive value with <code>.value</code>, <code>.set()</code>, <code>.update()</code>, <code>.peek()</code>, and <code>.animate_to(target)</code> to animate signals directly inside <code>self.play(...)</code>.</li>
+        <li><code>Computed(fn)</code>: lazily cached derived state with automatic dependency tracking.</li>
+        <li><code>Effect(fn)</code> &amp; <code>batch()</code> &amp; <code>untrack()</code>: automatic side effects with batched updates.</li>
+        <li><code>ReactiveStore(...)</code>, <code>bind(mob, ...)</code> and <code>ReactiveGroup(builder)</code>.</li>
+      </ul>
+
+      <h2>Declarative Reactive Layouts &amp; Manim CSS</h2>
+      <p>Containers (<code>Box</code>, <code>HStack</code>, <code>VStack</code>, <code>ZStack</code>, <code>FlexBox</code>, <code>Grid</code>, <code>Card</code>, <code>Spacer</code>) use <code>manimlib.reactive</code> underneath: pass a <code>State</code> to <code>gap</code>, <code>padding</code>, <code>width</code>, <code>background</code>, etc., and animate it live.</p>
+      <p><strong>Manim CSS</strong> (<code>StyleSheet</code>, <code>apply_css</code>) implements W3C CSS selectors (type, <code>.class</code>, <code>#id</code>, attributes, combinators <code>&gt; + ~</code>, pseudo-classes <code>:nth-child</code>, <code>:not</code>, <code>:root</code>), specificity &amp; inheritance, custom properties (<code>--var</code> / <code>var()</code>), <code>calc()</code>, <code>@media</code> queries (including <code>orientation: portrait</code>), and GPU WGSL <code>ShaderFill</code> for <code>linear-gradient</code>, <code>radial-gradient</code>, <code>conic-gradient</code> and <code>background-image: url(...)</code> — also supported natively in Rust-parsed <code>SVGMobject</code>!</p>
+      <div class="doc-example" data-example-id="example:reactive-layouts-css"></div>
+    `,
+  },
+  {
     id: "whats-new",
     title: "What's New vs 3b1b/manim",
     html: `
@@ -494,7 +540,8 @@ print(f"mean = {data.mean():.3f}, std = {data.std():.3f}")</code></pre>
           <tr><td><strong>3D PBR, Lights and Models</strong></td><td><code>Surface</code> and basic shading</td><td><code>Mesh3D</code>, <strong>PBRMaterial</strong>, direct loading of <code>.glb/.gltf/.obj/.ply/.stl</code> (<code>load_model</code>), lights, <strong>shadow maps</strong> and environment maps</td></tr>
           <tr><td><strong>Cinematography</strong></td><td>Manual <code>CameraFrame</code> control</td><td><code>look_at</code>, <code>follow</code>/<code>stop_following</code>, <code>CameraPath</code>, <code>KeyframePath</code>, <code>DepthOfField</code>, <code>Haze</code> and <code>RotationalBlur</code></td></tr>
           <tr><td><strong>Audio, SFX and Whisper</strong></td><td>Basic <code>add_sound</code> on export</td><td><code>Sound</code> (synthesis and DSP), <code>SoundClip</code>, <code>register_sfx</code>/<code>add_sfx</code> library, live mixing and playback, transcription with <code>faster-whisper</code> (<code>Transcript</code>, <code>wait_for_word</code>) and <code>Subtitles</code></td></tr>
-          <tr><td><strong>Timeline and Production</strong></td><td>Linear playback</td><td><strong>Navigable timeline</strong> (<code>p</code>, chapters, range export, erase future), interactive recording (<code>Shift+R/M/O</code>), <code>SceneTask</code>, performance overlay (<code>Shift+P</code>), <code>PresentationScene</code>, 2D/3D picking, incremental rendering, quality profiles and GPU encoding</td></tr>
+          <tr><td><strong>Timeline and Production</strong></td><td>Linear playback</td><td><strong>Navigable timeline</strong> (<code>p</code>, chapters, range export, erase future), interactive recording (<code>Shift+R/M/O</code>), <code>SceneTask</code>, performance overlay (<code>Shift+P</code>), <code>PresentationScene</code>, 2D/3D picking, incremental rendering, quality profiles, GPU encoding, <strong>vertical aspect/safe-zone presets</strong> (<code>--aspect</code>, <code>--safe_zones</code>, <code>Shift+G</code>) and <strong>in-browser video/PNG export</strong></td></tr>
+          <tr><td><strong>Physics, Reactive, Layouts &amp; Manim CSS</strong></td><td>Manual positioning &amp; 2-color fills</td><td><strong>Spring physics</strong> (<code>SpringTracker</code>, <code>SpringAnimation</code>, <code>CameraShake</code>), <strong>Reactive State</strong> (<code>State</code>, <code>Computed</code>, <code>Effect</code>, <code>ReactiveStore</code>), <strong>Declarative Layouts</strong> (<code>HStack</code>, <code>VStack</code>, <code>ZStack</code>, <code>FlexBox</code>, <code>Grid</code>, <code>Card</code>), <strong>Manim CSS</strong> (W3C selectors, <code>var()</code>, <code>calc()</code>, <code>@media</code>), <strong>GPU WGSL ShaderFill</strong> gradients/images with interpolation, Rust SVG gradients/patterns, and <strong>Cinematic VFX</strong> (<code>ColorGrading</code>, <code>AnamorphicLensFlare</code>, <code>Halation</code>, <code>Letterbox</code>)</td></tr>
         </tbody>
       </table>
     `,

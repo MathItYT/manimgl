@@ -184,8 +184,51 @@ class SVGMobject(VMobject):
         svg = se.SVG.parse(data_stream)
         data_stream.close()
 
+        self._svg_gradients = self._build_svg_gradients(getattr(svg, "gradients", None))
+
         with path_cache.bundle_for(svg_string):
             return self.mobjects_from_svg(svg)
+
+    @staticmethod
+    def _build_svg_gradients(raw_gradients: dict | None) -> dict:
+        if not raw_gradients:
+            return {}
+        from manimlib.css.gradients import (
+            BackgroundImage,
+            ColorStop,
+            LinearGradient,
+            RadialGradient,
+            parse_css_color,
+        )
+
+        out: dict = {}
+        for gid, spec in raw_gradients.items():
+            if len(spec) >= 9:
+                _, kind, angle_deg, cx, cy, r, repeating, raw_stops, image_href = spec[:9]
+            else:
+                _, kind, angle_deg, cx, cy, r, repeating, raw_stops = spec[:8]
+                image_href = None
+            if kind == "pattern_image" and image_href:
+                out[gid] = BackgroundImage(source=str(image_href), size="cover", repeat="repeat")
+                continue
+            stops = []
+            for offset, hexrgb, op in raw_stops:
+                rgba = parse_css_color(hexrgb).copy()
+                rgba[3] *= float(op)
+                stops.append(ColorStop(rgba, float(offset)))
+            if not stops:
+                continue
+            if kind == "linear":
+                out[gid] = LinearGradient(stops=stops, angle=float(angle_deg), repeating=bool(repeating))
+            else:
+                out[gid] = RadialGradient(
+                    stops=stops,
+                    shape="circle",
+                    center=(float(cx), float(cy)),
+                    radius=(max(float(r), 1e-4), max(float(r), 1e-4)),
+                    repeating=bool(repeating),
+                )
+        return out
 
     def file_name_to_svg_string(self, file_name: str) -> str:
         return Path(get_full_vector_image_path(file_name)).read_text()
@@ -276,8 +319,8 @@ class SVGMobject(VMobject):
         mob.shift(vec)
         return mob
 
-    @staticmethod
     def apply_style_to_mobject(
+        self,
         mob: VMobject,
         shape: se.GraphicObject
     ) -> VMobject:
@@ -292,6 +335,20 @@ class SVGMobject(VMobject):
             fill_color=shape.fill.hexrgb,
             fill_opacity=shape.fill.opacity
         )
+
+        # Resolve Rust-parsed SVG `fill="url(#gradId)"` (gradient or pattern image) to GPU ShaderFill
+        fill_url = getattr(shape, "fill_url", None)
+        svg_grads = getattr(self, "_svg_gradients", None)
+        if fill_url and svg_grads and fill_url in svg_grads:
+            from manimlib.css.gradients import BackgroundImage
+            paint = svg_grads[fill_url]
+            fill_op = float(shape.fill.opacity) if (shape.fill is not None and shape.fill.opacity is not None) else 1.0
+            mob.set_fill(color="#FFFFFF", opacity=1.0, recurse=False)
+            if isinstance(paint, BackgroundImage):
+                mob.set_image_fill(paint, opacity=fill_op)
+            else:
+                mob.set_gradient_fill(paint, opacity=fill_op)
+
         return mob
 
     def path_to_mobject(self, path: se.Path, svg: se.SVG) -> VMobjectFromSVGPath:

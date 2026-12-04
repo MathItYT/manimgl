@@ -141,6 +141,30 @@ pub struct Style {
     pub stroke_width: Option<Q>,
     /// values["transform"], the string the transform was parsed from
     pub values_transform: Option<String>,
+    /// Gradient/paint server id when fill="url(#id)"
+    pub fill_url: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct SvgGradientStop {
+    pub offset: f64,
+    pub hexrgb: String,
+    pub opacity: f64,
+}
+
+#[derive(Clone, Debug)]
+pub struct SvgGradient {
+    pub id: String,
+    /// "linear", "radial", or "pattern_image"
+    pub kind: String,
+    pub angle_deg: f64,
+    pub cx: f64,
+    pub cy: f64,
+    pub r: f64,
+    pub repeating: bool,
+    pub stops: Vec<SvgGradientStop>,
+    /// Image href when kind == "pattern_image"
+    pub image_href: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -172,6 +196,8 @@ pub struct Doc {
     /// root.objects, in the order its entries were last assigned; None for the ids svgelements
     /// stores None under
     pub objects: Vec<(String, Option<usize>)>,
+    /// Parsed <linearGradient> and <radialGradient> definitions from the SVG tree
+    pub gradients: Vec<SvgGradient>,
 }
 
 impl Doc {
@@ -245,6 +271,17 @@ fn set_opacity(c: &mut Option<Color>, opacity: Option<&str>) -> Result<(), E> {
     color.set_opacity(f).map_err(E::Fatal)
 }
 
+fn extract_url_id(raw: &str) -> Option<String> {
+    let s = raw.trim();
+    let lower = s.to_ascii_lowercase();
+    if !lower.starts_with("url(") {
+        return None;
+    }
+    let end = s.find(')')?;
+    let inner = s[4..end].trim().trim_matches(|c| c == '\'' || c == '"').trim();
+    inner.strip_prefix('#').map(|id| id.to_string())
+}
+
 /// Shape.property_by_values, as far as SVGElement, Transformable and GraphicObject go
 fn style_of(values: &Values) -> Result<Style, E> {
     let id = get(values, "id").map(String::from);
@@ -256,12 +293,36 @@ fn style_of(values: &Values) -> Result<Style, E> {
     };
     let so = get(values, "stroke-opacity").or(get(values, "stroke_opacity"));
     set_opacity(&mut stroke, so)?;
+    let mut fill_url: Option<String> = None;
     let mut fill = match get(values, "fill") {
-        Some(s) => Some(Color::parse(s)?),
+        Some(s) => {
+            if let Some(gid) = extract_url_id(s) {
+                fill_url = Some(gid);
+                Some(Color::parse("#ffffff")?)
+            } else {
+                Some(Color::parse(s)?)
+            }
+        }
         None => None,
     };
     let fo = get(values, "fill-opacity").or(get(values, "fill_opacity"));
     set_opacity(&mut fill, fo)?;
+    if let Some(op_str) = get(values, "opacity") {
+        if let Ok(op) = py_float(op_str) {
+            if op.is_finite() && (0.0..1.0).contains(&op) {
+                if let Some(ref mut c) = fill {
+                    if let Some(cur) = c.opacity() {
+                        let _ = c.set_opacity(cur * op);
+                    }
+                }
+                if let Some(ref mut c) = stroke {
+                    if let Some(cur) = c.opacity() {
+                        let _ = c.set_opacity(cur * op);
+                    }
+                }
+            }
+        }
+    }
     let sw = Length::parse(get(values, "stroke_width").unwrap_or("1.0")).value(Ctx::default());
     let sw = match get(values, "stroke-width") {
         Some(s) => Length::parse(s).value(Ctx::default()),
@@ -278,6 +339,7 @@ fn style_of(values: &Values) -> Result<Style, E> {
         stroke,
         stroke_width: sw,
         values_transform: get(values, "transform").map(String::from),
+        fill_url,
     })
 }
 
@@ -565,7 +627,8 @@ fn parse_inner(xml: &str) -> Result<Doc, E> {
     // A failure is left in the stream as the event it happened at
     let _ = semiparse(&nodes, &defs, &[root_node], true, 0, &mut events);
 
-    let mut doc = Doc { objs: Vec::new(), ids: Vec::new(), root: None, objects: Vec::new() };
+    let gradients = extract_gradients(&nodes, &defs);
+    let mut doc = Doc { objs: Vec::new(), ids: Vec::new(), root: None, objects: Vec::new(), gradients };
     let mut use_depth = 0i32;
     let mut styles: HashMap<String, String> = HashMap::new();
     let mut stack: Vec<(Option<usize>, Values)> = Vec::new();
@@ -924,5 +987,150 @@ fn push_child(doc: &mut Doc, parent: usize, child: usize) {
 fn single_root(mut doc: Doc, idx: usize) -> Doc {
     doc.root = Some(idx);
     doc
+}
+
+fn parse_pct_or_num(raw: Option<&str>, default: f64) -> f64 {
+    let Some(s) = raw.map(str::trim) else { return default };
+    if let Some(stripped) = s.strip_suffix('%') {
+        stripped.trim().parse::<f64>().map(|v| v / 100.0).unwrap_or(default)
+    } else {
+        s.parse::<f64>().unwrap_or(default)
+    }
+}
+
+fn node_attr<'a>(node: &'a XNode, key: &str) -> Option<&'a str> {
+    node.attrs.iter().rev().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
+}
+
+fn extract_stops_for(nodes: &[XNode], defs: &HashMap<String, usize>, idx: usize, depth: usize) -> Vec<SvgGradientStop> {
+    if depth > 6 {
+        return Vec::new();
+    }
+    let node = &nodes[idx];
+    let mut stops = Vec::new();
+    for &cidx in &node.children {
+        let child = &nodes[cidx];
+        let ctag = child.tag.rsplit('}').next().unwrap_or(&child.tag);
+        if ctag != "stop" {
+            continue;
+        }
+        let offset = parse_pct_or_num(node_attr(child, "offset"), 0.0);
+        let mut stop_color = node_attr(child, "stop-color").map(String::from);
+        let mut stop_opacity = node_attr(child, "stop-opacity").and_then(|s| s.trim().parse::<f64>().ok());
+        if let Some(style_str) = node_attr(child, "style") {
+            for part in style_str.split(';') {
+                if let Some((k, v)) = part.split_once(':') {
+                    let kl = k.trim().to_ascii_lowercase();
+                    let vv = v.trim();
+                    if kl == "stop-color" && stop_color.is_none() {
+                        stop_color = Some(vv.to_string());
+                    } else if kl == "stop-opacity" && stop_opacity.is_none() {
+                        stop_opacity = vv.parse::<f64>().ok();
+                    }
+                }
+            }
+        }
+        let col_str = stop_color.as_deref().unwrap_or("#000000");
+        if let Ok(c) = Color::parse(col_str) {
+            let hexrgb = c.hexrgb().unwrap_or_else(|| "#000000".to_string());
+            let base_op = c.opacity().unwrap_or(1.0);
+            let op = (base_op * stop_opacity.unwrap_or(1.0)).clamp(0.0, 1.0);
+            stops.push(SvgGradientStop { offset, hexrgb, opacity: op });
+        }
+    }
+    if stops.is_empty() {
+        let href = node_attr(node, "href")
+            .or_else(|| node_attr(node, "xlink:href"))
+            .or_else(|| node_attr(node, "{http://www.w3.org/1999/xlink}href"));
+        if let Some(h) = href.and_then(|s| s.trim().strip_prefix('#')) {
+            if let Some(&target) = defs.get(h) {
+                return extract_stops_for(nodes, defs, target, depth + 1);
+            }
+        }
+    }
+    stops
+}
+
+fn extract_gradients(nodes: &[XNode], defs: &HashMap<String, usize>) -> Vec<SvgGradient> {
+    let mut out = Vec::new();
+    for (idx, node) in nodes.iter().enumerate() {
+        let tag = node.tag.rsplit('}').next().unwrap_or(&node.tag);
+        if tag == "pattern" {
+            let Some(id) = node_attr(node, "id").map(String::from) else { continue };
+            let mut img_href: Option<String> = None;
+            for &cidx in &node.children {
+                let child = &nodes[cidx];
+                let ctag = child.tag.rsplit('}').next().unwrap_or(&child.tag);
+                if ctag == "image" {
+                    img_href = node_attr(child, "href")
+                        .or_else(|| node_attr(child, "xlink:href"))
+                        .or_else(|| node_attr(child, "{http://www.w3.org/1999/xlink}href"))
+                        .map(String::from);
+                    if img_href.is_some() {
+                        break;
+                    }
+                }
+            }
+            if let Some(href) = img_href {
+                out.push(SvgGradient {
+                    id,
+                    kind: "pattern_image".into(),
+                    angle_deg: 0.0,
+                    cx: 0.5,
+                    cy: 0.5,
+                    r: 0.5,
+                    repeating: true,
+                    stops: Vec::new(),
+                    image_href: Some(href),
+                });
+            }
+            continue;
+        }
+        if tag != "linearGradient" && tag != "radialGradient" {
+            continue;
+        }
+        let Some(id) = node_attr(node, "id").map(String::from) else { continue };
+        let stops = extract_stops_for(nodes, defs, idx, 0);
+        if stops.is_empty() {
+            continue;
+        }
+        let repeating = node_attr(node, "spreadMethod")
+            .map(|s| s.eq_ignore_ascii_case("repeat"))
+            .unwrap_or(false);
+        if tag == "linearGradient" {
+            let x1 = parse_pct_or_num(node_attr(node, "x1"), 0.0);
+            let y1 = parse_pct_or_num(node_attr(node, "y1"), 0.0);
+            let x2 = parse_pct_or_num(node_attr(node, "x2"), 1.0);
+            let y2 = parse_pct_or_num(node_attr(node, "y2"), 0.0);
+            let angle_deg = (x2 - x1).atan2(-(y2 - y1)).to_degrees().rem_euclid(360.0);
+            out.push(SvgGradient {
+                id,
+                kind: "linear".into(),
+                angle_deg,
+                cx: 0.5,
+                cy: 0.5,
+                r: 0.5,
+                repeating,
+                stops,
+                image_href: None,
+            });
+        } else {
+            let cx = parse_pct_or_num(node_attr(node, "cx"), 0.5);
+            let cy = parse_pct_or_num(node_attr(node, "cy"), 0.5);
+            let r = parse_pct_or_num(node_attr(node, "r"), 0.5).max(1e-4);
+            out.push(SvgGradient {
+                id,
+                kind: "radial".into(),
+                angle_deg: 0.0,
+                cx,
+                cy,
+                r,
+                repeating,
+                stops,
+                image_href: None,
+            });
+        }
+    }
+    out
 }
 

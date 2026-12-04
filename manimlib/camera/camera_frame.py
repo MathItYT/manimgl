@@ -89,7 +89,8 @@ class CameraFrame(Mobject):
         return self
 
     def to_default_state(self):
-        self.set_shape(*FRAME_SHAPE)
+        aspect = self.get_aspect_ratio()
+        self.set_shape(aspect * FRAME_SHAPE[1], FRAME_SHAPE[1])
         self.center()
         self.set_orientation(self.default_orientation)
         return self

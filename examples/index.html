@@ -484,15 +484,20 @@
       overflow: hidden;
     }
     #preview-header {
-      height: 38px;
+      height: auto;
       min-height: 38px;
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      padding: 0 12px;
+      gap: 6px 8px;
+      padding: 6px 10px;
       background: var(--bg-elevated);
       border-bottom: 1px solid var(--line);
+    }
+    .preview-title {
+      white-space: nowrap;
+      flex-shrink: 0;
     }
     .preview-title {
       display: inline-flex;
@@ -512,8 +517,9 @@
     }
     #preview-header-actions {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
     }
     #preview {
       flex: 1;
@@ -1634,6 +1640,178 @@
     .timeline-line { background: rgba(255, 0, 51, 0.14); }
     .timeline-gutter { background: #FF0033; width: 4px !important; margin-left: 4px; }
 
+    /* Preview aspect / safe-zone / export controls */
+    .preview-select {
+      height: 26px;
+      padding: 0 7px;
+      font-size: 11.5px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: var(--bg-elevated);
+      color: var(--text);
+      outline: none;
+      cursor: pointer;
+    }
+    .preview-select option {
+      background: #0f141e;
+      color: var(--text);
+    }
+    .preview-select:hover { border-color: var(--line-strong); }
+    #export-video.recording {
+      background: rgba(239, 68, 68, 0.22);
+      border-color: rgba(239, 68, 68, 0.65);
+      color: #fecaca;
+    }
+    #safe-zone-overlay {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      display: none;
+      z-index: 6;
+      box-sizing: border-box;
+      overflow: hidden;
+      border-radius: 8px;
+    }
+    #canvas-stage:fullscreen #safe-zone-overlay { border-radius: 0; }
+    #safe-zone-overlay.visible { display: block; }
+    .sz-mask {
+      position: absolute;
+      background: rgba(10, 14, 24, 0.48);
+      background-image: repeating-linear-gradient(
+        -45deg,
+        rgba(255, 255, 255, 0.03) 0px,
+        rgba(255, 255, 255, 0.03) 4px,
+        transparent 4px,
+        transparent 10px
+      );
+    }
+    .sz-safe-box {
+      position: absolute;
+      border: 1px dashed rgba(255, 255, 255, 0.55);
+      box-sizing: border-box;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+    }
+    .sz-inner-box {
+      position: absolute;
+      border: 1px dotted rgba(250, 204, 21, 0.55);
+      box-sizing: border-box;
+    }
+    .sz-badge {
+      position: absolute;
+      top: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      font: 600 10px/1 Inter, system-ui, sans-serif;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(10, 14, 24, 0.72);
+      color: rgba(226, 232, 240, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(4px);
+    }
+    .sz-mock-rail {
+      position: absolute;
+      right: 3%;
+      bottom: 22%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      opacity: 0.42;
+    }
+    .sz-mock-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.75);
+      background: rgba(255, 255, 255, 0.12);
+    }
+    .sz-mock-meta {
+      position: absolute;
+      left: 5%;
+      bottom: 5%;
+      width: 68%;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      opacity: 0.4;
+    }
+    .sz-mock-line {
+      height: 7px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.7);
+    }
+    #video-export-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 210;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(3, 6, 12, 0.72);
+      backdrop-filter: blur(4px);
+    }
+    #video-export-modal.open { display: flex; }
+    #video-export-card {
+      width: min(440px, 92vw);
+      background: var(--bg-panel);
+      border: 1px solid var(--line-strong);
+      border-radius: 12px;
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+    }
+    #video-export-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--line);
+      font-weight: 600;
+      font-size: 13.5px;
+    }
+    #video-export-body {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      font-size: 12.5px;
+    }
+    .ve-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .ve-row label { color: var(--text-dim); font-weight: 500; }
+    .ve-row select {
+      min-width: 190px;
+      height: 30px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: var(--bg-elevated);
+      color: var(--text);
+      font-size: 12.5px;
+    }
+    #video-export-status {
+      font-size: 12px;
+      color: var(--text-dim);
+      min-height: 16px;
+    }
+    #video-export-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 12px 16px;
+      border-top: 1px solid var(--line);
+      background: rgba(15, 23, 42, 0.35);
+    }
+
     @media (max-width: 960px) {
       #toolbar { height: auto; flex-wrap: wrap; padding: 6px 8px; gap: 6px; }
       #main { flex-direction: column; }
@@ -1833,13 +2011,33 @@
             <span>Canvas Preview</span>
           </div>
           <div id="preview-header-actions">
+            <select id="aspect-select" class="preview-select" title="Canvas aspect ratio preset">
+              <option value="16:9">16:9</option>
+              <option value="9:16">9:16</option>
+              <option value="1:1">1:1</option>
+              <option value="4:5">4:5</option>
+              <option value="21:9">21:9</option>
+            </select>
+            <select id="safe-zone-select" class="preview-select" title="Preview-only safe-zone guides (never exported)">
+              <option value="none">Safe: Off</option>
+              <option value="youtube_shorts">Shorts</option>
+              <option value="tiktok">TikTok</option>
+              <option value="reels">Reels</option>
+              <option value="title_safe">Broadcast</option>
+            </select>
+            <button id="export-png" class="ghost" disabled title="Save current frame as PNG">
+              <span>PNG</span>
+            </button>
+            <button id="export-video" class="ghost" disabled title="Export scene animation as video (WebM / MP4)">
+              <span>Video</span>
+            </button>
             <button id="fullscreen" class="ghost" disabled title="Show the canvas full screen (Esc to leave)">
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="2.5,6 2.5,2.5 6,2.5"/><polyline points="10,2.5 13.5,2.5 13.5,6"/><polyline points="13.5,10 13.5,13.5 10,13.5"/><polyline points="6,13.5 2.5,13.5 2.5,10"/></svg>
               <span>Full Screen</span>
             </button>
           </div>
         </div>
-        <div id="preview"><div id="canvas-stage"><canvas id="manim-canvas" width="1920" height="1080" tabindex="0"></canvas><div id="script-note" hidden><strong>Script finished</strong><span>This code defines no Scene, so it ran as a plain Python script. Its printed output is in the Output panel below.</span></div></div></div>
+        <div id="preview"><div id="canvas-stage"><canvas id="manim-canvas" width="1920" height="1080" tabindex="0"></canvas><div id="safe-zone-overlay" aria-hidden="true"></div><div id="script-note" hidden><strong>Script finished</strong><span>This code defines no Scene, so it ran as a plain Python script. Its printed output is in the Output panel below.</span></div></div></div>
         <pre id="errors"></pre>
         <div id="output-drawer">
           <div id="output-drawer-bar" title="Toggle the output of print() and errors">
@@ -1945,6 +2143,63 @@
       </div>
     </div>
   </div>
+  <div id="video-export-modal" role="dialog" aria-modal="true" aria-labelledby="video-export-title">
+    <div id="video-export-card">
+      <div id="video-export-header">
+        <span id="video-export-title">Export Video</span>
+        <button id="video-export-close" class="icon-only ghost" type="button" title="Close">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg>
+        </button>
+      </div>
+      <div id="video-export-body">
+        <div class="ve-row">
+          <label for="ve-resolution">Resolution</label>
+          <select id="ve-resolution">
+            <option value="720">720p (HD)</option>
+            <option value="1080" selected>1080p (Full HD)</option>
+            <option value="1440">1440p (2K QHD)</option>
+            <option value="2160">2160p (4K UHD)</option>
+          </select>
+        </div>
+        <div class="ve-row">
+          <label for="ve-format">Format</label>
+          <select id="ve-format">
+            <option value="auto">Auto (MP4 / WebM VP9)</option>
+            <option value="mp4">MP4 (H.264, if supported)</option>
+            <option value="webm">WebM (VP9 / VP8)</option>
+          </select>
+        </div>
+        <div class="ve-row">
+          <label for="ve-fps">Frame Rate</label>
+          <select id="ve-fps">
+            <option value="30">30 FPS</option>
+            <option value="60" selected>60 FPS</option>
+          </select>
+        </div>
+        <div class="ve-row">
+          <label for="ve-bitrate">Bitrate / Quality</label>
+          <select id="ve-bitrate">
+            <option value="25000000">High (25 Mbps)</option>
+            <option value="45000000" selected>Very High (45 Mbps)</option>
+            <option value="80000000">Master (80 Mbps)</option>
+            <option value="120000000">Ultra 4K (120 Mbps)</option>
+          </select>
+        </div>
+        <div class="ve-row">
+          <label for="ve-mode">Capture Mode</label>
+          <select id="ve-mode">
+            <option value="scene" selected>Full Scene (restart &amp; record until end)</option>
+            <option value="manual">Manual (start / stop live recording)</option>
+          </select>
+        </div>
+        <div id="video-export-status"></div>
+      </div>
+      <div id="video-export-footer">
+        <button id="video-export-cancel" type="button">Cancel</button>
+        <button id="video-export-start" class="primary" type="button">Start Export</button>
+      </div>
+    </div>
+  </div>
   <div id="loading"><div id="loading-box">Loading…</div></div>
 
   <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.55.1/min/vs/loader.js"></script>
@@ -2004,22 +2259,306 @@
     // picks up any change to them as it draws.
     const canvasStage = document.getElementById("canvas-stage");
     const canvas = document.getElementById("manim-canvas");
-    const ASPECT = 16 / 9;
+    const safeZoneOverlay = document.getElementById("safe-zone-overlay");
+    const aspectSelect = document.getElementById("aspect-select");
+    const safeZoneSelect = document.getElementById("safe-zone-select");
+    const exportPngBtn = document.getElementById("export-png");
+    const exportVideoBtn = document.getElementById("export-video");
+
+    const ASPECT_RATIOS = {
+      "16:9": 16 / 9,
+      "9:16": 9 / 16,
+      "1:1": 1,
+      "4:5": 4 / 5,
+      "21:9": 21 / 9,
+    };
+    const SAFE_ZONE_SPECS = {
+      youtube_shorts: { name: "YouTube Shorts", top: 0.14, bottom: 0.21, left: 0.05, right: 0.17, social: true },
+      tiktok: { name: "TikTok", top: 0.12, bottom: 0.23, left: 0.05, right: 0.19, social: true },
+      reels: { name: "Instagram Reels", top: 0.14, bottom: 0.22, left: 0.05, right: 0.18, social: true },
+      title_safe: { name: "Broadcast Safe", top: 0.05, bottom: 0.05, left: 0.05, right: 0.05, inner: 0.05, social: false },
+    };
+    let currentAspectKey = "16:9";
+    let currentSafeZoneKey = "none";
+    let lastCanvasCssW = 0;
+    let lastCanvasCssH = 0;
+    let exportSizeOverride = null; // { width, height } when rendering full-res PNG/video
+
+    function getExportResolution(shortSide = 1080, aspectKey = currentAspectKey) {
+      const aspect = ASPECT_RATIOS[aspectKey] || (16 / 9);
+      let w, h;
+      if (aspect >= 1) {
+        h = shortSide;
+        w = Math.round(h * aspect);
+      } else {
+        w = shortSide;
+        h = Math.round(w / aspect);
+      }
+      w = Math.max(2, w + (w % 2));
+      h = Math.max(2, h + (h % 2));
+      return { width: w, height: h };
+    }
+
+    function syncSafeZoneOverlay() {
+      const spec = SAFE_ZONE_SPECS[currentSafeZoneKey];
+      if (!spec || !safeZoneOverlay || lastCanvasCssW <= 0 || lastCanvasCssH <= 0) {
+        if (safeZoneOverlay) {
+          safeZoneOverlay.classList.remove("visible");
+          safeZoneOverlay.innerHTML = "";
+        }
+        return;
+      }
+      safeZoneOverlay.style.width = `${lastCanvasCssW}px`;
+      safeZoneOverlay.style.height = `${lastCanvasCssH}px`;
+      const topPct = spec.top * 100;
+      const botPct = spec.bottom * 100;
+      const leftPct = spec.left * 100;
+      const rightPct = spec.right * 100;
+      const midH = Math.max(0, 100 - topPct - botPct);
+      const midW = Math.max(0, 100 - leftPct - rightPct);
+      const innerHtml = spec.inner
+        ? `<div class="sz-inner-box" style="top:${(spec.top + spec.inner) * 100}%;left:${(spec.left + spec.inner) * 100}%;width:${Math.max(0, 100 - 2 * (spec.left + spec.inner) * 100)}%;height:${Math.max(0, 100 - 2 * (spec.top + spec.inner) * 100)}%"></div>`
+        : "";
+      const socialMockHtml = spec.social
+        ? `
+          <div class="sz-mock-rail">
+            <div class="sz-mock-btn"></div>
+            <div class="sz-mock-btn"></div>
+            <div class="sz-mock-btn"></div>
+            <div class="sz-mock-btn"></div>
+          </div>
+          <div class="sz-mock-meta">
+            <div class="sz-mock-line" style="width:42%"></div>
+            <div class="sz-mock-line" style="width:82%"></div>
+            <div class="sz-mock-line" style="width:60%"></div>
+          </div>
+        `
+        : "";
+      safeZoneOverlay.innerHTML = `
+        <div class="sz-mask" style="top:0;left:0;right:0;height:${topPct}%"></div>
+        <div class="sz-mask" style="bottom:0;left:0;right:0;height:${botPct}%"></div>
+        <div class="sz-mask" style="top:${topPct}%;left:0;width:${leftPct}%;height:${midH}%"></div>
+        <div class="sz-mask" style="top:${topPct}%;right:0;width:${rightPct}%;height:${midH}%"></div>
+        <div class="sz-safe-box" style="top:${topPct}%;left:${leftPct}%;width:${midW}%;height:${midH}%"></div>
+        ${innerHtml}
+        ${socialMockHtml}
+        <div class="sz-badge">${spec.name} · Safe Area</div>
+      `;
+      safeZoneOverlay.classList.add("visible");
+    }
 
     function fitCanvas() {
       const ratio = window.devicePixelRatio || 1;
+      const aspect = ASPECT_RATIOS[currentAspectKey] || (16 / 9);
       // The room there is, in display pixels
       const availableWidth = Math.floor(canvasStage.clientWidth * ratio);
       const availableHeight = Math.floor(canvasStage.clientHeight * ratio);
       if (availableWidth <= 0 || availableHeight <= 0) return;
-      const width = Math.max(1, Math.floor(Math.min(availableWidth, availableHeight * ASPECT)));
-      const height = Math.max(1, Math.floor(width / ASPECT));
-      const zoom = String(1 / ratio);
+      const previewW = Math.max(2, Math.floor(Math.min(availableWidth, availableHeight * aspect)) & ~1);
+      const previewH = Math.max(2, Math.floor(previewW / aspect) & ~1);
+      lastCanvasCssW = previewW / ratio;
+      lastCanvasCssH = previewH / ratio;
+
+      const width = exportSizeOverride ? exportSizeOverride.width : previewW;
+      const height = exportSizeOverride ? exportSizeOverride.height : previewH;
+      const zoom = String(lastCanvasCssW / width);
       if (canvas.style.zoom !== zoom) canvas.style.zoom = zoom;
       // Assigning either attribute clears the canvas, even to its current value
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
+      syncSafeZoneOverlay();
     }
+
+    aspectSelect?.addEventListener("change", () => {
+      currentAspectKey = aspectSelect.value || "16:9";
+      fitCanvas();
+      if (pyodide && !running) runScene({ keepTime: true });
+    });
+    safeZoneSelect?.addEventListener("change", () => {
+      currentSafeZoneKey = safeZoneSelect.value || "none";
+      syncSafeZoneOverlay();
+    });
+
+    // ==================== BROWSER PNG & VIDEO EXPORT ====================
+    let activeMediaRecorder = null;
+    let activeRecordedChunks = [];
+    let activeExportMime = "video/webm";
+
+    function pickVideoMimeType(preference) {
+      if (typeof MediaRecorder === "undefined") return null;
+      const mp4Candidates = [
+        "video/mp4;codecs=avc1.42E01E",
+        "video/mp4;codecs=h264",
+        "video/mp4",
+      ];
+      const webmCandidates = [
+        "video/webm;codecs=vp9",
+        "video/webm;codecs=vp8",
+        "video/webm",
+      ];
+      const order = preference === "mp4"
+        ? [...mp4Candidates, ...webmCandidates]
+        : (preference === "webm" ? [...webmCandidates, ...mp4Candidates] : [...mp4Candidates, ...webmCandidates]);
+      for (const mime of order) {
+        if (MediaRecorder.isTypeSupported(mime)) return mime;
+      }
+      return null;
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+
+    async function exportCanvasPng() {
+      const shortSide = parseInt(document.getElementById("ve-resolution")?.value || "1080", 10);
+      const fullRes = getExportResolution(shortSide, currentAspectKey);
+      const prevOverride = exportSizeOverride;
+      try {
+        exportSizeOverride = fullRes;
+        fitCanvas();
+        if (pyodide) {
+          await pyodide.runPythonAsync(
+            "scene = globals().get('_editor_scene')\n" +
+            "if scene is not None:\n" +
+            "    scene.update_frame(ignore_skipping=True)\n"
+          );
+        }
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+        if (!blob) {
+          setStatus("Could not capture PNG from canvas.");
+          return;
+        }
+        const sceneName = (sceneSelect?.value || "manim_frame").replace(/[^\w-]+/g, "_");
+        downloadBlob(blob, `${sceneName}_${fullRes.width}x${fullRes.height}.png`);
+        setStatus(`Saved ${sceneName}_${fullRes.width}x${fullRes.height}.png`);
+      } catch (err) {
+        setStatus("PNG export failed: " + (err?.message || err));
+      } finally {
+        exportSizeOverride = prevOverride;
+        fitCanvas();
+        if (pyodide) {
+          try {
+            await pyodide.runPythonAsync(
+              "scene = globals().get('_editor_scene')\n" +
+              "if scene is not None:\n" +
+              "    scene.update_frame(ignore_skipping=True)\n"
+            );
+          } catch (_) {}
+        }
+      }
+    }
+
+    function stopActiveVideoRecording() {
+      if (activeMediaRecorder && activeMediaRecorder.state !== "inactive") {
+        activeMediaRecorder.stop();
+      }
+    }
+
+    function startCanvasRecording({ format = "auto", fps = 60, bitrate = 45000000, resolution = 1080, onDone = null } = {}) {
+      if (typeof canvas.captureStream !== "function" || typeof MediaRecorder === "undefined") {
+        setStatus("Video recording is not supported in this browser.");
+        return false;
+      }
+      const mime = pickVideoMimeType(format);
+      if (!mime) {
+        setStatus("No supported video codec found in this browser.");
+        return false;
+      }
+      const fullRes = getExportResolution(resolution, currentAspectKey);
+      exportSizeOverride = fullRes;
+      fitCanvas();
+
+      activeExportMime = mime;
+      activeRecordedChunks = [];
+      const stream = canvas.captureStream(fps);
+      const recorder = new MediaRecorder(stream, {
+        mimeType: mime,
+        videoBitsPerSecond: bitrate,
+      });
+      activeMediaRecorder = recorder;
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) activeRecordedChunks.push(ev.data);
+      };
+      recorder.onstop = () => {
+        const ext = activeExportMime.includes("mp4") ? "mp4" : "webm";
+        const blob = new Blob(activeRecordedChunks, { type: activeExportMime });
+        const sceneName = (sceneSelect?.value || "manim_scene").replace(/[^\w-]+/g, "_");
+        downloadBlob(blob, `${sceneName}_${fullRes.width}x${fullRes.height}_${fps}fps.${ext}`);
+        activeMediaRecorder = null;
+        activeRecordedChunks = [];
+        exportSizeOverride = null;
+        fitCanvas();
+        exportVideoBtn?.classList.remove("recording");
+        if (exportVideoBtn) exportVideoBtn.innerHTML = "<span>Video</span>";
+        setStatus(`Exported ${fullRes.width}x${fullRes.height} ${fps}fps (${(blob.size / (1024 * 1024)).toFixed(2)} MB)`);
+        if (typeof onDone === "function") onDone();
+      };
+      recorder.start(250);
+      exportVideoBtn?.classList.add("recording");
+      if (exportVideoBtn) exportVideoBtn.innerHTML = "<span>■ Stop</span>";
+      return true;
+    }
+
+    const videoExportModal = document.getElementById("video-export-modal");
+    const videoExportClose = document.getElementById("video-export-close");
+    const videoExportCancel = document.getElementById("video-export-cancel");
+    const videoExportStart = document.getElementById("video-export-start");
+    const videoExportStatus = document.getElementById("video-export-status");
+
+    function closeVideoExportModal() {
+      videoExportModal?.classList.remove("open");
+    }
+
+    exportPngBtn?.addEventListener("click", exportCanvasPng);
+    exportVideoBtn?.addEventListener("click", () => {
+      if (activeMediaRecorder && activeMediaRecorder.state !== "inactive") {
+        stopActiveVideoRecording();
+        return;
+      }
+      if (videoExportStatus) videoExportStatus.textContent = "";
+      videoExportModal?.classList.add("open");
+    });
+    videoExportClose?.addEventListener("click", closeVideoExportModal);
+    videoExportCancel?.addEventListener("click", closeVideoExportModal);
+    videoExportModal?.addEventListener("click", (e) => {
+      if (e.target === videoExportModal) closeVideoExportModal();
+    });
+
+    videoExportStart?.addEventListener("click", async () => {
+      const resolution = parseInt(document.getElementById("ve-resolution")?.value || "1080", 10);
+      const format = document.getElementById("ve-format")?.value || "auto";
+      const fps = parseInt(document.getElementById("ve-fps")?.value || "60", 10);
+      const bitrate = parseInt(document.getElementById("ve-bitrate")?.value || "45000000", 10);
+      const mode = document.getElementById("ve-mode")?.value || "scene";
+      closeVideoExportModal();
+
+      if (mode === "manual") {
+        if (startCanvasRecording({ format, fps, bitrate, resolution })) {
+          setStatus(`Recording at ${resolution}p ${fps}fps… click '■ Stop' to save video.`);
+        }
+        return;
+      }
+
+      // Full-scene mode: restart from t=0, record at full export resolution until construct() finishes
+      if (running) {
+        await stopScene();
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      if (!startCanvasRecording({ format, fps, bitrate, resolution })) return;
+      setStatus(`Recording full scene at ${resolution}p ${fps}fps…`);
+      try {
+        await runScene({ keepTime: false });
+      } finally {
+        setTimeout(() => stopActiveVideoRecording(), 120);
+      }
+    });
 
     new ResizeObserver(fitCanvas).observe(canvasStage);
     // The scale factor changes with the browser's zoom, or on moving to another monitor,
@@ -6032,7 +6571,7 @@ _editor_mode`;
         addBtn.className = "primary";
         addBtn.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="8" y1="3" x2="8" y2="13"/><line x1="3" y1="8" x2="13" y2="8"/></svg><span>Add as project</span>';
         addBtn.addEventListener("click", () => {
-          addExampleAsProject(example.id).catch(err => {
+          addExampleAsProject(example.id || exampleId).catch(err => {
             console.error("[docs example]", err);
             setStatus("Could not add the example as a project.");
           });
@@ -7083,6 +7622,8 @@ if _pkg_spec and _pkg_spec.submodule_search_locations:
         runButton.disabled = false;
         runFreshButton.disabled = false;
         fullscreenButton.disabled = false;
+        if (exportPngBtn) exportPngBtn.disabled = false;
+        if (exportVideoBtn) exportVideoBtn.disabled = false;
         refreshAssets();
         renderPythonDependencies();
         setStatus("Ready. Project files and Python dependencies are saved in this browser.");

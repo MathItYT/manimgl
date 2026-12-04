@@ -53,6 +53,7 @@ fn style_tuple<'py>(py: Python<'py>, st: &Style) -> PyResult<Bound<'py, PyAny>> 
         color_tuple(py, &st.stroke)?,
         sw.into_pyobject(py)?.into_any(),
         st.values_transform.clone().into_pyobject(py)?.into_any(),
+        st.fill_url.clone().into_pyobject(py)?.into_any(),
     ];
     Ok(PyTuple::new(py, items)?.into_any())
 }
@@ -188,7 +189,26 @@ pub fn parse_svg<'py>(py: Python<'py>, text: &str) -> PyResult<Bound<'py, PyAny>
     }
     let order = doc.elements();
     let objects = doc.objects.clone();
-    Ok((objs, order, objects).into_pyobject(py)?.into_any())
+    let gradients = PyList::empty(py);
+    for g in &doc.gradients {
+        let stops = PyList::empty(py);
+        for s in &g.stops {
+            stops.append((s.offset, s.hexrgb.as_str(), s.opacity))?;
+        }
+        let gtuple = (
+            g.id.as_str(),
+            g.kind.as_str(),
+            g.angle_deg,
+            g.cx,
+            g.cy,
+            g.r,
+            g.repeating,
+            stops,
+            g.image_href.as_deref(),
+        );
+        gradients.append(gtuple)?;
+    }
+    Ok((objs, order, objects, gradients).into_pyobject(py)?.into_any())
 }
 
 /// Matrix(transform_str) as svgelements parses it

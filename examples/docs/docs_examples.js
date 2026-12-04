@@ -839,4 +839,123 @@ class CustomTask(Scene):
       },
     ],
   },
+  "example:physics-springs": {
+    id: "example:physics-springs",
+    title: "Spring Physics & Camera Shake",
+    activeFile: "main.py",
+    description: "Real damped spring rate functions, SpringChain followers, and procedural CameraShake.",
+    files: [
+      {
+        path: "main.py",
+        content: `from manimlib import *
+
+
+class SpringPhysicsDemo(Scene):
+    def construct(self):
+        title = Text("Spring Physics & CameraShake", font_size=34).to_edge(UP)
+        self.play(FadeIn(title, shift=DOWN * 0.2), run_time=0.6)
+
+        dots = VGroup(*[
+            Dot(radius=0.22, color=col).shift(LEFT * 3.5)
+            for col in (BLUE, TEAL, GREEN, YELLOW, RED)
+        ])
+        self.add(dots)
+        SpringChain(dots, stiffness=180, damping=13, offset=RIGHT * 0.65)
+
+        self.play(
+            dots[0].animate.shift(RIGHT * 5.0),
+            rate_func=bouncy_spring,
+            run_time=1.4,
+            name="Spring chain motion",
+        )
+        self.play(CameraShake(self.frame, intensity=0.22, roll_degrees=1.8, run_time=0.5), name="Impact shake")
+        self.play(
+            dots[0].animate.shift(LEFT * 3.0 + UP * 1.2),
+            rate_func=snappy_spring,
+            run_time=1.0,
+        )
+        self.wait(0.8)
+`,
+      },
+    ],
+  },
+  "example:reactive-layouts-css": {
+    id: "example:reactive-layouts-css",
+    title: "Reactive Layouts & Manim CSS",
+    activeFile: "main.py",
+    description: "Declarative HStack/VStack/Card layouts driven by reactive State signals and styled with W3C Manim CSS.",
+    files: [
+      {
+        path: "main.py",
+        content: `from manimlib import *
+
+
+CSS = """
+:root {
+  --accent: #58C4DD;
+  --accent-2: #9A72AC;
+  --surface: linear-gradient(135deg, #1b2234 0%, #111624 100%);
+}
+.dashboard {
+  padding: 0.45u;
+  border-radius: 0.25u;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: var(--surface);
+}
+.pill {
+  padding: 0.18u 0.35u;
+  border-radius: 0.15u;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+}
+"""
+
+
+class ReactiveCSSLayoutDemo(Scene):
+    def construct(self):
+        gap = State(0.25)
+        pills = [
+            Box(Text(label, font_size=24, color=WHITE), css_class="pill")
+            for label in ("Reactive", "Flexbox", "Manim CSS")
+        ]
+        row = HStack(*pills, gap=gap)
+        header = Text("Declarative Reactive Layout", font_size=34, color=WHITE)
+        root = VStack(header, row, gap=0.45, css_class="dashboard", stylesheet=CSS)
+
+        self.play(FadeIn(root), run_time=0.8, name="Mount layout")
+        self.play(gap.animate_to(0.85, rate_func=bouncy_spring, run_time=1.4), name="Animate reactive gap")
+        self.play(gap.animate_to(0.25, rate_func=snappy_spring, run_time=1.0))
+        self.wait(0.6)
+`,
+      },
+    ],
+  },
+  "example:vfx-cinematic-shader-fill": {
+    id: "example:vfx-cinematic-shader-fill",
+    title: "Cinematic VFX & GPU Gradient Interpolation",
+    activeFile: "main.py",
+    description: "GPU WGSL ShaderFill gradients interpolated smoothly during Transform, with ColorGrading and Letterbox.",
+    files: [
+      {
+        path: "main.py",
+        content: `from manimlib import *
+
+
+class CinematicShaderFillDemo(Scene):
+    def construct(self):
+        self.camera.add_vfx(ColorGrading.cinematic(intensity=0.85))
+        self.camera.add_vfx(Letterbox(aspect=2.39, amount=1.0))
+
+        shape_a = Circle(radius=1.8).set_fill(WHITE, 1.0).set_stroke(width=0)
+        shape_a.set_gradient_fill("linear-gradient(45deg, #ff512f 0%, #dd2476 50%, #4776e6 100%)")
+
+        shape_b = RoundedRectangle(width=4.6, height=2.8, corner_radius=0.5).set_fill(WHITE, 1.0).set_stroke(width=0)
+        shape_b.set_gradient_fill("conic-gradient(from 45deg, #00f260, #0575e6, #8e2de2, #00f260)")
+
+        self.play(FadeIn(shape_a), run_time=0.8)
+        self.play(Transform(shape_a, shape_b), rate_func=spring, run_time=1.8, name="GPU gradient morph")
+        self.wait(0.8)
+`,
+      },
+    ],
+  },
 };

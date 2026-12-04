@@ -1514,6 +1514,42 @@ class VMobject(Mobject):
             mob.get_unit_normal(refresh=True)
         return self
 
+    def set_gradient_fill(
+        self,
+        gradient: Any,
+        opacity: float = 1.0,
+    ) -> Self:
+        """Apply a GPU-accelerated WGSL CSS gradient (`LinearGradient`, `RadialGradient`, `ConicGradient`, or CSS string)."""
+        from manimlib.css.gradients import apply_gradient_to_vmobject
+        apply_gradient_to_vmobject(self, gradient, opacity=opacity)
+        return self
+
+    def set_image_fill(
+        self,
+        image: Any,
+        size: str = "cover",
+        position: tuple[float, float] = (0.5, 0.5),
+        repeat: str = "no-repeat",
+        opacity: float = 1.0,
+    ) -> Self:
+        """Apply a GPU-accelerated WGSL image fill (`url(...)` or file path) to this `VMobject`."""
+        from manimlib.css.gradients import apply_image_fill_to_vmobject
+        apply_image_fill_to_vmobject(
+            self,
+            image,
+            size=size,
+            position=position,
+            repeat=repeat,
+            opacity=opacity,
+        )
+        return self
+
+    def clear_shader_fill(self) -> Self:
+        """Remove any active GPU `ShaderFill` (gradient or image fill)."""
+        if hasattr(self, "remove_vfx"):
+            self.remove_vfx("ShaderFill")
+        return self
+
     def interpolate(
         self,
         mobject1: Mobject,
@@ -1524,6 +1560,8 @@ class VMobject(Mobject):
         super().interpolate(mobject1, mobject2, alpha, path_func)
         if not self.data.skip_interpolation and self.has_points():
             self.set_subpath_range()
+        from manimlib.css.shader_fill import interpolate_vmobject_shader_fills
+        interpolate_vmobject_shader_fills(self, mobject1, mobject2, alpha)
         return self
 
 

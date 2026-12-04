@@ -360,6 +360,8 @@ class Camera(object):
         width, height = self.get_target_shape()
         width, height = max(1, int(width)), max(1, int(height))
         self.pixel_shape = (width, height)
+        if hasattr(self, "frame") and self.frame is not None:
+            self.resize_frame_shape(fixed_dimension=True)
         samples = self.gpu.samples = max(1, self.samples)
 
         self.color_texture = device.create_texture(
@@ -592,13 +594,16 @@ class Camera(object):
         refl_meshes = getattr(self, "reflection_meshes", [])
         if refl_meshes:
             lu["shadow_info"][3] = 1.0
+        frame_scale = frame.get_scale()
+        unit_frame_w = max(frame.get_width() / max(frame_scale, 1e-8), 1e-6)
+        unit_frame_h = max(frame.get_height() / max(frame_scale, 1e-8), 1e-6)
         self.gpu.frame_uniforms.update(
             view=frame.get_view_matrix().T.flatten(),
-            frame_scale=frame.get_scale(),
+            frame_scale=frame_scale,
             frame_rescale_factors=(
-                2.0 / FRAME_WIDTH,
-                2.0 / FRAME_HEIGHT,
-                frame.get_scale() / frame.get_focal_distance(),
+                2.0 / unit_frame_w,
+                2.0 / unit_frame_h,
+                frame_scale / frame.get_focal_distance(),
             ),
             pixel_size=self.get_pixel_size(),
             camera_position=frame.get_implied_camera_location(),

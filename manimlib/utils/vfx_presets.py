@@ -4390,3 +4390,12 @@ ShadowEffect = DropShadow
 PostProcessShader = CustomVFX
 ShaderVFX = CustomVFX
 CustomPostProcess = CustomVFX
+
+
+# Cinematic post-processing VFXs (re-exported for convenience)
+from manimlib.utils.cinematic_vfx import (  # noqa: E402, F401
+    AnamorphicLensFlare,
+    ColorGrading,
+    Halation,
+    Letterbox,
+)

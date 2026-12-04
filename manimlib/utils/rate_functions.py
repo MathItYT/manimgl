@@ -107,3 +107,45 @@ def exponential_decay(t: float, half_life: float = 0.1) -> float:
     # The half-life should be rather small to minimize
     # the cut-off error at the end
     return 1 - np.exp(-t / half_life)
+
+
+def spring_rate_func(
+    stiffness: float = 180.0,
+    damping: float = 18.0,
+    mass: float = 1.0,
+    initial_velocity: float = 0.0,
+    duration: float | None = None,
+) -> Callable[[float], float]:
+    from manimlib.animation.physics import spring_rate_func as _spring_rf
+    return _spring_rf(
+        stiffness=stiffness,
+        damping=damping,
+        mass=mass,
+        initial_velocity=initial_velocity,
+        duration=duration,
+    )
+
+
+def spring(t: float) -> float:
+    from manimlib.animation.physics import spring as _spring
+    return _spring(t)
+
+
+def bouncy_spring(t: float) -> float:
+    from manimlib.animation.physics import bouncy_spring as _bouncy
+    return _bouncy(t)
+
+
+def snappy_spring(t: float) -> float:
+    from manimlib.animation.physics import snappy_spring as _snappy
+    return _snappy(t)
+
+
+def gentle_spring(t: float) -> float:
+    from manimlib.animation.physics import gentle_spring as _gentle
+    return _gentle(t)
+
+
+def stiff_spring(t: float) -> float:
+    from manimlib.animation.physics import stiff_spring as _stiff
+    return _stiff(t)

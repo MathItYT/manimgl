@@ -34,6 +34,7 @@ from manimlib.animation.growing import *
 from manimlib.animation.indication import *
 from manimlib.animation.movement import *
 from manimlib.animation.numbers import *
+from manimlib.animation.physics import *
 from manimlib.animation.rotation import *
 from manimlib.animation.specialized import *
 from manimlib.animation.transform import *
@@ -41,7 +42,7 @@ from manimlib.animation.transform_matching_parts import *
 from manimlib.animation.update import *
 
 from manimlib.camera.camera import *
-from manimlib.camera.cinematography import CameraPath, KeyframePath, DepthOfField, Haze, RotationalBlur
+from manimlib.camera.cinematography import CameraPath, KeyframePath, DepthOfField, Haze, RotationalBlur, CameraShake
 
 from manimlib.mobject.boolean_ops import *
 from manimlib.mobject.changing import *
@@ -85,6 +86,7 @@ from manimlib.mobject.model import *
 from manimlib.scene.interactive_scene import *
 from manimlib.scene.presentation_scene import *
 from manimlib.scene.scene import *
+from manimlib.scene.safe_zones import *
 from manimlib.scene.sound import *
 from manimlib.scene.sfx import *
 from manimlib.scene.transcript import *
@@ -111,5 +113,9 @@ from manimlib.utils.sounds import *
 from manimlib.utils.space_ops import *
 from manimlib.utils.svg_export import *
 from manimlib.utils.tex import *
+
+from manimlib.reactive import *
+from manimlib.css import *
+from manimlib.layout import *
 
 

@@ -589,8 +589,12 @@ class Window(object):
         )
         if np.any(pixel_shape <= 0):
             return np.zeros(3)
-        fixed_frame_shape = np.array(FRAME_SHAPE)
         frame = self.scene.frame
+        frame_scale = max(float(frame.get_scale()), 1e-8)
+        fixed_frame_shape = np.array([
+            frame.get_width() / frame_scale,
+            frame.get_height() / frame_scale,
+        ])
 
         coords = np.zeros(3)
         coords[:2] = (fixed_frame_shape / pixel_shape) * np.array([px, py])

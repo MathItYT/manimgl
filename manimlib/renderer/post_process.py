@@ -282,6 +282,8 @@ class MobjectPostProcessor:
 
         scale = float(frame.get_scale())
         focal_dist = max(float(frame.get_focal_distance()), 1e-6)
+        unit_frame_w = max(float(frame.get_width()) / max(scale, 1e-8), 1e-6)
+        unit_frame_h = max(float(frame.get_height()) / max(scale, 1e-8), 1e-6)
 
         # 3. Projection, with the 8 corners of the 3D box, see render_geometry.scissor_extent
         if is_fixed:
@@ -291,7 +293,7 @@ class MobjectPostProcessor:
             view = np.asarray(frame.get_view_matrix(), dtype=np.float64)
             kz = scale / focal_dist
         args = (
-            pts_list, view, 2.0 / FRAME_WIDTH, 2.0 / FRAME_HEIGHT, kz,
+            pts_list, view, 2.0 / unit_frame_w, 2.0 / unit_frame_h, kz,
             self.width, self.height, padding,
         )
         extent = None

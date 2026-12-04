@@ -146,13 +146,18 @@ class _Hidden(SVGElement, list):
 
 class Shape(SVGElement, GraphicObject, Transformable):
     def _set_style(self, style: tuple) -> None:
-        id_, transform, apply, fill, stroke, stroke_width, values_transform = style
+        if len(style) >= 8:
+            id_, transform, apply, fill, stroke, stroke_width, values_transform, fill_url = style[:8]
+        else:
+            id_, transform, apply, fill, stroke, stroke_width, values_transform = style
+            fill_url = None
         self.id = id_
         self.transform = Matrix(transform)
         self.apply = apply
         self.fill = None if fill is None else Color(*fill)
         self.stroke = None if stroke is None else Color(*stroke)
         self.stroke_width = stroke_width
+        self.fill_url = fill_url
         self.values = {} if values_transform is None else {"transform": values_transform}
 
 
@@ -388,6 +393,7 @@ class SVG(Group):
     def __init__(self):
         Group.__init__(self)
         self.objects = {}
+        self.gradients = {}
         self._order = []
         self._text = ""
 
@@ -402,7 +408,12 @@ class SVG(Group):
         data = source.read() if hasattr(source, "read") else source
         if isinstance(data, bytes):
             data = data.decode("utf-8")
-        raw, order, objects = _native.parse_svg(data)
+        parsed = _native.parse_svg(data)
+        if len(parsed) >= 4:
+            raw, order, objects, raw_gradients = parsed[:4]
+        else:
+            raw, order, objects = parsed
+            raw_gradients = []
         made = []
         for t in raw:
             kind = t[0]
@@ -421,4 +432,5 @@ class SVG(Group):
             root._text = data
             root._order = [made[i] for i in order]
             root.objects = {key: (None if i is None else made[i]) for key, i in objects}
+            root.gradients = {g[0]: g for g in raw_gradients}
         return root

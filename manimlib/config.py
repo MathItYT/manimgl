@@ -216,6 +216,14 @@ def parse_cli():
             help="Resolution, passed as \"WxH\", e.g. \"1920x1080\"",
         )
         parser.add_argument(
+            "--aspect",
+            help="Aspect ratio preset or 'W:H' (e.g. 9:16, shorts, reels, tiktok, 1:1, 4:5, 21:9, 16:9)",
+        )
+        parser.add_argument(
+            "--safe_zones",
+            help="Preview-only safe-zone overlay preset (youtube_shorts, tiktok, reels, title_safe, none)",
+        )
+        parser.add_argument(
             "--fps",
             help="Frame rate, as an integer",
             type=int,
@@ -299,7 +307,11 @@ def update_window_config(config: Dict, args: Namespace):
 def update_camera_config(config: Dict, args: Namespace):
     camera_config = config.camera
     arg_resolution = get_resolution_from_args(args, config.resolution_options)
-    camera_config.resolution = arg_resolution or literal_eval(camera_config.resolution)
+    resolution = arg_resolution or literal_eval(camera_config.resolution)
+    if args.aspect and not args.resolution:
+        from manimlib.scene.safe_zones import apply_aspect_preset
+        resolution = apply_aspect_preset(args.aspect, base_resolution=resolution)
+    camera_config.resolution = resolution
     if args.fps:
         camera_config.fps = args.fps
     if args.color:
@@ -376,6 +388,8 @@ def update_scene_config(config: Dict, args: Namespace):
         scene_config.leave_progress_bars = True
     if args.show_animation_progress:
         scene_config.show_animation_progress = True
+    if args.safe_zones is not None:
+        scene_config.safe_zones_preset = args.safe_zones
 
 
 def update_run_config(config: Dict, args: Namespace):

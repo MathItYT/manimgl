@@ -1015,3 +1015,65 @@ def RotationalBlur(source, shutter: float = 0.5):
     if _rotational_blur_made is None:
         _rotational_blur_made = _rotational_blur_class()
     return _rotational_blur_made(source, shutter=shutter)
+
+
+class CameraShake(Animation):
+    """
+    Procedural trauma-based damped camera shake animation for impacts and cinematic accents.
+
+    Displaces `frame` in X/Y and optionally rolls its `gamma` angle with deterministic
+    multi-harmonic noise that decays smoothly to 0 by the end of the animation.
+
+        self.play(CameraShake(self.frame, intensity=0.25, frequency=22.0, run_time=0.6))
+    """
+
+    def __init__(
+        self,
+        frame: CameraFrame,
+        intensity: float = 0.2,
+        roll_degrees: float = 1.5,
+        frequency: float = 20.0,
+        decay: float = 4.5,
+        seed: int = 0,
+        run_time: float = 0.5,
+        **kwargs,
+    ):
+        self.intensity = float(intensity)
+        self.roll_degrees = float(roll_degrees)
+        self.frequency = float(frequency)
+        self.decay = float(decay)
+        self.seed = int(seed)
+        kwargs.setdefault("rate_func", linear)
+        super().__init__(frame, run_time=run_time, **kwargs)
+
+    def begin(self) -> None:
+        self._base_center = self.mobject.get_center().copy()
+        self._base_orientation = self.mobject.get_orientation()
+        rng = np.random.default_rng(self.seed)
+        self._phases = rng.uniform(0.0, 2.0 * math.pi, size=6)
+        self._harmonics = np.array([1.0, 1.73, 2.41], dtype=float)
+        super().begin()
+
+    def interpolate_mobject(self, alpha: float) -> None:
+        if alpha <= 0.0 or alpha >= 1.0:
+            self.mobject.move_to(self._base_center)
+            self.mobject.set_orientation(self._base_orientation)
+            return
+        t = alpha * self.run_time
+        # Smoothly envelope to zero at both ends with exponential trauma decay
+        env = math.exp(-self.decay * alpha) * (1.0 - alpha)
+        w = 2.0 * math.pi * self.frequency * t
+        nx = float(np.mean(np.sin(self._harmonics * w + self._phases[:3])))
+        ny = float(np.mean(np.cos(self._harmonics * w + self._phases[3:])))
+        nr = float(math.sin(1.37 * w + self._phases[0] + self._phases[4]))
+
+        offset = np.array([nx, ny, 0.0], dtype=float) * (self.intensity * env)
+        self.mobject.move_to(self._base_center + offset)
+        if abs(self.roll_degrees) > 1e-6:
+            roll_rot = Rotation.from_euler("z", nr * self.roll_degrees * env * DEGREES)
+            self.mobject.set_orientation(self._base_orientation * roll_rot)
+
+    def finish(self) -> None:
+        self.mobject.move_to(self._base_center)
+        self.mobject.set_orientation(self._base_orientation)
+        super().finish()

@@ -41,6 +41,7 @@ from manimlib.scene.scene_task import BackgroundAnimation, ScheduledCall, SceneT
 from manimlib.scene.timeline import PlayRecord, SceneTimeline, caller_source
 from manimlib.scene.recording import InteractionRecorder
 from manimlib.scene.performance import PerformanceMonitor
+from manimlib.scene.safe_zones import SafeZoneOverlay, apply_aspect_preset
 from manimlib.scene.sfx import sfx
 from manimlib.scene.sound import Sound
 from manimlib.scene.sound_clip import SoundClip
@@ -83,6 +84,8 @@ class Scene(object):
     max_timeline_snapshots: int | None = 4000
     default_camera_config: dict = dict()
     default_file_writer_config: dict = dict()
+    aspect_ratio: str | None = None
+    safe_zones_preset: str | None = None
     samples = 0
     # Euler angles, in degrees
     default_frame_orientation = (0, 0)
@@ -106,6 +109,7 @@ class Scene(object):
         play_recordings_in_window: bool | None = None,
         resume_time: float | None = None,
         resume_view: float | None = None,
+        safe_zones_preset: str | None = None,
     ):
         self.skip_animations = skip_animations
         self.always_update_mobjects = always_update_mobjects
@@ -130,6 +134,11 @@ class Scene(object):
             self.default_camera_config,  # Updated configuration that subclasses may specify
             camera_config,               # Updated configuration from instantiation
         )
+        if self.aspect_ratio and "resolution" not in camera_config:
+            self.camera_config["resolution"] = apply_aspect_preset(
+                self.aspect_ratio,
+                base_resolution=self.camera_config.get("resolution"),
+            )
         self.file_writer_config = merge_dicts_recursively(
             manim_config.file_writer,
             self.default_file_writer_config,
@@ -168,6 +177,13 @@ class Scene(object):
         # Where each frame's time goes, see manimlib.scene.performance
         self.performance = PerformanceMonitor(self)
         self.camera.performance = self.performance
+        # Preview-only safe-zone guides (Shorts / Reels / TikTok / Broadcast)
+        resolved_safe_zones = (
+            safe_zones_preset
+            if safe_zones_preset is not None
+            else self.safe_zones_preset
+        )
+        self.safe_zones = SafeZoneOverlay(self, preset=resolved_safe_zones)
         # (time, name) of every play and wait, window or none, for the movie's chapters,
         # see SceneFileWriter.write_chapters
         self.chapters: list[tuple[float, str]] = []
@@ -691,7 +707,10 @@ class Scene(object):
             self._unpremultiply_frame()
         self.camera.renderer.post_processor.time = self.time
         self.camera.capture(
-            *self.mobjects, *self.recorder.indicator(), *self.performance.overlay(),
+            *self.mobjects,
+            *self.recorder.indicator(),
+            *self.performance.overlay(),
+            *self.safe_zones.overlay(),
         )
 
         if self.window and not self.skip_animations:
@@ -720,6 +739,14 @@ class Scene(object):
         if not self.skip_animations:
             with self.performance.measure("video"):
                 self.file_writer.write_frame()
+
+    def set_safe_zones(self, preset: str | None) -> None:
+        """Set or clear the preview-only safe-zone guide preset (e.g. 'youtube_shorts', 'tiktok', 'reels', 'title_safe')."""
+        self.safe_zones.set_preset(preset)
+
+    def toggle_safe_zones(self) -> bool:
+        """Toggle visibility of the preview-only safe-zone guide overlay."""
+        return self.safe_zones.toggle()
 
     # Related to updating
 
@@ -2190,6 +2217,8 @@ class Scene(object):
             self.redo()
         elif char == "z" and (modifiers & Mods.CTRL_OR_CMD):
             self.undo()
+        elif char == "g" and (modifiers & Mods.SHIFT):
+            self.toggle_safe_zones()
         # command + q
         elif char == manim_config.key_bindings.quit and (modifiers & Mods.CTRL_OR_CMD):
             self.quit_interaction = True
@@ -2223,6 +2252,8 @@ class Scene(object):
             self.redo()
         elif char == "z" and (modifiers & Mods.CTRL_OR_CMD):
             self.undo()
+        elif char == "g" and (modifiers & Mods.SHIFT):
+            self.toggle_safe_zones()
         # command + q
         elif char == manim_config.key_bindings.quit and (modifiers & Mods.CTRL_OR_CMD):
             self.quit_interaction = True
