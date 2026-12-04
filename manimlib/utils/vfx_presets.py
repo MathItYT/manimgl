@@ -69,7 +69,7 @@ class PostProcessEffect:
         self._last_uniform_data: np.ndarray | None = None
 
     def upload_uniforms_if_changed(self, processor: Any, buffer: Any, data: np.ndarray) -> None:
-        """Evita transferencias costosas Wasm -> JS si los valores son idénticos."""
+        """Avoids costly Wasm -> JS transfers when the values are identical."""
         if self._last_uniform_data is None or not np.array_equal(self._last_uniform_data, data):
             processor.queue.write_buffer(buffer, 0, data)
             self._last_uniform_data = data.copy()
@@ -270,7 +270,7 @@ class GaussianBlur(PostProcessEffect):
         ], dtype=np.float32))
         bg_pass1_tex = processor.get_single_tex_bind_group(input_view)
 
-        # Pase 1: Horizontal -> intermediate_view
+        # Pass 1: horizontal -> intermediate_view
         p1 = encoder.begin_render_pass(color_attachments=[{
             "view": intermediate_view,
             "load_op": wgpu.LoadOp.clear,
@@ -299,7 +299,7 @@ class GaussianBlur(PostProcessEffect):
         p1.draw(3)
         p1.end()
 
-        # Pase 2: Vertical -> target_view (resolución nativa)
+        # Pass 2: vertical -> target_view (native resolution)
         bg_pass2_tex = processor.get_single_tex_bind_group(intermediate_view)
         p2 = encoder.begin_render_pass(color_attachments=[{
             "view": target_view,
@@ -374,7 +374,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
         noise = vec3f(n);
     }
 
-    // Composición premultiplicada: modula la energía por el alfa existente
+    // Premultiplied compositing: scale the energy by the existing alpha
     let grain_rgb = col.rgb + noise * (params.intensity * col.a);
     let final_rgb = max(vec3f(0.0), grain_rgb);
 
@@ -505,7 +505,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
     let edge1 = max(params.radius + params.softness, edge0 + 1e-4);
     let v_factor = smoothstep(edge0, edge1, dist) * params.intensity;
 
-    // Tinta hacia el color de la viñeta respetando el canal alfa premultiplicado
+    // Tint toward the vignette color, respecting premultiplied alpha
     let target_tint = params.color.rgb * col.a;
     let final_rgb = mix(col.rgb, target_tint, clamp(v_factor, 0.0, 1.0));
 
@@ -697,7 +697,7 @@ class Mask(PostProcessEffect):
     is_group_effect = True
     allow_multiple = True
     needs_bg = False
-    order = PostProcessEffect.STAGE_MASK  # Se evalúa primero para recortar la capa
+    order = PostProcessEffect.STAGE_MASK  # Evaluated first to clip the layer
 
     def __init__(
         self,
@@ -1075,11 +1075,11 @@ class Glow(PostProcessEffect):
         ], dtype=np.float32)
         self.upload_uniforms_if_changed(processor, self.buf, data)
 
-        # Usar la textura scratch compartida del engine (no una privada)
+        # Use the engine's shared scratch texture (not a private one)
         intermediate_view = processor.scratch_view
         bg_pass1_tex = processor.get_single_tex_bind_group(input_view)
 
-        # Pase 1: Horizontal a la textura scratch
+        # Pass 1: horizontal into the scratch texture
         p1 = encoder.begin_render_pass(color_attachments=[{
             "view": intermediate_view,
             "load_op": wgpu.LoadOp.clear,
@@ -1094,7 +1094,7 @@ class Glow(PostProcessEffect):
         p1.draw(3)
         p1.end()
 
-        # Pase 2: Vertical al target_view final
+        # Pass 2: vertical into the final target_view
         bg_pass2_blur = processor.get_single_tex_bind_group(intermediate_view)
         bg_pass2_orig = processor.get_single_tex_bind_group(input_view)
 
@@ -1499,8 +1499,8 @@ class MotionBlur(PostProcessEffect):
 
         self._cached_strength = 0.0
 
-        # Suaviza la entrada/salida del blur para evitar picos al iniciar
-        # movimiento después de varios frames estáticos.
+        # Smooth the blur's onset/release to avoid spikes when motion
+        # starts after several static frames.
         self._smoothed_strength = 0.0
         self._strength_smoothing = 0.28
         self._strength_release = 0.45
@@ -1542,9 +1542,9 @@ class MotionBlur(PostProcessEffect):
         processor: Any,
     ) -> np.ndarray | None:
         """
-        Obtiene el centro 3D del Mobject en coordenadas de mundo.
+        Get the Mobject's 3D center in world coordinates.
 
-        No aplica ninguna transformación de cámara aquí.
+        No camera transform is applied here.
         """
 
         if self.mobject is None:
@@ -1673,21 +1673,21 @@ class MotionBlur(PostProcessEffect):
         point: np.ndarray,
     ) -> np.ndarray:
         """
-        Proyecta un punto 3D de mundo a coordenadas 2D de cámara.
+        Project a 3D world point to 2D camera coordinates.
 
-        El punto se transforma primero mediante la view matrix de
-        CameraFrame y después se aplica la perspectiva.
+        The point is first transformed by the CameraFrame's view
+        matrix, then perspective is applied.
 
-        MUY IMPORTANTE:
+        VERY IMPORTANT:
 
-        No hacemos simplemente:
+        We do not simply do:
 
             view @ point -> xy
 
-        porque eso ignora la perspectiva.
+        because that ignores perspective.
 
-        Tampoco proyectamos un vector desde el origen. Para motion
-        tracking se proyectan posiciones absolutas.
+        Nor do we project a vector from the origin. Motion tracking
+        projects absolute positions.
         """
 
         frame = self._get_camera_frame(
@@ -1856,7 +1856,7 @@ class MotionBlur(PostProcessEffect):
         processor: Any,
     ) -> tuple[float, float]:
         """
-        Dimensions del frame en unidades de escena.
+        Frame dimensions in scene units.
         """
 
         fw = 14.222222222222221
@@ -2000,16 +2000,16 @@ class MotionBlur(PostProcessEffect):
         processor: Any,
     ) -> tuple[float, float, float]:
         """
-        Calcula el movimiento correspondiente al frame actual.
+        Compute the motion for the current frame.
 
-        Esta función es deliberadamente idempotente por frame.
+        This function is deliberately idempotent per frame.
 
-        Puede ser llamada por:
+        It may be called by:
 
             is_active()
             apply()
 
-        sin consumir dos veces el mismo frame.
+        without consuming the same frame twice.
         """
 
         curr_time = getattr(
@@ -2409,7 +2409,7 @@ class MotionBlur(PostProcessEffect):
         processor: Any,
     ) -> bool:
         """
-        Consulta el estado del frame sin consumirlo dos veces.
+        Query the frame's state without consuming it twice.
         """
 
         _, _, strength = (
@@ -2507,9 +2507,9 @@ class MotionBlur(PostProcessEffect):
             mobject=self.mobject,
         )
 
-        # Nunca copiar el historial temporal.
+        # Never copy the temporal history.
         #
-        # El nuevo efecto empieza con un frame de referencia nuevo.
+        # The new effect starts with a fresh reference frame.
         new_obj._prev_projected_pos = None
         new_obj._last_motion_time = None
 
@@ -2938,7 +2938,7 @@ RadialBlurEffect = ZoomBlur
 
 
 # =====================================================================
-# Preset: Liquid Glass (port de OverShifted/LiquidGlass, MIT)
+# Preset: Liquid Glass (port of OverShifted/LiquidGlass, MIT)
 # =====================================================================
 #
 # The blur is fullscreen, just like the blur stage of the original OpenGL
@@ -3182,8 +3182,8 @@ class VFXAnimation(Animation):
         alpha = self.rate_func(self.time_spanned_alpha(alpha))
         params = self.update_params_func(alpha)
 
-        # El efecto entregado por el usuario puede ser el objeto original
-        # o directamente una copia renderizable.
+        # The effect the user passed may be the original object
+        # or a renderable copy itself.
         source = getattr(self.effect, "_target_effect", None)
 
         targets = [self.effect]
@@ -3208,7 +3208,7 @@ class VFXAnimation(Animation):
 class LiquidGlass(PostProcessEffect):
     name = "LiquidGlass"
     is_group_effect = False
-    needs_bg = True                       # Requiere el snapshot de fondo (bg_view)
+    needs_bg = True                       # Needs the background snapshot (bg_view)
     order = PostProcessEffect.STAGE_REFRACTION
 
     def is_active(self, processor: Any) -> bool:
@@ -3608,7 +3608,7 @@ class LiquidGlass(PostProcessEffect):
         # refraction's magnification
         sharp = self._sharp()
         zoomed_view = self._zoomed_view if sharp else None
-        # Pases de blur sobre la textura del fondo acumulado
+        # Blur passes over the accumulated background texture
         view_a, view_b = self._ensure_blur_textures(processor)
         full_w = max(float(processor.width), 1.0)
         full_h = max(float(processor.height), 1.0)
@@ -3629,7 +3629,7 @@ class LiquidGlass(PostProcessEffect):
                 self._blur_pass(processor, encoder, src, view_a, self.bg_h0 if i == 0 else self.bg_h)
                 self._blur_pass(processor, encoder, view_a, view_b, self.bg_v)
 
-        # Preparación del quad 3D en espacio de mundo
+        # Set up the 3D quad in world space
         quad = self._get_quad_world().astype(np.float32)
         geom_data = np.zeros(36, dtype=np.float32)
         geom_data[:16] = np.concatenate([quad, np.zeros((4, 1), dtype=np.float32)], axis=1).reshape(-1)
@@ -3741,7 +3741,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
     let two_sigma_sq = 2.0 * sigma * sigma;
 
     let inv_res_x = 1.0 / params.resolution.x;
-    // En Manim +Y es hacia arriba; en UV +V es hacia abajo.
+    // In Manim +Y points up; in UV +V points down.
     let shadow_center_uv = in.uv - vec2f(
         params.offset.x / params.resolution.x,
         -params.offset.y / params.resolution.y
@@ -3820,7 +3820,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
     let show_orig = 1.0 - params.shadow_only;
     let orig = textureSample(orig_tex, orig_smp, in.uv) * show_orig;
 
-    // Composición Porter-Duff 'Over' premultiplicada: Original sobre Sombra
+    // Premultiplied Porter-Duff 'Over': original over shadow
     let final_rgb = orig.rgb + shadow_rgb * (1.0 - orig.a);
     let final_a = orig.a + shadow_a * (1.0 - orig.a);
 
@@ -4037,7 +4037,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
 
 
 class CustomVFX(PostProcessEffect):
-    """Efecto de post-procesamiento personalizado en WGSL para mobjects o para el frame final."""
+    """Custom WGSL post-processing effect for mobjects or for the final frame."""
     name = "CustomVFX"
     is_group_effect = True
     allow_multiple = True

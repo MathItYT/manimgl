@@ -63,7 +63,7 @@ class Broadcast(LaggedStart):
 
 
 # ----------------------------------------------------------------------
-# Cuaterniones (w, x, y, z)
+# Quaternions (w, x, y, z)
 # ----------------------------------------------------------------------
 
 def _qmul(a, b):
@@ -111,7 +111,7 @@ def _smoothstep(t):
     return t * t * (3.0 - 2.0 * t)
 
 
-# Signos de las 8 esquinas del cubo, en el orden fijo que usa la simulación.
+# Signs of the cube's 8 corners, in the fixed order used by the simulation.
 _SIGNS = tuple(itertools.product((-1.0, 1.0), repeat=3))
 
 
@@ -120,22 +120,22 @@ class _Throw:
     positions: np.ndarray    # (N, 3)
     quaternions: np.ndarray  # (N, 4)
     face: int
-    settle_time: float       # segundos de simulación hasta quedar en reposo
-    yaw_error: float = 0.0   # giro (rad) que hubo que corregir al final
-    target_error: float = 0.0  # distancia (escena) que hubo que corregir al final
+    settle_time: float       # simulated seconds until coming to rest
+    yaw_error: float = 0.0   # rotation (rad) corrected at the end
+    target_error: float = 0.0  # distance (scene units) corrected at the end
 
 
 @dataclass
 class _Candidate:
-    """Resultado barato de una simulación; se "construye" solo si se elige."""
+    """Cheap result of a simulation; only "built" if chosen."""
     positions: list
     quats: list
     activity: list
-    q: np.ndarray            # orientación al quedar en reposo
-    q_flat: np.ndarray       # orientación final (plana y alineada)
-    x: np.ndarray            # centro al quedar en reposo
+    q: np.ndarray            # orientation at rest
+    q_flat: np.ndarray       # final orientation (flat and aligned)
+    x: np.ndarray            # center at rest
     face: int
-    yaw: float               # giro (con signo) que se reparte en el movimiento
+    yaw: float               # signed rotation spread over the motion
     residual: np.ndarray | None
     settle_time: float
     yaw_error: float
@@ -144,66 +144,67 @@ class _Candidate:
 
 class RollDice(Animation):
     """
-    Lanzamiento de un dado con dinámica de cuerpo rígido real.
+    Roll of a die with real rigid-body dynamics.
 
-    Qué ocurre en la animación:
+    What happens in the animation:
 
-        1. El dado sale de su posición actual con velocidad lineal y
-           angular (sale hacia arriba, girando, en una dirección).
-        2. Vuela en parábola mientras da vueltas.
-        3. Golpea la mesa por una esquina: impulso con restitución y
-           fricción de Coulomb (el dado rebota y se le "come" la
-           velocidad de forma natural).
-        4. Rebota, rueda y se vuelca sobre aristas y caras.
-        5. Se detiene (detección de reposo) y se alinea exactamente
-           plano sobre la mesa.
+        1. The die leaves its current position with linear and angular
+           velocity (it goes up, spinning, in some direction).
+        2. It flies along a parabola while tumbling.
+        3. It hits the table on a corner: impulse with restitution and
+           Coulomb friction (the die bounces and its velocity is
+           "eaten up" naturally).
+        4. It bounces, rolls and tips over edges and faces.
+        5. It stops (rest detection) and settles exactly flat on the
+           table.
 
-    Nada está "guionizado": para que salga `outcome` se simulan
-    lanzamientos aleatorios distintos y se reproduce el primero que
-    termina de forma natural con esa cara arriba.
+    Nothing is "scripted": to get `outcome`, different random throws are
+    simulated and the first one that naturally ends with that face up
+    is played back.
 
-    Convención de ejes (manim): Y es arriba, la mesa es el plano
+    Axis convention (manim): Y is up, the table is the plane
     y = ground_y.
 
-    `faces_pointing` son las normales LOCALES de cada cara:
+    `faces_pointing` are the LOCAL normals of each face:
 
         faces_pointing = {
             6: OUT, 3: DOWN, 1: IN, 4: UP, 5: LEFT, 2: RIGHT,
         }
 
-    Unidades: las velocidades y la gravedad se expresan en "tamaños de
-    dado" (por segundo y por segundo²), así el resultado se ve igual
-    sin importar la escala del modelo. Las velocidades angulares van
-    en rad/s.
+    Units: velocities and gravity are expressed in "die sizes" (per
+    second and per second²), so the result looks the same regardless of
+    the model's scale. Angular velocities are in rad/s.
 
-    Posiciones (coordenadas de la escena; la mesa es el plano XZ):
+    Positions (scene coordinates; the table is the XZ plane):
 
-        start_position   Dónde empieza el lanzamiento (centro del dado).
-                         Con 3 valores (x, y, z) fija también la altura de
-                         suelta; con 2 valores (x, z) mantiene la altura
-                         actual del dado. Por defecto: donde está el dado.
-                         Ojo: en el primer frame el dado aparece ahí.
-        target_position  Dónde termina el dado en la mesa (centro). Acepta
-                         (x, z) o (x, y, z); la y se ignora. El dado se
-                         lanza apuntando hacia ese punto y el pequeño error
-                         que quede se reparte durante el movimiento, igual
-                         que el giro, así que no hay "tirones" al final.
-        target_tolerance Cuánto puede quedar de error, en tamaños de dado,
-                         antes de que se descarte un lanzamiento (el error
-                         que quede se corrige igualmente). Con `target_position`
-                         se ignora `launch_direction`.
+        start_position   Where the throw starts (center of the die).
+                         With 3 values (x, y, z) it also sets the release
+                         height; with 2 values (x, z) it keeps the die's
+                         current height. Default: where the die is.
+                         Note: on the first frame the die appears there.
+        target_position  Where the die ends up on the table (center).
+                         Accepts (x, z) or (x, y, z); y is ignored. The
+                         die is thrown aimed at that point and any small
+                         remaining error is spread over the motion, just
+                         like the rotation, so there are no "jerks" at
+                         the end.
+        target_tolerance How much error may remain, in die sizes, before
+                         a throw is discarded (the remaining error is
+                         corrected anyway). With `target_position`,
+                         `launch_direction` is ignored.
 
-    Rendimiento:
+    Performance:
 
-        - La búsqueda del lanzamiento (al construir la animación) usa una
-          simulación en escalares puros de Python, sin numpy por paso.
-        - Solo se "construye" la trayectoria completa del lanzamiento
-          elegido; los descartados se evalúan con unos pocos números.
-        - Durante la animación se aplica al mobject solo la transformación
-          incremental entre frames (una sola pasada por sus puntos) y no
-          se hace nada cuando la pose no cambia (dado ya en reposo).
+        - The search for the throw (when building the animation) uses a
+          pure-Python scalar simulation, with no numpy per step.
+        - Only the chosen throw's full trajectory is "built"; discarded
+          ones are evaluated with just a few numbers.
+        - During the animation only the incremental transform between
+          frames is applied to the mobject (a single pass over its
+          points), and nothing is done when the pose doesn't change
+          (die already at rest).
 
-    Ejemplo:
+    Example:
 
         self.play(
             RollDice(dice, faces_pointing, outcome=5,
@@ -233,34 +234,34 @@ class RollDice(Animation):
         run_time: float = 2.8,
         seed: int | None = None,
 
-        # Física (en tamaños de dado)
+        # Physics (in die sizes)
         gravity: float = 22.0,
         restitution: float = 0.35,
         friction: float = 0.45,
 
-        # Lanzamiento
+        # Launch
         launch_direction: np.ndarray | None = None,
         launch_speed_range: tuple[float, float] = (2.0, 5.0),
         vertical_speed_range: tuple[float, float] = (7.5, 10.5),
         angular_speed_range: tuple[float, float] = (8.0, 18.0),
 
-        # Mesa y límites
+        # Table and limits
         ground_y: float | None = None,
         max_travel: float | None = None,
 
-        # Simulación
+        # Simulation
         max_attempts: int = 400,
         simulation_dt: float = 1.0 / 180.0,
         settle_fraction: float = 0.92,
 
-        # Reposo final alineado con los ejes de la escena (múltiplos de
-        # 90° alrededor de Y). Se prefieren lanzamientos que ya terminan
-        # a menos de `yaw_tolerance_deg` de esa alineación, para que el
-        # ajuste final sea imperceptible.
+        # Final rest pose aligned with the scene axes (multiples of 90°
+        # around Y). Throws that already end within `yaw_tolerance_deg`
+        # of that alignment are preferred, so the final adjustment is
+        # imperceptible.
         snap_yaw: bool = True,
         yaw_tolerance_deg: float = 25.0,
 
-        # Posiciones inicial y final (ver docstring)
+        # Start and end positions (see docstring)
         start_position: np.ndarray | None = None,
         target_position: np.ndarray | None = None,
         target_tolerance: float = 1.0,
@@ -277,7 +278,7 @@ class RollDice(Animation):
             for face, normal in faces_pointing.items()
         }
         if len(self.faces_pointing) != 6:
-            raise ValueError("`faces_pointing` debe contener exactamente 6 caras.")
+            raise ValueError("`faces_pointing` must contain exactly 6 faces.")
 
         self._faces = list(self.faces_pointing.keys())
         self._normals = np.array([self.faces_pointing[f] for f in self._faces])
@@ -289,7 +290,7 @@ class RollDice(Animation):
             outcome = int(self.rng.choice(self._faces))
         self.outcome = int(outcome)
         if self.outcome not in self.faces_pointing:
-            raise ValueError(f"La cara {self.outcome} no existe en faces_pointing.")
+            raise ValueError(f"Face {self.outcome} does not exist in faces_pointing.")
 
         self.gravity_in_sizes = float(gravity)
         self.restitution = float(restitution)
@@ -306,13 +307,13 @@ class RollDice(Animation):
             d = np.asarray(launch_direction, dtype=float).copy()
             d[1] = 0.0
             if np.linalg.norm(d) < 1e-8:
-                raise ValueError("`launch_direction` debe tener componente horizontal.")
+                raise ValueError("`launch_direction` must have a horizontal component.")
             self.launch_direction = self._normalize(d)
         else:
             self.launch_direction = None
 
         # --------------------------------------------------------------
-        # Geometría del dado
+        # Die geometry
         # --------------------------------------------------------------
         self._initial_dice = dice.copy()
         self._initial_center = np.asarray(dice.get_center(), dtype=float)
@@ -321,13 +322,13 @@ class RollDice(Animation):
         extent = np.abs(bbox[2] - bbox[0])
         self._size = float(np.mean(extent))
         if self._size <= 1e-8:
-            raise ValueError("No se pudo determinar el tamaño del dado.")
+            raise ValueError("Could not determine the size of the die.")
         self._half = self._size / 2.0
 
         self._ground_y = float(bbox[0][1] if ground_y is None else ground_y)
 
         # --------------------------------------------------------------
-        # Posición inicial y objetivo
+        # Start and target positions
         # --------------------------------------------------------------
         if start_position is None:
             self._start = self._initial_center.copy()
@@ -338,7 +339,7 @@ class RollDice(Animation):
             elif sp.size == 3:
                 self._start = sp.copy()
             else:
-                raise ValueError("`start_position` debe ser (x, z) o (x, y, z).")
+                raise ValueError("`start_position` must be (x, z) or (x, y, z).")
 
         if target_position is None:
             self._target_xz = None
@@ -349,20 +350,20 @@ class RollDice(Animation):
             elif tp.size == 3:
                 self._target_xz = np.array([tp[0], tp[2]])
             else:
-                raise ValueError("`target_position` debe ser (x, z) o (x, y, z).")
+                raise ValueError("`target_position` must be (x, z) or (x, y, z).")
 
-        # Con objetivo, el límite de recorrido nunca debe impedir llegar.
+        # With a target, the travel limit must never prevent reaching it.
         self._travel_limit = self.max_travel
         if self._target_xz is not None and self.max_travel is not None:
             dist = float(np.linalg.norm(self._target_xz - self._start[[0, 2]]))
             self._travel_limit = max(self.max_travel, 1.6 * dist + 2.0 * self._size)
 
-        # Aprendizaje de "cuánto recorre el dado por cada unidad de
-        # velocidad horizontal", para apuntar mejor en cada intento.
+        # Learn "how far the die travels per unit of horizontal
+        # velocity", to aim better on each attempt.
         self._ratios: list[float] = []
         self._last_launch = None
 
-        # Cubo de masa 1: I = m s² / 6 (isótropo).
+        # Unit-mass cube: I = m s² / 6 (isotropic).
         self._inv_inertia = 6.0 / (self._size ** 2)
         self._gravity = self.gravity_in_sizes * self._size
         self._rest_threshold = max(
@@ -370,23 +371,23 @@ class RollDice(Animation):
         )
 
         # --------------------------------------------------------------
-        # Buscar un lanzamiento físico que termine en `outcome`
+        # Find a physical throw that ends on `outcome`
         # --------------------------------------------------------------
         self._throw: _Throw | None = None
         self._time_scale = 1.0
         self._find_throw(run_time)
 
-        # Pose actualmente aplicada al mobject (para la reproducción
-        # incremental).
+        # Pose currently applied to the mobject (for incremental
+        # playback).
         self._cur_pos = self._initial_center.copy()
         self._cur_R = np.eye(3)
         self._fused_ok = True
 
-        kwargs.setdefault("rate_func", linear)  # la física no se "suaviza"
+        kwargs.setdefault("rate_func", linear)  # physics is not "smoothed"
         super().__init__(dice, run_time=run_time, **kwargs)
 
     # ==================================================================
-    # Utilidades
+    # Utilities
     # ==================================================================
 
     @staticmethod
@@ -394,15 +395,15 @@ class RollDice(Animation):
         v = np.asarray(v, dtype=float)
         n = np.linalg.norm(v)
         if n < 1e-12:
-            raise ValueError("No se puede normalizar un vector de longitud cero.")
+            raise ValueError("Cannot normalize a zero-length vector.")
         return v / n
 
     # ==================================================================
-    # Estado inicial del lanzamiento
+    # Initial launch state
     # ==================================================================
 
     def _flight_ratio(self):
-        """Segundos equivalentes: recorrido total / velocidad horizontal."""
+        """Equivalent seconds: total travel / horizontal speed."""
         if not self._ratios:
             return 1.0
         return float(np.clip(np.median(self._ratios[-15:]), 0.3, 3.0))
@@ -446,14 +447,14 @@ class RollDice(Animation):
         v = direction * h_speed
         v[1] = self.rng.uniform(*self.vertical_speed_range) * s
 
-        # Giro mayormente hacia adelante (como un dado que "rueda" por
-        # el aire), con algo de ruido en los otros ejes.
+        # Spin mostly forward (like a die "rolling" through the air),
+        # with some noise on the other axes.
         axis = np.cross(self.UP, direction) + 0.45 * self.rng.normal(size=3)
         axis = self._normalize(axis)
         sign = 1.0 if self.rng.random() < 0.8 else -1.0
         w = axis * sign * self.rng.uniform(*self.angular_speed_range)
 
-        # Que ninguna esquina arranque hundiéndose en la mesa.
+        # Make sure no corner starts sinking into the table.
         if self._start[1] - self._half <= self._ground_y + 1e-6:
             wz, wx = w[2], w[0]
             h = self._half
@@ -463,13 +464,13 @@ class RollDice(Animation):
         return v, w
 
     # ==================================================================
-    # Contactos (impulsos secuenciales con fricción de Coulomb)
+    # Contacts (sequential impulses with Coulomb friction)
     # ==================================================================
 
     def _solve_contacts(self, rs, vx, vy, vz, wx, wy, wz):
         """
-        `rs` son los vectores centro→esquina (rx, ry, rz) de las esquinas
-        en contacto. Devuelve las nuevas velocidades lineal y angular.
+        `rs` are the center→corner vectors (rx, ry, rz) of the corners
+        in contact. Returns the new linear and angular velocities.
         """
         inv_i = self._inv_inertia
         mu = self.friction
@@ -490,7 +491,7 @@ class RollDice(Animation):
                 rx, ry, rz, bounce, kn, kx, kz, jn, jx, jz = c
                 max_f = mu * jn
 
-                # Fricción en X
+                # Friction along X
                 vcx = vx + wy * rz - wz * ry
                 new = min(max(jx - vcx / kx, -max_f), max_f)
                 dj, jx = new - jx, new
@@ -499,7 +500,7 @@ class RollDice(Animation):
                 wy += k * rz
                 wz -= k * ry
 
-                # Fricción en Z
+                # Friction along Z
                 vcz = vz + wx * ry - wy * rx
                 new = min(max(jz - vcz / kz, -max_f), max_f)
                 dj, jz = new - jz, new
@@ -522,7 +523,7 @@ class RollDice(Animation):
         return vx, vy, vz, wx, wy, wz
 
     # ==================================================================
-    # Simulación de un lanzamiento (escalares puros, sin numpy por paso)
+    # Throw simulation (pure scalars, no numpy per step)
     # ==================================================================
 
     def _simulate_throw(self, t_limit: float) -> _Candidate | None:
@@ -554,7 +555,7 @@ class RollDice(Animation):
 
         positions = [(xx, xy, xz)]
         quats = [(qw, qx, qy, qz)]
-        activity = [0.0]  # "cuánto se mueve" en cada paso (rad/s + tamaños/s)
+        activity = [0.0]  # "how much it moves" at each step (rad/s + sizes/s)
 
         sleep_t0 = None
         asleep = False
@@ -574,7 +575,7 @@ class RollDice(Animation):
             xy += vy * dt
             xz += vz * dt
 
-            # q += 0.5 dt (0, w) ⊗ q  (todas las componentes con el q anterior)
+            # q += 0.5 dt (0, w) ⊗ q  (all components use the previous q)
             dqw = -wx * qx - wy * qy - wz * qz
             dqx = wx * qw + wy * qz - wz * qy
             dqy = -wx * qz + wy * qw + wz * qx
@@ -589,7 +590,7 @@ class RollDice(Animation):
             qy /= n
             qz /= n
 
-            # Fila Y de la matriz de rotación (altura de las esquinas).
+            # Y row of the rotation matrix (corner heights).
             r10 = 2.0 * (qx * qy + qz * qw)
             r11 = 1.0 - 2.0 * (qx * qx + qz * qz)
             r12 = 2.0 * (qy * qz - qx * qw)
@@ -637,7 +638,7 @@ class RollDice(Animation):
             if limit is not None and math.hypot(xx - sx0, xz - sz0) > limit:
                 return None
 
-            # --- ¿está en reposo? --------------------------------------
+            # --- at rest? ---------------------------------------------
             if (
                 grounded
                 and vspeed < v_sleep
@@ -659,15 +660,15 @@ class RollDice(Animation):
         x = np.array([xx, xy, xz])
         R = _quat_to_matrix(q)
 
-        # Aprendemos cuánto recorrió el dado respecto a su velocidad
-        # horizontal de salida (sirve para apuntar mejor al siguiente).
+        # Record how far the die traveled relative to its initial
+        # horizontal speed (helps aim the next attempt better).
         if self._last_launch is not None:
             d_launch, h_launch = self._last_launch
             if h_launch > 1e-3 * size:
                 proj = float(np.dot((x - self._start)[[0, 2]], d_launch[[0, 2]]))
                 self._ratios.append(proj / h_launch)
 
-        # --- Cara superior y orientación plana ----------------------
+        # --- Top face and flat orientation -------------------------
         k_up = int(np.argmax((self._normals @ R.T)[:, 1]))
         face_normal = R @ self._normals[k_up]
 
@@ -679,10 +680,10 @@ class RollDice(Animation):
         else:
             q_flat = q.copy()
 
-        # --- Giro final alrededor de Y: alinear con los ejes ---------
-        # Con la cara superior ya horizontal, las otras cuatro normales
-        # son horizontales. Medimos su ángulo respecto a los ejes X/Z y
-        # lo llevamos al múltiplo de 90° más cercano.
+        # --- Final rotation around Y: align with the axes -----------
+        # With the top face already horizontal, the four side normals
+        # are horizontal. Measure their angle relative to the X/Z axes
+        # and snap it to the nearest multiple of 90°.
         yaw = 0.0
         if self.snap_yaw:
             R_flat = _quat_to_matrix(q_flat)
@@ -719,7 +720,7 @@ class RollDice(Animation):
         )
 
     # ==================================================================
-    # Construcción de la trayectoria del lanzamiento elegido
+    # Building the trajectory of the chosen throw
     # ==================================================================
 
     def _build_throw(self, cand: _Candidate) -> _Throw:
@@ -729,10 +730,10 @@ class RollDice(Animation):
         quats = np.array(cand.quats)
         activity = np.array(cand.activity)
 
-        # Reparto de las correcciones (giro y posición) a lo largo del
-        # movimiento, en proporción a cuánto se mueve el dado: mucho en
-        # el aire, casi nada cuando ya está quieto. Así no hay ningún
-        # ajuste visible al final.
+        # Spread the corrections (rotation and position) over the
+        # motion, in proportion to how much the die moves: a lot in the
+        # air, almost nothing once it is still. That way there is no
+        # visible adjustment at the end.
         cumulative = np.cumsum(activity)
         if cumulative[-1] > 1e-9:
             weights = cumulative / cumulative[-1]
@@ -741,9 +742,9 @@ class RollDice(Animation):
 
         q = cand.q
         if self.snap_yaw:
-            # Giro alrededor de Y por el centro: no altera el contacto con
-            # la mesa ni la posición. Equivale a multiplicar cada
-            # cuaternión por (cos θ/2, 0, sin θ/2, 0).
+            # Rotation around Y through the center: changes neither the
+            # contact with the table nor the position. Equivalent to
+            # multiplying each quaternion by (cos θ/2, 0, sin θ/2, 0).
             half = 0.5 * cand.yaw * weights
             a = np.cos(half)
             b = np.sin(half)
@@ -756,8 +757,8 @@ class RollDice(Animation):
             ))
             q = quats[-1].copy()
 
-        # Posición final exacta en el plano XZ (desplazamiento horizontal:
-        # no toca la altura ni el contacto con la mesa).
+        # Exact final position in the XZ plane (horizontal shift: it
+        # touches neither the height nor the contact with the table).
         if cand.residual is not None:
             pos[:, 0] += cand.residual[0] * weights
             pos[:, 2] += cand.residual[1] * weights
@@ -766,8 +767,8 @@ class RollDice(Animation):
         x_flat = x.copy()
         x_flat[1] = self._ground_y + self._half
 
-        # Lo que queda por corregir aquí es solo una inclinación mínima
-        # (menos de ~2°) y un ajuste de altura de décimas de milímetro.
+        # All that is left to correct here is a tiny tilt (under ~2°)
+        # and a negligible height adjustment.
         blend_steps = max(1, int(self.BLEND_TIME / dt))
         ts = np.array([_smoothstep(k / blend_steps) for k in range(1, blend_steps + 1)])
         blend_pos = x[None, :] * (1.0 - ts)[:, None] + x_flat[None, :] * ts[:, None]
@@ -783,7 +784,7 @@ class RollDice(Animation):
         )
 
     # ==================================================================
-    # Búsqueda del lanzamiento
+    # Throw search
     # ==================================================================
 
     def _find_throw(self, run_time: float):
@@ -792,8 +793,8 @@ class RollDice(Animation):
         tol = np.radians(self.yaw_tolerance_deg)
         tol_t = self.target_tolerance * self._size
 
-        # Plan B: primero el menor error de posición, luego el menor
-        # giro final, luego el menor tiempo.
+        # Fallback: lowest position error first, then smallest final
+        # rotation, then shortest time.
         def cost(t):
             return (
                 max(0.0, t.target_error - tol_t),
@@ -822,23 +823,23 @@ class RollDice(Animation):
 
         if best is None:
             raise RuntimeError(
-                f"No se encontró un lanzamiento que termine con la cara "
-                f"{self.outcome} arriba tras {self.max_attempts} intentos. "
-                "Prueba con más `max_attempts`, un `run_time` mayor o un "
-                "`max_travel` más grande."
+                f"Could not find a throw that ends with face "
+                f"{self.outcome} up after {self.max_attempts} attempts. "
+                "Try more `max_attempts`, a longer `run_time` or a "
+                "larger `max_travel`."
             )
 
         self._throw = self._build_throw(best)
-        # Si el mejor lanzamiento tarda más que el run_time, se acelera
-        # ligeramente la reproducción (casi nunca ocurre).
+        # If the best throw takes longer than run_time, playback is
+        # slightly sped up (this almost never happens).
         self._time_scale = max(1.0, best.settle_time / max_settle)
 
     # ==================================================================
-    # Reproducción
+    # Playback
     # ==================================================================
 
     def _set_pose_exact(self, position, quaternion):
-        """Pose exacta desde la geometría original (sin deriva)."""
+        """Exact pose from the original geometry (no drift)."""
         R = _quat_to_matrix(quaternion)
         position = np.asarray(position, dtype=float)
         self.mobject.become(self._initial_dice)
@@ -849,12 +850,12 @@ class RollDice(Animation):
 
     def _apply_pose(self, position, R):
         """
-        Lleva el mobject de la pose actual a (position, R) aplicando solo
-        la transformación relativa, en una única pasada por sus puntos.
+        Move the mobject from the current pose to (position, R) by applying
+        only the relative transform, in a single pass over its points.
         """
         cur_p, cur_R = self._cur_pos, self._cur_R
 
-        # Pose sin cambios (p. ej. dado ya en reposo): no se toca nada.
+        # Unchanged pose (e.g. die already at rest): touch nothing.
         if (
             np.abs(position - cur_p).max() < 1e-12
             and np.abs(R - cur_R).max() < 1e-12
@@ -883,8 +884,8 @@ class RollDice(Animation):
         self._cur_R = R
 
     def begin(self):
-        # Partimos siempre de la geometría original exacta (también si la
-        # animación se reproduce más de una vez).
+        # Always start from the exact original geometry (also when the
+        # animation is played more than once).
         self.mobject.become(self._initial_dice)
         self._cur_pos = self._initial_center.copy()
         self._cur_R = np.eye(3)
@@ -912,6 +913,6 @@ class RollDice(Animation):
         self._apply_pose(p, _quat_to_matrix(q))
 
     def finish(self):
-        # Pose final exacta: elimina cualquier deriva de redondeo.
+        # Exact final pose: removes any rounding drift.
         self._set_pose_exact(self._throw.positions[-1], self._throw.quaternions[-1])
         return super().finish()

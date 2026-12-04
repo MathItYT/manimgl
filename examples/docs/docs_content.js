@@ -1,6 +1,6 @@
 // Massively expanded, manually authored Quickstart tour & ManimGL + Editor documentation.
 // Every code example is backed by a dedicated multi-file project in DOCS_EXAMPLES
-// with a unique reserved ID ("example:...") and an "Agregar como proyecto" button.
+// with a unique reserved ID ("example:...") and an "Add as project" button.
 // All code examples are 100% pure native ManimGL.
 
 export { DOCS_EXAMPLES } from "./docs_examples.js";
@@ -8,110 +8,110 @@ export { DOCS_EXAMPLES } from "./docs_examples.js";
 export const QUICKSTART_STEPS = [
   {
     id: "welcome",
-    title: "Bienvenido al Editor de ManimGL",
+    title: "Welcome to the ManimGL Editor",
     target: null,
     body: `
-      <p>Este entorno te permite escribir y ejecutar animaciones de <strong>ManimGL</strong> directamente en el navegador con aceleración <strong>WebGPU</strong>, sin instalar nada.</p>
-      <p>Escribe <strong>código ManimGL nativo puro</strong>: el editor lo transforma automáticamente para el navegador al ejecutarlo.</p>
-      <p>Este recorrido rápido te mostrará cada parte del editor. Puedes <strong>omitirlo en cualquier paso</strong> y volver a abrirlo cuando quieras con el botón <strong>Quickstart</strong>.</p>
+      <p>This environment lets you write and run <strong>ManimGL</strong> animations directly in the browser with <strong>WebGPU</strong> acceleration, with nothing to install.</p>
+      <p>Write <strong>pure native ManimGL code</strong>: the editor automatically transforms it for the browser when you run it.</p>
+      <p>This quick tour walks you through every part of the editor. You can <strong>skip it at any step</strong> and reopen it whenever you like with the <strong>Quickstart</strong> button.</p>
     `,
   },
   {
     id: "activity-bar",
-    title: "Barra lateral de herramientas",
+    title: "Tool sidebar",
     target: "#activity-bar",
     body: `
-      <p>Desde la barra izquierda cambias entre las vistas del espacio de trabajo:</p>
+      <p>Use the left bar to switch between workspace views:</p>
       <ul>
-        <li><strong>Files:</strong> árbol completo de archivos y carpetas del proyecto.</li>
-        <li><strong>Projects:</strong> crea, renombra o cambia entre múltiples proyectos independientes.</li>
-        <li><strong>Fonts:</strong> catálogo integrado de fuentes tipográficas.</li>
-        <li><strong>Packages:</strong> instala paquetes de PyPI con <code>micropip</code>.</li>
+        <li><strong>Files:</strong> the full tree of the project's files and folders.</li>
+        <li><strong>Projects:</strong> create, rename or switch between multiple independent projects.</li>
+        <li><strong>Fonts:</strong> built-in font catalog.</li>
+        <li><strong>Packages:</strong> install PyPI packages with <code>micropip</code>.</li>
       </ul>
-      <p>Haz clic nuevamente en el ícono activo para colapsar el panel, o arrastra el borde derecho para redimensionarlo.</p>
+      <p>Click the active icon again to collapse the panel, or drag its right edge to resize it.</p>
     `,
   },
   {
     id: "files",
-    title: "Explorador de Archivos (Files)",
+    title: "File Explorer (Files)",
     target: "#assets-panel",
     body: `
-      <p>Cada proyecto posee su propio sistema de archivos accesible directamente desde Python (<code>import</code>, imágenes, videos, audios, fuentes, modelos 3D).</p>
+      <p>Each project has its own file system, accessible directly from Python (<code>import</code>, images, videos, audio, fonts, 3D models).</p>
       <ul>
-        <li><strong>Carpeta activa:</strong> haz clic en una carpeta (o un archivo dentro de ella) para crear/subir ahí; haz clic en el espacio vacío inferior para volver a la raíz <code>/</code>.</li>
-        <li><strong>Drag &amp; Drop:</strong> arrastra archivos desde tu equipo o mueve archivos/carpetas internamente. Si ya existe un archivo, se te pedirá confirmación para reemplazarlo.</li>
-        <li><strong>Atajos:</strong> <code>F2</code> para renombrar, <code>Suprimir</code>/<code>Backspace</code> para eliminar, y <strong>clic derecho</strong> para abrir el menú contextual.</li>
-        <li><strong>Previsualización:</strong> abre imágenes, fuentes (con texto de prueba en vivo), videos, audios, PDFs y SVGs directamente en el editor. Las fuentes subidas se registran automáticamente.</li>
+        <li><strong>Active folder:</strong> click a folder (or a file inside it) to create/upload there; click the empty space at the bottom to go back to the root <code>/</code>.</li>
+        <li><strong>Drag &amp; Drop:</strong> drag files from your computer or move files/folders internally. If a file already exists, you'll be asked to confirm before replacing it.</li>
+        <li><strong>Shortcuts:</strong> <code>F2</code> to rename, <code>Delete</code>/<code>Backspace</code> to delete, and <strong>right-click</strong> to open the context menu.</li>
+        <li><strong>Preview:</strong> open images, fonts (with live sample text), videos, audio, PDFs and SVGs directly in the editor. Uploaded fonts are registered automatically.</li>
       </ul>
     `,
   },
   {
     id: "projects",
-    title: "Proyectos persistentes",
+    title: "Persistent projects",
     target: "#project-pill-btn",
     body: `
-      <p>Haz clic en el nombre del proyecto en la barra superior para cambiar de proyecto o crear uno nuevo.</p>
-      <p>Todos tus archivos, carpetas y dependencias se guardan automáticamente en el navegador (IndexedDB), aislados por proyecto.</p>
+      <p>Click the project name in the top bar to switch projects or create a new one.</p>
+      <p>All your files, folders and dependencies are saved automatically in the browser (IndexedDB), isolated per project.</p>
     `,
   },
   {
     id: "editor",
-    title: "Editor inteligente con Monaco",
+    title: "Smart editor powered by Monaco",
     target: "#editor-wrap",
     body: `
-      <p>Al abrir cualquier archivo <code>.py</code> cuentas con asistencia completa de Python:</p>
+      <p>When you open any <code>.py</code> file you get full Python assistance:</p>
       <ul>
-        <li><strong>Autocompletado total:</strong> soporta <code>from ... import *</code> de cualquier librería o módulo local.</li>
-        <li><strong>Typing manual y automático:</strong> completa atributos y métodos tanto si anotas tipos (<code>x: StringMobject</code>) como si se infieren (<code>x = mi_funcion()</code>).</li>
-        <li><strong>Hover y Signature Help:</strong> pasa el cursor sobre cualquier símbolo para ver su firma y docstring, y ve resaltado el parámetro actual al escribir llamadas.</li>
-        <li>Usa <strong>Lint</strong> y <strong>Format</strong> en la barra superior para revisar y formatear tu código con Black.</li>
+        <li><strong>Full autocompletion:</strong> supports <code>from ... import *</code> from any library or local module.</li>
+        <li><strong>Explicit and inferred typing:</strong> completes attributes and methods whether you annotate types (<code>x: StringMobject</code>) or they are inferred (<code>x = my_function()</code>).</li>
+        <li><strong>Hover and Signature Help:</strong> hover over any symbol to see its signature and docstring, and see the current parameter highlighted as you type calls.</li>
+        <li>Use <strong>Lint</strong> and <strong>Format</strong> in the top bar to check your code and format it with Black.</li>
       </ul>
     `,
   },
   {
     id: "run",
-    title: "Ejecutar y seleccionar escenas",
+    title: "Run and select scenes",
     target: ".tb-center",
     body: `
-      <p>Controla la ejecución desde el grupo central:</p>
+      <p>Control execution from the center group:</p>
       <ul>
-        <li><strong>Run:</strong> ejecuta la escena conservando el punto actual del timeline cuando re-ejecutas la misma escena.</li>
-        <li><strong>Restart:</strong> reinicia la escena desde el segundo 0.</li>
-        <li><strong>Stop:</strong> detiene la reproducción actual.</li>
-        <li><strong>Selector de escena:</strong> si tu archivo define varias clases que heredan de <code>Scene</code>, aparecerá automáticamente un menú desplegable para elegir cuál renderizar.</li>
+        <li><strong>Run:</strong> runs the scene, keeping the current timeline position when you re-run the same scene.</li>
+        <li><strong>Restart:</strong> restarts the scene from second 0.</li>
+        <li><strong>Stop:</strong> stops the current playback.</li>
+        <li><strong>Scene selector:</strong> if your file defines several classes that inherit from <code>Scene</code>, a dropdown menu appears automatically so you can choose which one to render.</li>
       </ul>
     `,
   },
   {
     id: "preview",
-    title: "Canvas interactivo y línea de tiempo",
+    title: "Interactive canvas and timeline",
     target: "#preview-wrap",
     body: `
-      <p>La vista previa WebGPU es completamente interactiva:</p>
+      <p>The WebGPU preview is fully interactive:</p>
       <ul>
-        <li>Usa el <strong>mouse y la rueda de scroll</strong> sobre el canvas para hacer zoom, arrastrar o disparar eventos interactivos de tu escena.</li>
-        <li>Navega el pasado de tu escena con <code>p</code> (abrir/cerrar timeline), <code>,</code> / <code>.</code> (frame a frame), <code>Ctrl+←</code> / <code>Ctrl+→</code> (capítulos) y <code>Espacio</code>.</li>
-        <li>Pulsa <strong>Full Screen</strong> para expandir el canvas a pantalla completa.</li>
+        <li>Use the <strong>mouse and scroll wheel</strong> on the canvas to zoom, pan or trigger your scene's interactive events.</li>
+        <li>Navigate your scene's past with <code>p</code> (open/close timeline), <code>,</code> / <code>.</code> (frame by frame), <code>Ctrl+←</code> / <code>Ctrl+→</code> (chapters) and <code>Space</code>.</li>
+        <li>Press <strong>Full Screen</strong> to expand the canvas to full screen.</li>
       </ul>
     `,
   },
   {
     id: "web-code",
-    title: "Transformación automática a Web",
+    title: "Automatic transformation for the Web",
     target: "#preview-drawer",
     body: `
-      <p>Tu código ManimGL nativo se traduce automáticamente antes de ejecutarse en el navegador.</p>
-      <p>No necesitas modificar tu código Python ni aprender ninguna API especial para web. Si alguna vez deseas inspeccionar el resultado, puedes desplegar el panel inferior <strong>Generated Web Code</strong>.</p>
+      <p>Your native ManimGL code is translated automatically before running in the browser.</p>
+      <p>You don't need to modify your Python code or learn any special web API. If you ever want to inspect the result, you can expand the <strong>Generated Web Code</strong> panel at the bottom.</p>
     `,
   },
   {
     id: "finish",
-    title: "¡Listo para crear!",
+    title: "Ready to create!",
     target: null,
     isFinal: true,
     body: `
-      <p>Ya conoces todas las herramientas del editor.</p>
-      <p>Te invitamos a explorar la <strong>Documentación completa</strong> para profundizar en cada característica del editor, aprender ManimGL con ejemplos interactivos que puedes <strong>agregar como proyecto con un clic</strong>, ver las novedades frente a <code>3b1b/manim</code> y consultar la <strong>API Reference</strong>.</p>
+      <p>You now know all of the editor's tools.</p>
+      <p>Explore the <strong>full Documentation</strong> to dive deeper into every editor feature, learn ManimGL with interactive examples you can <strong>add as a project in one click</strong>, see what's new compared to <code>3b1b/manim</code>, and browse the <strong>API Reference</strong>.</p>
     `,
   },
 ];
@@ -119,297 +119,297 @@ export const QUICKSTART_STEPS = [
 export const DOCS_SECTIONS = [
   {
     id: "intro",
-    title: "Introducción",
+    title: "Introduction",
     html: `
       <h1>ManimGL Web Editor</h1>
-      <p>Este entorno ejecuta <strong>ManimGL</strong> en tiempo real directamente en el navegador usando <strong>WebGPU</strong> y <strong>Pyodide</strong>, manteniendo compatibilidad total con el código Python nativo de escritorio.</p>
+      <p>This environment runs <strong>ManimGL</strong> in real time directly in the browser using <strong>WebGPU</strong> and <strong>Pyodide</strong>, while staying fully compatible with native desktop Python code.</p>
 
       <div class="doc-callout">
-        <strong>Código 100% nativo, transformación automática:</strong>
-        Siempre escribe código ManimGL puro y síncrono (<code>Typst(...)</code>, <code>Text(...)</code>, <code>Tex(...)</code>, <code>self.play(...)</code>, <code>self.wait(...)</code>, etc.). El editor analiza el AST de tu código y lo convierte automáticamente a código compatible con el navegador antes de ejecutarlo. Todo ejemplo que ves aquí es código nativo puro y puedes abrirlo como proyecto con un clic.
+        <strong>100% native code, automatic transformation:</strong>
+        Always write pure, synchronous ManimGL code (<code>Typst(...)</code>, <code>Text(...)</code>, <code>Tex(...)</code>, <code>self.play(...)</code>, <code>self.wait(...)</code>, etc.). The editor analyzes your code's AST and automatically converts it to browser-compatible code before running it. Every example you see here is pure native code, and you can open it as a project in one click.
       </div>
 
-      <h2>Tu primera escena</h2>
-      <p>Cada animación se define creando una subclase de <code>Scene</code> e implementando <code>construct(self)</code>. Usa <code>name="..."</code> en <code>self.play()</code> para nombrar capítulos en la línea de tiempo:</p>
-      <div class="doc-example" data-example-id="example:intro-hola-manim"></div>
+      <h2>Your first scene</h2>
+      <p>Every animation is defined by subclassing <code>Scene</code> and implementing <code>construct(self)</code>. Use <code>name="..."</code> in <code>self.play()</code> to name chapters in the timeline:</p>
+      <div class="doc-example" data-example-id="example:intro-hello-manim"></div>
 
-      <h2>Imports con <code>*</code> o calificados</h2>
-      <p>Puedes usar <code>from manimlib import *</code> o importar el módulo con alias (<code>import manimlib as ml</code>, <code>import manimlib</code>). Tanto el autocompletado como la transformación automática soportan todas las formas de importación:</p>
-      <div class="doc-example" data-example-id="example:intro-imports-calificados"></div>
+      <h2><code>*</code> or qualified imports</h2>
+      <p>You can use <code>from manimlib import *</code> or import the module with an alias (<code>import manimlib as ml</code>, <code>import manimlib</code>). Both autocompletion and the automatic transformation support every import style:</p>
+      <div class="doc-example" data-example-id="example:intro-qualified-imports"></div>
 
-      <h2>Proyectos multi-archivo</h2>
-      <p>Como cada proyecto tiene su propio sistema de archivos completo, puedes organizar utilidades en subcarpetas e importarlas normalmente desde <code>main.py</code>:</p>
-      <div class="doc-example" data-example-id="example:multifile-modulos"></div>
+      <h2>Multi-file projects</h2>
+      <p>Since each project has its own complete file system, you can organize utilities in subfolders and import them normally from <code>main.py</code>:</p>
+      <div class="doc-example" data-example-id="example:multifile-modules"></div>
     `,
   },
   {
     id: "local-install",
-    title: "Instalación Local",
+    title: "Local Installation",
     html: `
-      <h1>Instalación Local (Escritorio / OS)</h1>
-      <p>Para ejecutar esta misma versión de ManimGL (<a href="https://github.com/MathItYT/manimgl" target="_blank" rel="noopener noreferrer">MathItYT/manimgl</a>) directamente en tu sistema operativo —con máximo rendimiento nativo, codificación de video por GPU, grabación de audio y hot reload— instálala con <strong>pip</strong> o <strong>uv</strong>.</p>
+      <h1>Local Installation (Desktop / OS)</h1>
+      <p>To run this same version of ManimGL (<a href="https://github.com/MathItYT/manimgl" target="_blank" rel="noopener noreferrer">MathItYT/manimgl</a>) directly on your operating system —with maximum native performance, GPU video encoding, audio recording and hot reload— install it with <strong>pip</strong> or <strong>uv</strong>.</p>
 
-      <h2>Opción 1: Con <code>pip</code></h2>
+      <h2>Option 1: With <code>pip</code></h2>
       <pre><code class="lang-bash">pip install git+https://github.com/MathItYT/manimgl.git</code></pre>
 
-      <h2>Opción 2: Con <code>uv</code> en un proyecto (<code>pyproject.toml</code>)</h2>
-      <p>Si trabajas dentro de un proyecto gestionado por <code>uv</code> (puedes iniciarlo con <code>uv init</code>):</p>
+      <h2>Option 2: With <code>uv</code> in a project (<code>pyproject.toml</code>)</h2>
+      <p>If you work inside a project managed by <code>uv</code> (you can start one with <code>uv init</code>):</p>
       <pre><code class="lang-bash">uv add git+https://github.com/MathItYT/manimgl.git</code></pre>
-      <p>Ejecuta tus escenas usando el entorno del proyecto:</p>
-      <pre><code class="lang-bash">uv run manimgl main.py HolaManim</code></pre>
+      <p>Run your scenes using the project's environment:</p>
+      <pre><code class="lang-bash">uv run manimgl main.py HelloManim</code></pre>
 
-      <h2>Opción 3: Con <code>uv</code> sin proyecto</h2>
-      <p>Si prefieres instalar directamente en el entorno virtual activo sin <code>pyproject.toml</code>:</p>
+      <h2>Option 3: With <code>uv</code> without a project</h2>
+      <p>If you prefer to install directly into the active virtual environment without a <code>pyproject.toml</code>:</p>
       <pre><code class="lang-bash">uv pip install git+https://github.com/MathItYT/manimgl.git</code></pre>
 
-      <h2>Comandos y banderas CLI más usados</h2>
+      <h2>Most common CLI commands and flags</h2>
       <table>
-        <thead><tr><th>Comando</th><th>Efecto</th></tr></thead>
+        <thead><tr><th>Command</th><th>Effect</th></tr></thead>
         <tbody>
-          <tr><td><code>manimgl escena.py MiEscena</code></td><td>Abre la ventana interactiva WebGPU</td></tr>
-          <tr><td><code>manimgl escena.py MiEscena -w</code></td><td>Renderiza y exporta a archivo de video (requiere FFmpeg)</td></tr>
-          <tr><td><code>manimgl escena.py MiEscena -w --quality youtube</code></td><td>Perfiles de calidad: <code>preview</code>, <code>youtube</code>, <code>master</code>, <code>alpha</code>, <code>lossless</code></td></tr>
-          <tr><td><code>manimgl escena.py MiEscena -w --encoder gpu</code></td><td>Usa el codificador de video por hardware de la GPU (<code>auto</code>, <code>gpu</code>, <code>cpu</code>)</td></tr>
-          <tr><td><code>manimgl escena.py MiEscena -w --incremental</code></td><td>Renderizado incremental: reutiliza segmentos sin cambios</td></tr>
-          <tr><td><code>manimgl escena.py MiEscena --autoreload</code></td><td>Recarga automáticamente la escena al guardar cambios</td></tr>
-          <tr><td><code>manimgl escena.py MiEscena --presenter_mode</code></td><td>Modo presentación interactivo diapositiva por diapositiva</td></tr>
-          <tr><td><code>manimgl escena.py MiEscena -t -w</code></td><td>Exporta video con fondo transparente (canal alpha)</td></tr>
-          <tr><td><code>manimgl escena.py MiEscena -r 1920x1080 --fps 60</code></td><td>Configura resolución y tasa de cuadros personalizada</td></tr>
+          <tr><td><code>manimgl scene.py MyScene</code></td><td>Opens the interactive WebGPU window</td></tr>
+          <tr><td><code>manimgl scene.py MyScene -w</code></td><td>Renders and exports to a video file (requires FFmpeg)</td></tr>
+          <tr><td><code>manimgl scene.py MyScene -w --quality youtube</code></td><td>Quality profiles: <code>preview</code>, <code>youtube</code>, <code>master</code>, <code>alpha</code>, <code>lossless</code></td></tr>
+          <tr><td><code>manimgl scene.py MyScene -w --encoder gpu</code></td><td>Uses the GPU's hardware video encoder (<code>auto</code>, <code>gpu</code>, <code>cpu</code>)</td></tr>
+          <tr><td><code>manimgl scene.py MyScene -w --incremental</code></td><td>Incremental rendering: reuses unchanged segments</td></tr>
+          <tr><td><code>manimgl scene.py MyScene --autoreload</code></td><td>Automatically reloads the scene when you save changes</td></tr>
+          <tr><td><code>manimgl scene.py MyScene --presenter_mode</code></td><td>Interactive slide-by-slide presentation mode</td></tr>
+          <tr><td><code>manimgl scene.py MyScene -t -w</code></td><td>Exports video with a transparent background (alpha channel)</td></tr>
+          <tr><td><code>manimgl scene.py MyScene -r 1920x1080 --fps 60</code></td><td>Sets a custom resolution and frame rate</td></tr>
         </tbody>
       </table>
     `,
   },
   {
     id: "editor-guide",
-    title: "Guía del Editor",
+    title: "Editor Guide",
     html: `
-      <h1>Guía Completa del Editor Web</h1>
-      <p>El editor está diseñado como un IDE completo directamente en tu navegador, persistiendo todo localmente en IndexedDB.</p>
+      <h1>Complete Web Editor Guide</h1>
+      <p>The editor is designed as a full IDE right in your browser, persisting everything locally in IndexedDB.</p>
 
-      <h2>1. Explorador de Archivos (<code>Files</code>)</h2>
+      <h2>1. File Explorer (<code>Files</code>)</h2>
       <ul>
-        <li><strong>Sistema de archivos dedicado por proyecto:</strong> cada proyecto tiene su árbol independiente de carpetas y archivos, montado en el directorio de trabajo de Python para que <code>import</code>, <code>ImageMobject</code>, <code>SVGMobject</code>, <code>load_model</code> y <code>open()</code> funcionen con rutas relativas limpias.</li>
-        <li><strong>Carpeta activa:</strong>
+        <li><strong>Dedicated file system per project:</strong> each project has its own independent tree of folders and files, mounted as Python's working directory so that <code>import</code>, <code>ImageMobject</code>, <code>SVGMobject</code>, <code>load_model</code> and <code>open()</code> work with clean relative paths.</li>
+        <li><strong>Active folder:</strong>
           <ul>
-            <li>Clic en una carpeta → esa carpeta queda activa.</li>
-            <li>Clic en un archivo → su carpeta contenedora queda activa.</li>
-            <li>Clic en el espacio vacío inferior del explorador (o en la barra <code>Carpeta activa: /...</code>) → vuelve a la raíz del proyecto (<code>/</code>).</li>
+            <li>Click a folder → that folder becomes active.</li>
+            <li>Click a file → its parent folder becomes active.</li>
+            <li>Click the empty space at the bottom of the explorer (or the <code>Active folder: /...</code> bar) → go back to the project root (<code>/</code>).</li>
           </ul>
         </li>
-        <li><strong>Crear, mover, renombrar y eliminar:</strong> usa los botones de la cabecera, el <strong>menú contextual con clic derecho</strong>, <strong>Drag &amp; Drop</strong> (tanto externo desde tu PC con aviso de reemplazo si el archivo ya existe, como interno para mover archivos/carpetas entre carpetas), <code>F2</code> para renombrar en línea y <code>Suprimir</code>/<code>Backspace</code> para eliminar.</li>
-        <li><strong>Previsualización integrada:</strong> haz clic sobre imágenes (PNG, JPG, WebP, GIF, SVG con cambio entre vista previa y código XML), fuentes (con caja de texto en vivo y botón para insertar <code>font="..."</code>), videos, audios y PDFs.</li>
-        <li><strong>Registro automático de fuentes:</strong> al subir <code>.ttf</code>, <code>.otf</code>, <code>.woff</code> o <code>.woff2</code>, la fuente se registra sola en Pango/Typst y se muestra una notificación con su nombre de familia. <strong>Importante:</strong> solo se admiten <strong>fuentes estáticas</strong> (archivos separados para Regular, Bold, Italic, etc.); <strong>no se pueden cargar fuentes variables</strong> (<code>VariableFont</code> / ejes como <code>[wght]</code>, <code>[opsz,wght]</code>).</li>
+        <li><strong>Create, move, rename and delete:</strong> use the header buttons, the <strong>right-click context menu</strong>, <strong>Drag &amp; Drop</strong> (both external from your PC, with a replace prompt if the file already exists, and internal to move files/folders between folders), <code>F2</code> to rename inline and <code>Delete</code>/<code>Backspace</code> to delete.</li>
+        <li><strong>Built-in preview:</strong> click images (PNG, JPG, WebP, GIF, SVG with a toggle between preview and XML code), fonts (with a live text box and a button to insert <code>font="..."</code>), videos, audio and PDFs.</li>
+        <li><strong>Automatic font registration:</strong> when you upload a <code>.ttf</code>, <code>.otf</code>, <code>.woff</code> or <code>.woff2</code>, the font is registered automatically in Pango/Typst and a notification shows its family name. <strong>Important:</strong> only <strong>static fonts</strong> are supported (separate files for Regular, Bold, Italic, etc.); <strong>variable fonts cannot be loaded</strong> (<code>VariableFont</code> / axes like <code>[wght]</code>, <code>[opsz,wght]</code>).</li>
       </ul>
 
-      <h2>2. Asistencia Inteligente en Monaco</h2>
+      <h2>2. Smart Assistance in Monaco</h2>
       <ul>
-        <li><strong>Autocompletado dinámico de <code>import *</code>:</strong> funciona con cualquier librería (ManimGL, stdlib, paquetes instalados con <code>micropip</code> y tus propios archivos <code>.py</code>).</li>
-        <li><strong>Completado por typing manual y automático:</strong> si escribes <code>x: StringMobject</code> o <code>x = crear_formula()</code>, al escribir <code>x.</code> obtendrás todos los métodos y propiedades del tipo real (incluyendo encadenamiento fluido como <code>Typst("x").set_color(RED).</code> y <code>.animate.</code>).</li>
-        <li><strong>Hover y Signature Help:</strong> pasa el cursor sobre cualquier símbolo para ver su firma y docstring, y observa resaltado el parámetro activo al escribir argumentos.</li>
-        <li><strong>Lint y Format:</strong> revisa errores con <code>pyflakes</code> y formatea tu código con <code>Black</code>.</li>
+        <li><strong>Dynamic <code>import *</code> autocompletion:</strong> works with any library (ManimGL, the stdlib, packages installed with <code>micropip</code> and your own <code>.py</code> files).</li>
+        <li><strong>Completion from explicit and inferred types:</strong> if you write <code>x: StringMobject</code> or <code>x = make_formula()</code>, typing <code>x.</code> gives you every method and property of the actual type (including fluent chaining such as <code>Typst("x").set_color(RED).</code> and <code>.animate.</code>).</li>
+        <li><strong>Hover and Signature Help:</strong> hover over any symbol to see its signature and docstring, and see the active parameter highlighted as you type arguments.</li>
+        <li><strong>Lint and Format:</strong> check for errors with <code>pyflakes</code> and format your code with <code>Black</code>.</li>
       </ul>
 
-      <h2>3. Múltiples Escenas en un Archivo</h2>
-      <p>Cuando un archivo <code>.py</code> define más de una clase que hereda de <code>Scene</code>, aparece un selector desplegable junto a <strong>Run</strong> (ignorando escenas propias de la librería como <code>ThreeDScene</code>). Prueba agregando este ejemplo:</p>
-      <div class="doc-example" data-example-id="example:scenes-multiples"></div>
+      <h2>3. Multiple Scenes in One File</h2>
+      <p>When a <code>.py</code> file defines more than one class inheriting from <code>Scene</code>, a dropdown selector appears next to <strong>Run</strong> (ignoring the library's own scenes such as <code>ThreeDScene</code>). Try adding this example:</p>
+      <div class="doc-example" data-example-id="example:scenes-multiple"></div>
 
-      <h2>4. Atajos de Teclado</h2>
+      <h2>4. Keyboard Shortcuts</h2>
       <table>
-        <thead><tr><th>Atajo</th><th>Contexto</th><th>Acción</th></tr></thead>
+        <thead><tr><th>Shortcut</th><th>Context</th><th>Action</th></tr></thead>
         <tbody>
-          <tr><td><code>F2</code></td><td>Panel Files</td><td>Renombrar archivo o carpeta seleccionada</td></tr>
-          <tr><td><code>Del</code> / <code>Backspace</code></td><td>Panel Files</td><td>Eliminar archivo o carpeta seleccionada</td></tr>
-          <tr><td><code>p</code></td><td>Canvas</td><td>Entrar o salir del modo Timeline (pasado)</td></tr>
-          <tr><td><code>,</code> / <code>.</code></td><td>Canvas</td><td>Retroceder o avanzar 1 frame</td></tr>
-          <tr><td><code>Ctrl+←</code> / <code>Ctrl+→</code></td><td>Canvas</td><td>Saltar al capítulo anterior o siguiente</td></tr>
-          <tr><td><code>Home</code> / <code>End</code></td><td>Canvas</td><td>Ir al inicio o volver al presente</td></tr>
-          <tr><td><code>Espacio</code></td><td>Canvas (pasado)</td><td>Reproducir / pausar desde el pasado</td></tr>
-          <tr><td><code>[</code> / <code>]</code> y <code>Shift+E</code></td><td>Canvas</td><td>Marcar tramo y exportar</td></tr>
-          <tr><td><code>Shift+Delete</code></td><td>Canvas (pasado)</td><td>Borrar el futuro desde el frame actual</td></tr>
-          <tr><td><code>Shift+P</code></td><td>Canvas</td><td>Mostrar / ocultar overlay de rendimiento (FPS)</td></tr>
-          <tr><td><code>Shift+R</code> / <code>M</code> / <code>O</code></td><td>Canvas</td><td>Grabar interacción / reproducir / generar código</td></tr>
+          <tr><td><code>F2</code></td><td>Files panel</td><td>Rename the selected file or folder</td></tr>
+          <tr><td><code>Del</code> / <code>Backspace</code></td><td>Files panel</td><td>Delete the selected file or folder</td></tr>
+          <tr><td><code>p</code></td><td>Canvas</td><td>Enter or exit Timeline mode (past)</td></tr>
+          <tr><td><code>,</code> / <code>.</code></td><td>Canvas</td><td>Step back or forward 1 frame</td></tr>
+          <tr><td><code>Ctrl+←</code> / <code>Ctrl+→</code></td><td>Canvas</td><td>Jump to the previous or next chapter</td></tr>
+          <tr><td><code>Home</code> / <code>End</code></td><td>Canvas</td><td>Go to the start or return to the present</td></tr>
+          <tr><td><code>Space</code></td><td>Canvas (past)</td><td>Play / pause from the past</td></tr>
+          <tr><td><code>[</code> / <code>]</code> and <code>Shift+E</code></td><td>Canvas</td><td>Mark a range and export it</td></tr>
+          <tr><td><code>Shift+Delete</code></td><td>Canvas (past)</td><td>Erase the future from the current frame</td></tr>
+          <tr><td><code>Shift+P</code></td><td>Canvas</td><td>Show / hide the performance overlay (FPS)</td></tr>
+          <tr><td><code>Shift+R</code> / <code>M</code> / <code>O</code></td><td>Canvas</td><td>Record interaction / play back / generate code</td></tr>
         </tbody>
       </table>
     `,
   },
   {
     id: "mobjects-geometry",
-    title: "Mobjects y Geometría",
+    title: "Mobjects and Geometry",
     html: `
-      <h1>Mobjects, Geometría y Layout</h1>
-      <p>Todo elemento visible hereda de <code>Mobject</code>. Las figuras vectoriales basadas en curvas de Bézier heredan de <code>VMobject</code>, y se agrupan con <code>VGroup</code> (para vectoriales) o <code>Group</code> (para mezclar cualquier tipo de mobject).</p>
+      <h1>Mobjects, Geometry and Layout</h1>
+      <p>Every visible element inherits from <code>Mobject</code>. Vector shapes based on Bézier curves inherit from <code>VMobject</code>, and are grouped with <code>VGroup</code> (for vector mobjects) or <code>Group</code> (to mix any kind of mobject).</p>
 
-      <h2>Posicionamiento y Alineación</h2>
+      <h2>Positioning and Alignment</h2>
       <ul>
-        <li><code>move_to(punto)</code>: centra el objeto en una coordenada (<code>ORIGIN</code>, <code>UP * 2</code>, o el centro de otro mobject).</li>
-        <li><code>next_to(otro, dirección, buff=0.25)</code>: coloca el objeto junto a otro respetando un margen.</li>
-        <li><code>shift(vector)</code>: desplaza relativamente.</li>
-        <li><code>to_edge(UP/DOWN/LEFT/RIGHT, buff=0.5)</code> y <code>to_corner(UL/UR/DL/DR)</code>: pega el objeto al borde o esquina de la pantalla.</li>
-        <li><code>align_to(otro, dirección)</code>: alinea un borde exacto con otro objeto.</li>
-        <li><code>arrange(RIGHT/DOWN, buff=...)</code> y <code>arrange_in_grid(n_rows, n_cols, buff=...)</code>: organiza hijos de un <code>VGroup</code>.</li>
+        <li><code>move_to(point)</code>: centers the object at a coordinate (<code>ORIGIN</code>, <code>UP * 2</code>, or another mobject's center).</li>
+        <li><code>next_to(other, direction, buff=0.25)</code>: places the object next to another with a margin.</li>
+        <li><code>shift(vector)</code>: moves it relatively.</li>
+        <li><code>to_edge(UP/DOWN/LEFT/RIGHT, buff=0.5)</code> and <code>to_corner(UL/UR/DL/DR)</code>: snaps the object to an edge or corner of the screen.</li>
+        <li><code>align_to(other, direction)</code>: aligns an exact edge with another object.</li>
+        <li><code>arrange(RIGHT/DOWN, buff=...)</code> and <code>arrange_in_grid(n_rows, n_cols, buff=...)</code>: lays out the children of a <code>VGroup</code>.</li>
       </ul>
 
-      <h2>Estilos Vectoriales</h2>
+      <h2>Vector Styles</h2>
       <ul>
-        <li><code>set_color(color)</code> y <code>set_color_by_gradient(*colores)</code></li>
-        <li><code>set_fill(color, opacity=...)</code> y <code>set_stroke(color, width=..., opacity=...)</code></li>
-        <li><code>set_backstroke(color=BLACK, width=4)</code>: contorno posterior para legibilidad sobre fondos complejos.</li>
-        <li><code>save_state()</code> / <code>restore()</code>: guarda y restaura posición, escala y estilo.</li>
+        <li><code>set_color(color)</code> and <code>set_color_by_gradient(*colors)</code></li>
+        <li><code>set_fill(color, opacity=...)</code> and <code>set_stroke(color, width=..., opacity=...)</code></li>
+        <li><code>set_backstroke(color=BLACK, width=4)</code>: a back outline for legibility over busy backgrounds.</li>
+        <li><code>save_state()</code> / <code>restore()</code>: saves and restores position, scale and style.</li>
       </ul>
 
-      <h2>Ejemplo: Geometría, <code>VGroup</code>, <code>Brace</code> y <code>SurroundingRectangle</code></h2>
-      <div class="doc-example" data-example-id="example:mobjects-layout-geometria"></div>
+      <h2>Example: Geometry, <code>VGroup</code>, <code>Brace</code> and <code>SurroundingRectangle</code></h2>
+      <div class="doc-example" data-example-id="example:mobjects-layout-geometry"></div>
 
-      <h2>Operaciones Booleanas sobre Formas 2D</h2>
-      <p>Combina cualquier par de <code>VMobject</code> cerrados usando <code>Union</code>, <code>Intersection</code>, <code>Difference</code> y <code>Exclusion</code>:</p>
+      <h2>Boolean Operations on 2D Shapes</h2>
+      <p>Combine any pair of closed <code>VMobject</code>s using <code>Union</code>, <code>Intersection</code>, <code>Difference</code> and <code>Exclusion</code>:</p>
       <div class="doc-example" data-example-id="example:mobjects-boolean-ops"></div>
     `,
   },
   {
     id: "text-typst-latex",
-    title: "Texto, Typst y LaTeX",
+    title: "Text, Typst and LaTeX",
     html: `
-      <h1>Texto, Typst, LaTeX y Matrices</h1>
+      <h1>Text, Typst, LaTeX and Matrices</h1>
 
-      <h2><code>Text</code> y <code>MarkupText</code> (Pango)</h2>
+      <h2><code>Text</code> and <code>MarkupText</code> (Pango)</h2>
       <ul>
-        <li><code>Text("Hola", font="Inter", font_size=48, t2c={"Hola": YELLOW}, t2w={"Hola": BOLD})</code>: soporta fuentes estáticas del catálogo o fuentes <code>.ttf/.otf/.woff2</code> subidas en <strong>Files</strong>.</li>
-        <li><code>MarkupText</code>: permite etiquetas Pango como <code>&lt;b&gt;</code>, <code>&lt;i&gt;</code>, <code>&lt;u&gt;</code> y <code>&lt;span color='...'&gt;</code>.</li>
+        <li><code>Text("Hello", font="Inter", font_size=48, t2c={"Hello": YELLOW}, t2w={"Hello": BOLD})</code>: supports static fonts from the catalog or <code>.ttf/.otf/.woff2</code> fonts uploaded in <strong>Files</strong>.</li>
+        <li><code>MarkupText</code>: allows Pango tags such as <code>&lt;b&gt;</code>, <code>&lt;i&gt;</code>, <code>&lt;u&gt;</code> and <code>&lt;span color='...'&gt;</code>.</li>
       </ul>
       <div class="doc-callout">
-        <strong>Fuentes variables no soportadas:</strong> en el editor web <strong>no se pueden cargar fuentes variables</strong> (archivos con tabla <code>fvar</code>, típicamente nombrados como <code>Nombre[wght].ttf</code> o <code>*-VariableFont_*.ttf</code>), ya que Pango/FreeType en WebAssembly se bloquea al interpolar pesos o estilos variables (como <code>&lt;b&gt;</code> o <code>weight=BOLD</code>). Utiliza siempre <strong>fuentes estáticas</strong> (archivos separados para Regular, Bold, Italic y BoldItalic), como las incluidas en el catálogo de <strong>Fonts</strong>.
+        <strong>Variable fonts are not supported:</strong> the web editor <strong>cannot load variable fonts</strong> (files with an <code>fvar</code> table, typically named like <code>Name[wght].ttf</code> or <code>*-VariableFont_*.ttf</code>), because Pango/FreeType in WebAssembly hangs when interpolating variable weights or styles (such as <code>&lt;b&gt;</code> or <code>weight=BOLD</code>). Always use <strong>static fonts</strong> (separate files for Regular, Bold, Italic and BoldItalic), like the ones included in the <strong>Fonts</strong> catalog.
       </div>
 
-      <h2><code>Typst</code> y <code>TypstText</code></h2>
-      <p><strong>Typst</strong> compila matemáticas y texto con sintaxis moderna y velocidad instantánea, sin requerir instalación de TeX Live:</p>
+      <h2><code>Typst</code> and <code>TypstText</code></h2>
+      <p><strong>Typst</strong> compiles math and text with modern syntax and instant speed, without requiring a TeX Live install:</p>
       <ul>
-        <li><code>Typst("integral_0^oo e^(-x) dif x = 1")</code>: modo matemático directo.</li>
-        <li><code>TypstText("El área es $pi r^2$")</code>: modo documento/texto con matemáticas entre <code>$...$</code>.</li>
-        <li>Usa <code>TransformMatchingShapes(eq1, eq2)</code> o <code>isolate=[...]</code> para animar transiciones algebraicas limpias.</li>
+        <li><code>Typst("integral_0^oo e^(-x) dif x = 1")</code>: direct math mode.</li>
+        <li><code>TypstText("The area is $pi r^2$")</code>: document/text mode with math between <code>$...$</code>.</li>
+        <li>Use <code>TransformMatchingShapes(eq1, eq2)</code> or <code>isolate=[...]</code> to animate clean algebraic transitions.</li>
       </ul>
       <div class="doc-example" data-example-id="example:text-typst-latex"></div>
 
-      <h2>Matrices y Números Dinámicos</h2>
-      <p><code>Matrix</code>, <code>IntegerMatrix</code> y <code>DecimalMatrix</code> construyen matrices alineadas, mientras que <code>DecimalNumber</code> e <code>Integer</code> pueden animarse con <code>ChangeDecimalToValue</code> o actualizarse con updaters:</p>
-      <div class="doc-example" data-example-id="example:matrices-y-numeros"></div>
+      <h2>Matrices and Dynamic Numbers</h2>
+      <p><code>Matrix</code>, <code>IntegerMatrix</code> and <code>DecimalMatrix</code> build aligned matrices, while <code>DecimalNumber</code> and <code>Integer</code> can be animated with <code>ChangeDecimalToValue</code> or updated with updaters:</p>
+      <div class="doc-example" data-example-id="example:matrices-and-numbers"></div>
     `,
   },
   {
     id: "coords-plots",
-    title: "Gráficos y Campos",
+    title: "Graphs and Fields",
     html: `
-      <h1>Coordenadas, Gráficos y Campos Vectoriales</h1>
+      <h1>Coordinates, Graphs and Vector Fields</h1>
 
-      <h2><code>Axes</code>, <code>NumberLine</code> y <code>NumberPlane</code></h2>
+      <h2><code>Axes</code>, <code>NumberLine</code> and <code>NumberPlane</code></h2>
       <ul>
-        <li><code>axes.c2p(x, y)</code> (<code>coords_to_point</code>) y <code>axes.p2c(punto)</code> convierten entre coordenadas matemáticas y espacio de pantalla.</li>
-        <li><code>axes.get_graph(func, x_range=..., color=...)</code> grafica funciones suaves adaptativas.</li>
-        <li><code>axes.get_area_under_graph(...)</code> y <code>axes.get_riemann_rectangles(...)</code> visualizan integrales.</li>
-        <li><code>axes.add_coordinate_labels()</code> añade etiquetas numéricas a los ejes.</li>
+        <li><code>axes.c2p(x, y)</code> (<code>coords_to_point</code>) and <code>axes.p2c(point)</code> convert between math coordinates and screen space.</li>
+        <li><code>axes.get_graph(func, x_range=..., color=...)</code> plots smooth adaptive functions.</li>
+        <li><code>axes.get_area_under_graph(...)</code> and <code>axes.get_riemann_rectangles(...)</code> visualize integrals.</li>
+        <li><code>axes.add_coordinate_labels()</code> adds numeric labels to the axes.</li>
       </ul>
-      <div class="doc-example" data-example-id="example:coords-axes-graficos"></div>
+      <div class="doc-example" data-example-id="example:coords-axes-graphs"></div>
 
-      <h2><code>VectorField</code> y <code>AnimatedStreamLines</code></h2>
-      <p>Visualiza ecuaciones diferenciales y campos vectoriales con flechas coloreadas por magnitud y líneas de flujo animadas:</p>
+      <h2><code>VectorField</code> and <code>AnimatedStreamLines</code></h2>
+      <p>Visualize differential equations and vector fields with arrows colored by magnitude and animated stream lines:</p>
       <div class="doc-example" data-example-id="example:coords-vector-field"></div>
     `,
   },
   {
     id: "animations-updaters",
-    title: "Animaciones y Updaters",
+    title: "Animations and Updaters",
     html: `
-      <h1>Animaciones, Rate Functions y Updaters</h1>
+      <h1>Animations, Rate Functions and Updaters</h1>
 
-      <h2>Principales Animaciones</h2>
+      <h2>Main Animations</h2>
       <ul>
-        <li><strong>Creación / Salida:</strong> <code>ShowCreation</code>, <code>Write</code>, <code>DrawBorderThenFill</code>, <code>FadeIn</code>, <code>FadeOut</code>, <code>GrowFromCenter</code>, <code>GrowArrow</code>, <code>SpinInFromNothing</code>.</li>
-        <li><strong>Transformación:</strong> <code>Transform</code>, <code>ReplacementTransform</code>, <code>TransformFromCopy</code>, <code>TransformMatchingShapes</code>, <code>TransformMatchingTex</code>, <code>MoveToTarget</code>.</li>
-        <li><strong>Énfasis:</strong> <code>Indicate</code>, <code>Flash</code>, <code>CircleIndicate</code>, <code>FocusOn</code>, <code>Wiggle</code>, <code>Circumscribe</code>, <code>ApplyWave</code>, <code>ShowPassingFlash</code>.</li>
-        <li><strong>Composición:</strong> <code>AnimationGroup</code>, <code>LaggedStart</code>, <code>LaggedStartMap</code>, <code>Succession</code>.</li>
-        <li><strong>Sintaxis <code>.animate</code>:</strong> encadena cualquier transformación (<code>mob.animate.shift(RIGHT).scale(1.5).set_color(RED)</code>) y configura argumentos por animación con <code>.set_anim_args(rate_func=..., run_time=...)</code>.</li>
+        <li><strong>Creation / Exit:</strong> <code>ShowCreation</code>, <code>Write</code>, <code>DrawBorderThenFill</code>, <code>FadeIn</code>, <code>FadeOut</code>, <code>GrowFromCenter</code>, <code>GrowArrow</code>, <code>SpinInFromNothing</code>.</li>
+        <li><strong>Transformation:</strong> <code>Transform</code>, <code>ReplacementTransform</code>, <code>TransformFromCopy</code>, <code>TransformMatchingShapes</code>, <code>TransformMatchingTex</code>, <code>MoveToTarget</code>.</li>
+        <li><strong>Emphasis:</strong> <code>Indicate</code>, <code>Flash</code>, <code>CircleIndicate</code>, <code>FocusOn</code>, <code>Wiggle</code>, <code>Circumscribe</code>, <code>ApplyWave</code>, <code>ShowPassingFlash</code>.</li>
+        <li><strong>Composition:</strong> <code>AnimationGroup</code>, <code>LaggedStart</code>, <code>LaggedStartMap</code>, <code>Succession</code>.</li>
+        <li><strong><code>.animate</code> syntax:</strong> chain any transformation (<code>mob.animate.shift(RIGHT).scale(1.5).set_color(RED)</code>) and set per-animation arguments with <code>.set_anim_args(rate_func=..., run_time=...)</code>.</li>
       </ul>
-      <div class="doc-example" data-example-id="example:animations-composicion"></div>
+      <div class="doc-example" data-example-id="example:animations-composition"></div>
 
-      <h2>Updaters, <code>ValueTracker</code> y <code>TracedPath</code></h2>
-      <p>Los updaters recalcularán propiedades cada frame: usa <code>add_updater(fn)</code>, <code>always(mob.metodo, ...)</code>, <code>always_redraw(lambda: ...)</code> y <code>TracedPath(punto_fn)</code> para construir simulaciones matemáticas vivas:</p>
-      <div class="doc-example" data-example-id="example:updaters-reactivos"></div>
+      <h2>Updaters, <code>ValueTracker</code> and <code>TracedPath</code></h2>
+      <p>Updaters recompute properties every frame: use <code>add_updater(fn)</code>, <code>always(mob.method, ...)</code>, <code>always_redraw(lambda: ...)</code> and <code>TracedPath(point_fn)</code> to build live math simulations:</p>
+      <div class="doc-example" data-example-id="example:updaters-reactive"></div>
     `,
   },
   {
     id: "media-images-video",
-    title: "Imágenes, SVG y Video",
+    title: "Images, SVG and Video",
     html: `
-      <h1>Imágenes, SVG, Video y Sprites</h1>
+      <h1>Images, SVG, Video and Sprites</h1>
 
-      <h2><code>ImageMobject</code> y <code>SVGMobject</code></h2>
-      <p>Carga imágenes raster (<code>.png</code>, <code>.jpg</code>, <code>.webp</code>) con <code>ImageMobject("ruta")</code> y gráficos vectoriales editables con <code>SVGMobject("ruta.svg")</code>. Este ejemplo incluye sus propios archivos <code>assets/logo.svg</code> y <code>assets/gradient.png</code> dentro del proyecto:</p>
+      <h2><code>ImageMobject</code> and <code>SVGMobject</code></h2>
+      <p>Load raster images (<code>.png</code>, <code>.jpg</code>, <code>.webp</code>) with <code>ImageMobject("path")</code> and editable vector graphics with <code>SVGMobject("path.svg")</code>. This example includes its own <code>assets/logo.svg</code> and <code>assets/gradient.png</code> files inside the project:</p>
       <div class="doc-example" data-example-id="example:media-image-svg"></div>
 
-      <h2><code>VideoMobject</code> y Escenas Anidadas (<code>from_scene</code>)</h2>
-      <p><code>VideoMobject("clip.mp4")</code> reproduce videos directamente en la escena con control de velocidad y audio. Además, <code>VideoMobject.from_scene(OtraEscena)</code> te permite incrustar una escena ManimGL completa (incluso interactiva) como un objeto dentro de otra escena:</p>
+      <h2><code>VideoMobject</code> and Nested Scenes (<code>from_scene</code>)</h2>
+      <p><code>VideoMobject("clip.mp4")</code> plays videos directly in the scene with speed and audio control. In addition, <code>VideoMobject.from_scene(OtherScene)</code> lets you embed a complete ManimGL scene (even an interactive one) as an object inside another scene:</p>
       <div class="doc-example" data-example-id="example:media-video-from-scene"></div>
     `,
   },
   {
     id: "vfx-postprocess",
-    title: "VFX y Post-procesado",
+    title: "VFX and Post-processing",
     html: `
-      <h1>VFX y Post-procesado en GPU</h1>
-      <p>El pipeline de post-procesado ejecuta pases de shader directamente en WebGPU por mobject, por grupo o sobre toda la cámara/frame, con ordenamiento automático por DAG 2D para agrupar efectos sin alterar la oclusión visual.</p>
+      <h1>GPU VFX and Post-processing</h1>
+      <p>The post-processing pipeline runs shader passes directly in WebGPU per mobject, per group or over the whole camera/frame, with automatic 2D DAG ordering to batch effects without changing visual occlusion.</p>
 
-      <h2>Efectos integrados (<code>vfx_presets</code>)</h2>
+      <h2>Built-in effects (<code>vfx_presets</code>)</h2>
       <ul>
-        <li><code>set_glow(radius=30, intensity=1.5, threshold=0.0, color=None)</code>: resplandor / bloom.</li>
-        <li><code>set_gaussian_blur(radius=12, downscale=1.0)</code>: desenfoque gaussiano separable.</li>
-        <li><code>set_drop_shadow(offset=(6, -6), radius=12, opacity=0.75, color=None)</code>: sombra paralela.</li>
-        <li><code>set_vignette(radius=0.5, softness=0.45, intensity=0.7)</code>: viñeteado cinematográfico.</li>
-        <li><code>set_grain(intensity=0.08, speed=24.0, colored=False)</code>: grano de película animado.</li>
-        <li><code>set_glitch(intensity=0.6, speed=8.0, slice_height=16.0)</code>: distorsión glitch.</li>
-        <li><code>set_chromatic_aberration(offset=0.02)</code>: aberración cromática RGB.</li>
-        <li><code>set_liquid_glass(...)</code>: refracción estilo cristal líquido.</li>
-        <li><code>set_mask(mask, invert=False, mode="intersect"|"subtract")</code>: enmascarado GPU dinámico.</li>
-        <li><code>CustomVFX(wgsl_body, ...)</code>: escribe tu propio efecto WGSL personalizado.</li>
+        <li><code>set_glow(radius=30, intensity=1.5, threshold=0.0, color=None)</code>: glow / bloom.</li>
+        <li><code>set_gaussian_blur(radius=12, downscale=1.0)</code>: separable Gaussian blur.</li>
+        <li><code>set_drop_shadow(offset=(6, -6), radius=12, opacity=0.75, color=None)</code>: drop shadow.</li>
+        <li><code>set_vignette(radius=0.5, softness=0.45, intensity=0.7)</code>: cinematic vignette.</li>
+        <li><code>set_grain(intensity=0.08, speed=24.0, colored=False)</code>: animated film grain.</li>
+        <li><code>set_glitch(intensity=0.6, speed=8.0, slice_height=16.0)</code>: glitch distortion.</li>
+        <li><code>set_chromatic_aberration(offset=0.02)</code>: RGB chromatic aberration.</li>
+        <li><code>set_liquid_glass(...)</code>: liquid-glass style refraction.</li>
+        <li><code>set_mask(mask, invert=False, mode="intersect"|"subtract")</code>: dynamic GPU masking.</li>
+        <li><code>CustomVFX(wgsl_body, ...)</code>: write your own custom WGSL effect.</li>
       </ul>
 
-      <h2>Ejemplo: Glow, Drop Shadow, Vignette y Grain</h2>
+      <h2>Example: Glow, Drop Shadow, Vignette and Grain</h2>
       <div class="doc-example" data-example-id="example:vfx-presets"></div>
 
-      <h2>Ejemplo: Máscaras GPU dinámicas</h2>
-      <div class="doc-example" data-example-id="example:vfx-mask-y-custom"></div>
+      <h2>Example: Dynamic GPU masks</h2>
+      <div class="doc-example" data-example-id="example:vfx-mask-and-custom"></div>
     `,
   },
   {
     id: "3d-pbr-cinematography",
-    title: "3D, PBR y Cinematografía",
+    title: "3D, PBR and Cinematography",
     html: `
-      <h1>3D PBR, Luces, Modelos y Cinematografía</h1>
+      <h1>3D PBR, Lights, Models and Cinematography</h1>
 
-      <h2>Modelos 3D (<code>.glb</code>, <code>.gltf</code>, <code>.obj</code>, <code>.ply</code>, <code>.stl</code>) y <code>Mesh3D</code></h2>
-      <p>Usa <code>load_model("ruta.glb")</code> o <code>load_model("ruta.obj")</code> para cargar mallas 3D con materiales físicamente basados (<code>PBRMaterial</code>: <code>color</code>, <code>metallic</code>, <code>roughness</code>, <code>emissive</code>, <code>texture</code>, <code>bump</code>, <code>normal_map</code>), iluminación dinámica (<code>PointLight</code>, <code>DirectionalLight</code>, <code>SpotLight</code>, <code>AmbientLight</code>), sombras proyectadas (<code>cast_shadows=True</code>, <code>set_shadow_map_size</code>) y mapas de entorno (<code>set_environment</code>).</p>
-      <p>Este ejemplo incluye un modelo real <code>assets/pyramid.obj</code> en su árbol de archivos:</p>
+      <h2>3D Models (<code>.glb</code>, <code>.gltf</code>, <code>.obj</code>, <code>.ply</code>, <code>.stl</code>) and <code>Mesh3D</code></h2>
+      <p>Use <code>load_model("path.glb")</code> or <code>load_model("path.obj")</code> to load 3D meshes with physically based materials (<code>PBRMaterial</code>: <code>color</code>, <code>metallic</code>, <code>roughness</code>, <code>emissive</code>, <code>texture</code>, <code>bump</code>, <code>normal_map</code>), dynamic lighting (<code>PointLight</code>, <code>DirectionalLight</code>, <code>SpotLight</code>, <code>AmbientLight</code>), cast shadows (<code>cast_shadows=True</code>, <code>set_shadow_map_size</code>) and environment maps (<code>set_environment</code>).</p>
+      <p>This example includes a real <code>assets/pyramid.obj</code> model in its file tree:</p>
       <div class="doc-example" data-example-id="example:3d-mesh-pbr-obj"></div>
 
-      <h2>Superficies Paramétricas 3D</h2>
-      <p>Construye superficies analíticas con <code>ParametricSurface</code>, <code>Sphere</code>, <code>Cube</code>, <code>Cylinder</code>, <code>Cone</code>, <code>Torus</code> y mallas wireframe con <code>SurfaceMesh</code>:</p>
-      <div class="doc-example" data-example-id="example:3d-superficies"></div>
+      <h2>3D Parametric Surfaces</h2>
+      <p>Build analytic surfaces with <code>ParametricSurface</code>, <code>Sphere</code>, <code>Cube</code>, <code>Cylinder</code>, <code>Cone</code>, <code>Torus</code> and wireframe meshes with <code>SurfaceMesh</code>:</p>
+      <div class="doc-example" data-example-id="example:3d-surfaces"></div>
 
-      <h2>Cámara 3D y Cinematografía</h2>
-      <p>ManimGL incluye un sistema completo de cámara cinematográfica (<code>manimlib.camera.cinematography</code>) integrado directamente en <code>self.frame</code> y en la tubería de post-proceso:</p>
+      <h2>3D Camera and Cinematography</h2>
+      <p>ManimGL includes a complete cinematic camera system (<code>manimlib.camera.cinematography</code>) built directly into <code>self.frame</code> and the post-processing pipeline:</p>
       <ul>
-        <li><strong>Orientación y HUD:</strong> <code>self.frame.reorient(theta, phi, gamma)</code> (en grados), <code>increment_theta</code>, <code>increment_phi</code>, <code>increment_gamma</code>, y <code>mob.fix_in_frame()</code> para fijar texto o overlays en pantalla.</li>
-        <li><strong>Apuntar (<code>look_at</code>):</strong> <code>self.frame.look_at(target, up=OUT)</code> o animado con <code>self.play(self.frame.animate.look_at(objetivo))</code>. Gira la cámara desde su posición actual para apuntar a un punto 3D o a un <code>Mobject</code>, manteniendo <code>up</code> vertical.</li>
-        <li><strong>Seguimiento suave (<code>follow</code> / <code>stop_following</code>):</strong> <code>self.frame.follow(mobject, lag=0.3, offset=(0, 0, 0))</code> mantiene el centro de la cámara siguiendo al objeto con un retardo suave e independiente de los FPS (<code>lag=0</code> sigue instantáneamente; valores mayores dan un seguimiento más suelto). Detenlo en cualquier momento con <code>self.frame.stop_following()</code>.</li>
-        <li><strong>Trayectorias por keyframes (<code>CameraPath</code> y <code>KeyframePath</code>):</strong>
+        <li><strong>Orientation and HUD:</strong> <code>self.frame.reorient(theta, phi, gamma)</code> (in degrees), <code>increment_theta</code>, <code>increment_phi</code>, <code>increment_gamma</code>, and <code>mob.fix_in_frame()</code> to pin text or overlays to the screen.</li>
+        <li><strong>Aiming (<code>look_at</code>):</strong> <code>self.frame.look_at(target, up=OUT)</code> or animated with <code>self.play(self.frame.animate.look_at(target))</code>. Rotates the camera from its current position to aim at a 3D point or a <code>Mobject</code>, keeping <code>up</code> vertical.</li>
+        <li><strong>Smooth following (<code>follow</code> / <code>stop_following</code>):</strong> <code>self.frame.follow(mobject, lag=0.3, offset=(0, 0, 0))</code> keeps the camera center following the object with a smooth, FPS-independent lag (<code>lag=0</code> follows instantly; larger values give a looser follow). Stop it at any time with <code>self.frame.stop_following()</code>.</li>
+        <li><strong>Keyframe paths (<code>CameraPath</code> and <code>KeyframePath</code>):</strong>
           <ul>
-            <li><code>CameraPath(self.frame, [(t, centro, (theta, phi, gamma), height), ...], run_time=None)</code> lleva la cámara suavemente por una lista de keyframes usando splines de Hermite (sin sobreimpulso ni frenazos) y SLERP para rotaciones. Orientación o altura pueden ser <code>None</code> para mantener su valor actual.</li>
-            <li><code>KeyframePath(mobject, [(t, punto), ...], run_time=None)</code> mueve cualquier <code>Mobject</code> con la misma interpolación suave.</li>
+            <li><code>CameraPath(self.frame, [(t, center, (theta, phi, gamma), height), ...], run_time=None)</code> moves the camera smoothly through a list of keyframes using Hermite splines (no overshoot or abrupt stops) and SLERP for rotations. Orientation or height can be <code>None</code> to keep their current value.</li>
+            <li><code>KeyframePath(mobject, [(t, point), ...], run_time=None)</code> moves any <code>Mobject</code> with the same smooth interpolation.</li>
           </ul>
         </li>
-        <li><strong>Óptica y atmósfera (Post-Proceso):</strong>
+        <li><strong>Optics and atmosphere (Post-processing):</strong>
           <ul>
-            <li><code>self.camera.add_vfx(DepthOfField(focus=objeto_o_distancia, aperture=1.2, max_radius=14.0))</code>: profundidad de campo basada en el <em>depth buffer</em> (si <code>focus</code> es un <code>Mobject</code>, el enfoque lo sigue automáticamente).</li>
-            <li><code>self.camera.add_vfx(Haze(color="#c9d6e3", density=0.0012, falloff=120.0, reach=6000.0))</code>: neblina atmosférica con caída por distancia y altura.</li>
-            <li><code>self.camera.add_vfx(RotationalBlur(source, shutter=0.5))</code>: desenfoque de movimiento rotacional.</li>
+            <li><code>self.camera.add_vfx(DepthOfField(focus=object_or_distance, aperture=1.2, max_radius=14.0))</code>: depth of field based on the <em>depth buffer</em> (if <code>focus</code> is a <code>Mobject</code>, the focus tracks it automatically).</li>
+            <li><code>self.camera.add_vfx(Haze(color="#c9d6e3", density=0.0012, falloff=120.0, reach=6000.0))</code>: atmospheric haze with distance and height falloff.</li>
+            <li><code>self.camera.add_vfx(RotationalBlur(source, shutter=0.5))</code>: rotational motion blur.</li>
           </ul>
         </li>
       </ul>
@@ -418,43 +418,43 @@ export const DOCS_SECTIONS = [
   },
   {
     id: "audio-interactivity-timeline",
-    title: "Audio, Interactividad y Timeline",
+    title: "Audio, Interactivity and Timeline",
     html: `
-      <h1>Audio, Interactividad y Timeline Navegable</h1>
+      <h1>Audio, Interactivity and Navigable Timeline</h1>
 
-      <h2>Audio, <code>Sound</code>, <code>SoundClip</code>, SFX y Whisper</h2>
+      <h2>Audio, <code>Sound</code>, <code>SoundClip</code>, SFX and Whisper</h2>
       <ul>
-        <li><code>self.add_sound(sound_o_ruta, time_offset=0, gain=0)</code> reproduce y mezcla audio tanto en vivo como al exportar.</li>
-        <li><code>Sound</code> permite sintetizar y procesar audio procedural en memoria: <code>Sound.tone(freq, duration)</code> (acepta barridos de frecuencia como <code>(300, 680)</code>), <code>Sound.noise(duration, color="pink")</code>, <code>envelope</code>, <code>fade_in</code>/<code>fade_out</code>, <code>bandpass</code>/<code>lowpass</code>/<code>highpass</code>, <code>reverb</code>, <code>echo</code>, <code>pan</code>, <code>mix</code> y <code>then</code>.</li>
-        <li><strong>Biblioteca de SFX:</strong> registra efectos por nombre con <code>register_sfx("pop", sonido)</code> o carpetas enteras con <code>add_sfx_directory("sfx")</code>, y dispáralos con <code>self.add_sfx("pop", time_offset=0, gain=0)</code>.</li>
-        <li><code>SoundClip</code> representa clips en la línea de tiempo con soporte para transcripción y sincronización por palabra (<code>wait_for_word</code>).</li>
-        <li><code>Transcript</code> + <code>wait_for_word("palabra")</code> (con <code>faster-whisper</code>) y <code>Subtitles</code> sincronizan animaciones y subtítulos palabra por palabra con tu narración.</li>
+        <li><code>self.add_sound(sound_or_path, time_offset=0, gain=0)</code> plays and mixes audio both live and on export.</li>
+        <li><code>Sound</code> lets you synthesize and process procedural audio in memory: <code>Sound.tone(freq, duration)</code> (accepts frequency sweeps like <code>(300, 680)</code>), <code>Sound.noise(duration, color="pink")</code>, <code>envelope</code>, <code>fade_in</code>/<code>fade_out</code>, <code>bandpass</code>/<code>lowpass</code>/<code>highpass</code>, <code>reverb</code>, <code>echo</code>, <code>pan</code>, <code>mix</code> and <code>then</code>.</li>
+        <li><strong>SFX library:</strong> register effects by name with <code>register_sfx("pop", sound)</code> or whole folders with <code>add_sfx_directory("sfx")</code>, and trigger them with <code>self.add_sfx("pop", time_offset=0, gain=0)</code>.</li>
+        <li><code>SoundClip</code> represents clips on the timeline with support for transcription and per-word sync (<code>wait_for_word</code>).</li>
+        <li><code>Transcript</code> + <code>wait_for_word("word")</code> (with <code>faster-whisper</code>) and <code>Subtitles</code> sync animations and subtitles word by word with your narration.</li>
       </ul>
       <div class="doc-example" data-example-id="example:audio-sfx"></div>
 
-      <h2>Interactividad (Mouse, Scroll y Teclado)</h2>
-      <p>Sobrescribe <code>on_mouse_press</code>, <code>on_mouse_drag</code>, <code>on_mouse_release</code>, <code>on_mouse_motion</code>, <code>on_mouse_scroll</code>, <code>on_key_press</code> y <code>on_key_release</code> en tu <code>Scene</code>, o usa los controles interactivos (<code>Button</code>, <code>Checkbox</code>, <code>LinearNumberSlider</code>, <code>ColorSliders</code>, <code>Textbox</code>, <code>ControlPanel</code>):</p>
-      <div class="doc-example" data-example-id="example:interactividad-mouse-scroll"></div>
+      <h2>Interactivity (Mouse, Scroll and Keyboard)</h2>
+      <p>Override <code>on_mouse_press</code>, <code>on_mouse_drag</code>, <code>on_mouse_release</code>, <code>on_mouse_motion</code>, <code>on_mouse_scroll</code>, <code>on_key_press</code> and <code>on_key_release</code> in your <code>Scene</code>, or use the interactive controls (<code>Button</code>, <code>Checkbox</code>, <code>LinearNumberSlider</code>, <code>ColorSliders</code>, <code>Textbox</code>, <code>ControlPanel</code>):</p>
+      <div class="doc-example" data-example-id="example:interactivity-mouse-scroll"></div>
 
-      <h2>Timeline Navegable y Capítulos</h2>
-      <p>Cada <code>self.play(..., name="...")</code> y <code>self.wait(..., name="...")</code> registra un capítulo en la línea de tiempo interactiva vinculada a su línea de código. Pulsa <code>p</code> sobre el canvas para explorar el pasado, saltar entre capítulos con <code>Ctrl+←/→</code>, marcar tramos con <code>[</code>/<code>]</code> o grabar interacciones con <code>Shift+R</code>:</p>
-      <div class="doc-example" data-example-id="example:timeline-capitulos"></div>
+      <h2>Navigable Timeline and Chapters</h2>
+      <p>Every <code>self.play(..., name="...")</code> and <code>self.wait(..., name="...")</code> registers a chapter in the interactive timeline, linked to its line of code. Press <code>p</code> on the canvas to explore the past, jump between chapters with <code>Ctrl+←/→</code>, mark ranges with <code>[</code>/<code>]</code> or record interactions with <code>Shift+R</code>:</p>
+      <div class="doc-example" data-example-id="example:timeline-chapters"></div>
 
-      <h2><code>SceneTask</code>: Animaciones en Segundo Plano y Eventos Programados</h2>
-      <p><code>SceneTask</code> (<code>manimlib.scene.scene_task</code>) es el mecanismo de concurrencia determinista sobre el reloj de la escena (<code>scene.time</code>). Todas las tareas activas viven en <code>self.tasks</code> y avanzan automáticamente en cada fotograma de <code>play()</code>, <code>wait()</code> y durante pausas interactivas.</p>
-      <h3>¿Dónde se usa <code>SceneTask</code> en ManimGL?</h3>
+      <h2><code>SceneTask</code>: Background Animations and Scheduled Events</h2>
+      <p><code>SceneTask</code> (<code>manimlib.scene.scene_task</code>) is the deterministic concurrency mechanism driven by the scene clock (<code>scene.time</code>). All active tasks live in <code>self.tasks</code> and advance automatically on every frame of <code>play()</code>, <code>wait()</code> and during interactive pauses.</p>
+      <h3>Where is <code>SceneTask</code> used in ManimGL?</h3>
       <ul>
-        <li><strong><code>self.play_background(*anims, run_time=..., rate_func=..., at=...)</code> → <code>BackgroundAnimation(SceneTask)</code>:</strong> reproduce animaciones en paralelo sin bloquear <code>construct()</code>. Devuelve la tarea con control directo:
+        <li><strong><code>self.play_background(*anims, run_time=..., rate_func=..., at=...)</code> → <code>BackgroundAnimation(SceneTask)</code>:</strong> plays animations in parallel without blocking <code>construct()</code>. Returns the task for direct control:
           <ul>
-            <li><code>tarea.wait()</code>: espera en <code>construct()</code> hasta que la animación de fondo termine (<code>tarea.end</code>).</li>
-            <li><code>tarea.finish()</code>: salta inmediatamente al estado final de la animación y la limpia de la escena.</li>
-            <li><code>tarea.cancel()</code>: la detiene exactamente donde está (conservando lo que ya animó).</li>
+            <li><code>task.wait()</code>: waits in <code>construct()</code> until the background animation finishes (<code>task.end</code>).</li>
+            <li><code>task.finish()</code>: jumps immediately to the animation's final state and removes it from the scene.</li>
+            <li><code>task.cancel()</code>: stops it exactly where it is (keeping what has already animated).</li>
           </ul>
         </li>
-        <li><strong><code>self.schedule(tiempo, funcion)</code> → <code>ScheduledCall(SceneTask)</code>:</strong> ejecuta <code>funcion()</code> exactamente en el instante <code>tiempo</code> del reloj (por ejemplo <code>voice.at("palabra")</code> de una narración transcrita con Whisper, o <code>self.get_time() + 1.5</code>). Mientras corre el callback, <code>scene.time</code> marca ese instante exacto (ideal para disparar <code>add_sfx</code>, <code>add</code>, <code>remove</code> o <code>play_background</code> sincronizados al sample). <em>Nota:</em> no llames <code>self.play()</code> ni <code>self.wait()</code> dentro del callback; usa <code>self.play_background()</code>.</li>
-        <li><strong>Grabación interactiva (<code>RecordingTrack(SceneTask)</code>):</strong> en <code>manimlib.scene.recording</code>, las pistas de cámara y mobjects grabadas desde la ventana se reproducen como <code>SceneTask</code> sincronizadas con el reloj.</li>
-        <li><strong>Timeline navegable (<code>manimlib.scene.timeline</code>):</strong> el timeline guarda y restaura las firmas y estados de <code>self.tasks</code> para que al retroceder o saltar de capítulo las tareas activas vuelvan exactamente a su estado correspondiente.</li>
-        <li><strong>Subclases personalizadas:</strong> hereda de <code>SceneTask</code>, define <code>@property def end</code> y <code>advance(self, time)</code>, y regístrala con <code>self.tasks.append(mi_tarea)</code>.</li>
+        <li><strong><code>self.schedule(time, function)</code> → <code>ScheduledCall(SceneTask)</code>:</strong> runs <code>function()</code> at exactly the instant <code>time</code> on the clock (for example <code>voice.at("word")</code> from a narration transcribed with Whisper, or <code>self.get_time() + 1.5</code>). While the callback runs, <code>scene.time</code> reads that exact instant (ideal for triggering sample-accurate <code>add_sfx</code>, <code>add</code>, <code>remove</code> or <code>play_background</code>). <em>Note:</em> don't call <code>self.play()</code> or <code>self.wait()</code> inside the callback; use <code>self.play_background()</code>.</li>
+        <li><strong>Interactive recording (<code>RecordingTrack(SceneTask)</code>):</strong> in <code>manimlib.scene.recording</code>, camera and mobject tracks recorded from the window are played back as <code>SceneTask</code>s synced to the clock.</li>
+        <li><strong>Navigable timeline (<code>manimlib.scene.timeline</code>):</strong> the timeline saves and restores the signatures and states of <code>self.tasks</code> so that when you rewind or jump chapters, active tasks return exactly to their corresponding state.</li>
+        <li><strong>Custom subclasses:</strong> inherit from <code>SceneTask</code>, define <code>@property def end</code> and <code>advance(self, time)</code>, and register it with <code>self.tasks.append(my_task)</code>.</li>
       </ul>
       <div class="doc-example" data-example-id="example:scene-task-background"></div>
       <div class="doc-example" data-example-id="example:scene-task-custom"></div>
@@ -462,23 +462,23 @@ export const DOCS_SECTIONS = [
   },
   {
     id: "whats-new",
-    title: "Novedades vs 3b1b/manim",
+    title: "What's New vs 3b1b/manim",
     html: `
-      <h1>Novedades frente a <code>3b1b/manim</code></h1>
-      <p>Tanto <a href="https://github.com/3b1b/manim" target="_blank" rel="noopener noreferrer">3b1b/manim</a> como este fork (<a href="https://github.com/MathItYT/manimgl" target="_blank" rel="noopener noreferrer">MathItYT/manimgl</a>) comparten el motor moderno sobre <strong>WebGPU (<code>wgpu</code> + WGSL)</strong>, <code>VideoMobject</code> y exportación SVG. Sobre esa base verificada, <code>MathItYT/manimgl</code> agrega:</p>
+      <h1>What's New Compared to <code>3b1b/manim</code></h1>
+      <p>Both <a href="https://github.com/3b1b/manim" target="_blank" rel="noopener noreferrer">3b1b/manim</a> and this fork (<a href="https://github.com/MathItYT/manimgl" target="_blank" rel="noopener noreferrer">MathItYT/manimgl</a>) share the modern engine built on <strong>WebGPU (<code>wgpu</code> + WGSL)</strong>, <code>VideoMobject</code> and SVG export. On top of that verified foundation, <code>MathItYT/manimgl</code> adds:</p>
 
       <table>
         <thead>
-          <tr><th>Área</th><th><code>3b1b/manim</code> (upstream)</th><th><code>MathItYT/manimgl</code> (este editor)</th></tr>
+          <tr><th>Area</th><th><code>3b1b/manim</code> (upstream)</th><th><code>MathItYT/manimgl</code> (this editor)</th></tr>
         </thead>
         <tbody>
-          <tr><td><strong>WebGPU + Rust + Navegador</strong></td><td>WebGPU (<code>wgpu</code> + WGSL) en escritorio</td><td>Mismo motor WebGPU + ejecución completa en <strong>navegador (Pyodide/WebGPU)</strong> y módulo nativo en <strong>Rust</strong> (<code>manimlib_native</code>)</td></tr>
-          <tr><td><strong>VFX y Post-procesado GPU</strong></td><td>No incluye pipeline VFX</td><td>Pipeline GPU completo (<code>post_process.py</code>, <code>vfx_presets.py</code>): Glow, Gaussian Blur, Drop Shadow, Vignette, Grain, Glitch, Chromatic Aberration, Liquid Glass, Máscaras, <code>CustomVFX</code> y ordenamiento DAG 2D</td></tr>
-          <tr><td><strong>Tipografía</strong></td><td>LaTeX + Pango</td><td>Añade <strong>Typst nativo</strong> (<code>Typst</code>, <code>TypstText</code>), parser SVG rápido y caché de paths (<code>path_cache.py</code>, <code>svg_parse.py</code>)</td></tr>
-          <tr><td><strong>3D PBR, Luces y Modelos</strong></td><td><code>Surface</code> y sombreado básico</td><td><code>Mesh3D</code>, <strong>PBRMaterial</strong>, carga directa de <code>.glb/.gltf/.obj/.ply/.stl</code> (<code>load_model</code>), luces, <strong>shadow maps</strong> y mapas de entorno</td></tr>
-          <tr><td><strong>Cinematografía</strong></td><td>Control manual de <code>CameraFrame</code></td><td><code>look_at</code>, <code>follow</code>/<code>stop_following</code>, <code>CameraPath</code>, <code>KeyframePath</code>, <code>DepthOfField</code>, <code>Haze</code> y <code>RotationalBlur</code></td></tr>
-          <tr><td><strong>Audio, SFX y Whisper</strong></td><td><code>add_sound</code> básico en exportación</td><td><code>Sound</code> (síntesis y DSP), <code>SoundClip</code>, biblioteca <code>register_sfx</code>/<code>add_sfx</code>, mezcla y reproducción en vivo, transcripción con <code>faster-whisper</code> (<code>Transcript</code>, <code>wait_for_word</code>) y <code>Subtitles</code></td></tr>
-          <tr><td><strong>Timeline y Producción</strong></td><td>Reproducción lineal</td><td><strong>Timeline navegable</strong> (<code>p</code>, capítulos, exportar tramo, borrar futuro), grabación interactiva (<code>Shift+R/M/O</code>), <code>SceneTask</code>, overlay de rendimiento (<code>Shift+P</code>), <code>PresentationScene</code>, picking 2D/3D, render incremental, perfiles de calidad y codificación GPU</td></tr>
+          <tr><td><strong>WebGPU + Rust + Browser</strong></td><td>WebGPU (<code>wgpu</code> + WGSL) on desktop</td><td>Same WebGPU engine + full execution in the <strong>browser (Pyodide/WebGPU)</strong> and a native <strong>Rust</strong> module (<code>manimlib_native</code>)</td></tr>
+          <tr><td><strong>GPU VFX and Post-processing</strong></td><td>No VFX pipeline</td><td>Complete GPU pipeline (<code>post_process.py</code>, <code>vfx_presets.py</code>): Glow, Gaussian Blur, Drop Shadow, Vignette, Grain, Glitch, Chromatic Aberration, Liquid Glass, Masks, <code>CustomVFX</code> and 2D DAG ordering</td></tr>
+          <tr><td><strong>Typography</strong></td><td>LaTeX + Pango</td><td>Adds <strong>native Typst</strong> (<code>Typst</code>, <code>TypstText</code>), a fast SVG parser and path caching (<code>path_cache.py</code>, <code>svg_parse.py</code>)</td></tr>
+          <tr><td><strong>3D PBR, Lights and Models</strong></td><td><code>Surface</code> and basic shading</td><td><code>Mesh3D</code>, <strong>PBRMaterial</strong>, direct loading of <code>.glb/.gltf/.obj/.ply/.stl</code> (<code>load_model</code>), lights, <strong>shadow maps</strong> and environment maps</td></tr>
+          <tr><td><strong>Cinematography</strong></td><td>Manual <code>CameraFrame</code> control</td><td><code>look_at</code>, <code>follow</code>/<code>stop_following</code>, <code>CameraPath</code>, <code>KeyframePath</code>, <code>DepthOfField</code>, <code>Haze</code> and <code>RotationalBlur</code></td></tr>
+          <tr><td><strong>Audio, SFX and Whisper</strong></td><td>Basic <code>add_sound</code> on export</td><td><code>Sound</code> (synthesis and DSP), <code>SoundClip</code>, <code>register_sfx</code>/<code>add_sfx</code> library, live mixing and playback, transcription with <code>faster-whisper</code> (<code>Transcript</code>, <code>wait_for_word</code>) and <code>Subtitles</code></td></tr>
+          <tr><td><strong>Timeline and Production</strong></td><td>Linear playback</td><td><strong>Navigable timeline</strong> (<code>p</code>, chapters, range export, erase future), interactive recording (<code>Shift+R/M/O</code>), <code>SceneTask</code>, performance overlay (<code>Shift+P</code>), <code>PresentationScene</code>, 2D/3D picking, incremental rendering, quality profiles and GPU encoding</td></tr>
         </tbody>
       </table>
     `,

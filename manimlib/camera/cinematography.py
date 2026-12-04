@@ -783,7 +783,7 @@ def Haze(color="#c9d6e3", density: float = 0.0012, falloff: float = 120.0, reach
     return _haze_class_made(color=color, density=density, falloff=falloff, reach=reach)
 
 
-# Ruedas que giran rápido
+# Fast-spinning wheels
 
 MAX_SPINNING = 8
 

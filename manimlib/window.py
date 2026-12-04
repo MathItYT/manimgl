@@ -179,8 +179,8 @@ class Window(object):
             adapter = await wgpu.gpu.request_adapter_async(power_preference="high-performance")
             if adapter is None or adapter is jsnull:
                 raise RuntimeError(
-                    "WebGPU no está disponible en este navegador. "
-                    "Se necesita un navegador compatible con WebGPU para ejecutar ManimGL."
+                    "WebGPU is not available in this browser. "
+                    "A WebGPU-capable browser is required to run ManimGL."
                 )
 
         device = kwargs.pop("device", None)
@@ -197,8 +197,8 @@ class Window(object):
                 device = await adapter.request_device_async()
             if device is None or device is jsnull:
                 raise RuntimeError(
-                    "WebGPU no pudo crear un dispositivo en este navegador. "
-                    "Comprueba que WebGPU esté habilitado y que el dispositivo sea compatible."
+                    "WebGPU could not create a device in this browser. "
+                    "Check that WebGPU is enabled and that the device is supported."
                 )
 
         return cls(canvas_id=canvas_id, adapter=adapter, device=device, **kwargs)

@@ -2,7 +2,7 @@
 What is said in a sound, word by word, with when each word is said, worked out by faster-whisper.
 
     voice = self.add_sound("overview1.wav", voice=True)
-    self.wait_until(voice.at("matemática más densa"))    # when those words begin
+    self.wait_until(voice.at("the densest mathematics"))  # when those words begin
     self.play(Write(title))
 
     self.enable_subtitles()                              # an .srt beside the movie

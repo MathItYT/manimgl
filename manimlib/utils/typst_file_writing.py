@@ -179,7 +179,7 @@ def _native_typst_to_svg(content: str) -> str:
         import typst
     except ImportError:
         raise RuntimeError(
-            "Typst no está instalado. Por favor, instálalo siguiendo las instrucciones en https://typst.app/install"
+            "Typst is not installed. Please install it following the instructions at https://typst.app/install"
         )
     cache_path = _typst_svg_cache_path(content, typst)
     try:
@@ -192,7 +192,7 @@ def _native_typst_to_svg(content: str) -> str:
         if isinstance(res, bytes):
             res = res.decode("utf-8")
     except Exception as e:
-        raise RuntimeError(f"Error de sintaxis en Typst:\n{e}")
+        raise RuntimeError(f"Typst syntax error:\n{e}")
     # Written to a temporary name first, so that a render interrupted halfway, or another
     # one compiling the same content at once, never leaves a partial file to be read back
     try:

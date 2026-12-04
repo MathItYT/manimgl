@@ -33,153 +33,153 @@ f 4//5 1//5 5//5
 `;
 
 export const DOCS_EXAMPLES = {
-  "example:intro-hola-manim": {
-    id: "example:intro-hola-manim",
-    title: "Ejemplo: Hola ManimGL",
+  "example:intro-hello-manim": {
+    id: "example:intro-hello-manim",
+    title: "Example: Hello ManimGL",
     activeFile: "main.py",
     files: [
       {
         path: "main.py",
         content: `from manimlib import *
 
-class HolaManim(Scene):
+class HelloManim(Scene):
     def construct(self):
-        titulo = Typst("f(x) = integral_0^x e^(-t^2) dif t")
-        titulo.scale(1.2).to_edge(UP)
+        title = Typst("f(x) = integral_0^x e^(-t^2) dif t")
+        title.scale(1.2).to_edge(UP)
 
-        circulo = Circle(radius=1.5, color=BLUE)
-        circulo.set_fill(BLUE, opacity=0.35)
+        circle_mob = Circle(radius=1.5, color=BLUE)
+        circle_mob.set_fill(BLUE, opacity=0.35)
 
-        self.play(Write(titulo), ShowCreation(circulo), name="Entrada")
-        self.play(circulo.animate.scale(1.25).set_color(TEAL), name="Escala")
+        self.play(Write(title), ShowCreation(circle_mob), name="Intro")
+        self.play(circle_mob.animate.scale(1.25).set_color(TEAL), name="Scale")
         self.wait(1)
 `,
       },
     ],
   },
 
-  "example:intro-imports-calificados": {
-    id: "example:intro-imports-calificados",
-    title: "Ejemplo: Imports calificados",
+  "example:intro-qualified-imports": {
+    id: "example:intro-qualified-imports",
+    title: "Example: Qualified imports",
     activeFile: "main.py",
     files: [
       {
         path: "main.py",
         content: `import manimlib as ml
 
-class EscenaCalificada(ml.Scene):
+class QualifiedImportsScene(ml.Scene):
     def construct(self):
         formula = ml.Typst("a^2 + b^2 = c^2").scale(1.4)
-        subtitulo = ml.Text("Usando import manimlib as ml", font_size=28)
-        subtitulo.next_to(formula, ml.DOWN, buff=0.5)
+        subtitle = ml.Text("Using import manimlib as ml", font_size=28)
+        subtitle.next_to(formula, ml.DOWN, buff=0.5)
 
         self.play(ml.Write(formula))
-        self.play(ml.FadeIn(subtitulo, shift=ml.UP * 0.2))
+        self.play(ml.FadeIn(subtitle, shift=ml.UP * 0.2))
         self.wait(1)
 `,
       },
     ],
   },
 
-  "example:multifile-modulos": {
-    id: "example:multifile-modulos",
-    title: "Ejemplo: Proyecto multi-archivo",
+  "example:multifile-modules": {
+    id: "example:multifile-modules",
+    title: "Example: Multi-file project",
     activeFile: "main.py",
     files: [
       { path: "utils", kind: "dir" },
       {
-        path: "utils/tarjetas.py",
+        path: "utils/cards.py",
         content: `from manimlib import *
 
-def crear_tarjeta(titulo: str, formula: str, color=BLUE) -> VGroup:
-    fondo = RoundedRectangle(width=4.6, height=2.2, corner_radius=0.2)
-    fondo.set_fill(color, opacity=0.18)
-    fondo.set_stroke(color, width=2.5)
+def make_card(title: str, formula: str, color=BLUE) -> VGroup:
+    backdrop = RoundedRectangle(width=4.6, height=2.2, corner_radius=0.2)
+    backdrop.set_fill(color, opacity=0.18)
+    backdrop.set_stroke(color, width=2.5)
 
-    etiqueta = Text(titulo, font_size=28, color=WHITE)
-    etiqueta.next_to(fondo.get_top(), DOWN, buff=0.25)
+    label = Text(title, font_size=28, color=WHITE)
+    label.next_to(backdrop.get_top(), DOWN, buff=0.25)
 
-    ecuacion = Typst(formula).scale(1.1)
-    ecuacion.next_to(etiqueta, DOWN, buff=0.35)
+    equation = Typst(formula).scale(1.1)
+    equation.next_to(label, DOWN, buff=0.35)
 
-    return VGroup(fondo, etiqueta, ecuacion)
+    return VGroup(backdrop, label, equation)
 `,
       },
       {
         path: "main.py",
         content: `from manimlib import *
-from utils.tarjetas import crear_tarjeta
+from utils.cards import make_card
 
-class ProyectoModular(Scene):
+class ModularProject(Scene):
     def construct(self):
-        t1 = crear_tarjeta("Euler", "e^(i pi) + 1 = 0", BLUE)
-        t2 = crear_tarjeta("Gauss", "integral_(-oo)^oo e^(-x^2) dif x = sqrt(pi)", TEAL)
+        t1 = make_card("Euler", "e^(i pi) + 1 = 0", BLUE)
+        t2 = make_card("Gauss", "integral_(-oo)^oo e^(-x^2) dif x = sqrt(pi)", TEAL)
 
-        grupo = VGroup(t1, t2).arrange(RIGHT, buff=0.7)
-        self.play(LaggedStartMap(FadeIn, grupo, shift=UP * 0.3, lag_ratio=0.3))
+        group = VGroup(t1, t2).arrange(RIGHT, buff=0.7)
+        self.play(LaggedStartMap(FadeIn, group, shift=UP * 0.3, lag_ratio=0.3))
         self.wait(1)
 `,
       },
     ],
   },
 
-  "example:scenes-multiples": {
-    id: "example:scenes-multiples",
-    title: "Ejemplo: Múltiples escenas",
+  "example:scenes-multiple": {
+    id: "example:scenes-multiple",
+    title: "Example: Multiple scenes",
     activeFile: "main.py",
     files: [
       {
         path: "main.py",
         content: `from manimlib import *
 
-class EscenaCirculo(Scene):
+class CircleScene(Scene):
     def construct(self):
         c = Circle(radius=1.8, color=BLUE).set_fill(BLUE, 0.3)
-        self.play(ShowCreation(c), name="Círculo")
+        self.play(ShowCreation(c), name="Circle")
         self.wait(1)
 
-class EscenaEstrella(Scene):
+class StarScene(Scene):
     def construct(self):
-        angulos = np.linspace(0, TAU, 11)[:-1]
-        radios = [2.0 if i % 2 == 0 else 0.85 for i in range(10)]
-        puntos = [r * np.array([np.cos(a), np.sin(a), 0]) for a, r in zip(angulos, radios)]
-        estrella = Polygon(*puntos, color=YELLOW).set_fill(YELLOW, 0.35)
-        self.play(ShowCreation(estrella), name="Estrella")
-        self.play(Rotate(estrella, PI / 2), run_time=1.5)
+        angles = np.linspace(0, TAU, 11)[:-1]
+        radii = [2.0 if i % 2 == 0 else 0.85 for i in range(10)]
+        pts = [r * np.array([np.cos(a), np.sin(a), 0]) for a, r in zip(angles, radii)]
+        star = Polygon(*pts, color=YELLOW).set_fill(YELLOW, 0.35)
+        self.play(ShowCreation(star), name="Star")
+        self.play(Rotate(star, PI / 2), run_time=1.5)
         self.wait(1)
 `,
       },
     ],
   },
 
-  "example:mobjects-layout-geometria": {
-    id: "example:mobjects-layout-geometria",
-    title: "Ejemplo: Geometría y Layout",
+  "example:mobjects-layout-geometry": {
+    id: "example:mobjects-layout-geometry",
+    title: "Example: Geometry and Layout",
     activeFile: "main.py",
     files: [
       {
         path: "main.py",
         content: `from manimlib import *
 
-class GeometriaYLayout(Scene):
+class GeometryAndLayout(Scene):
     def construct(self):
-        figuras = VGroup(
+        shapes = VGroup(
             Circle(radius=0.6),
             Square(side_length=1.1),
             RegularPolygon(n=6, radius=0.65),
             RoundedRectangle(width=1.3, height=0.9, corner_radius=0.2),
         )
-        figuras.set_color_by_gradient(BLUE, TEAL, GREEN, YELLOW)
-        for f in figuras:
+        shapes.set_color_by_gradient(BLUE, TEAL, GREEN, YELLOW)
+        for f in shapes:
             f.set_fill(f.get_color(), opacity=0.35)
-        figuras.arrange(RIGHT, buff=0.6)
+        shapes.arrange(RIGHT, buff=0.6)
 
-        llave = Brace(figuras, DOWN, buff=0.35)
-        texto_llave = llave.get_text("VGroup organizado con arrange()")
-        marco = SurroundingRectangle(figuras, color=WHITE, buff=0.25)
+        brace = Brace(shapes, DOWN, buff=0.35)
+        brace_text = brace.get_text("VGroup laid out with arrange()")
+        frame_box = SurroundingRectangle(shapes, color=WHITE, buff=0.25)
 
-        self.play(LaggedStartMap(GrowFromCenter, figuras, lag_ratio=0.18))
-        self.play(GrowFromCenter(llave), Write(texto_llave), ShowCreation(marco))
+        self.play(LaggedStartMap(GrowFromCenter, shapes, lag_ratio=0.18))
+        self.play(GrowFromCenter(brace), Write(brace_text), ShowCreation(frame_box))
         self.wait(1)
 `,
       },
@@ -188,14 +188,14 @@ class GeometriaYLayout(Scene):
 
   "example:mobjects-boolean-ops": {
     id: "example:mobjects-boolean-ops",
-    title: "Ejemplo: Operaciones Booleanas",
+    title: "Example: Boolean Operations",
     activeFile: "main.py",
     files: [
       {
         path: "main.py",
         content: `from manimlib import *
 
-class OperacionesBooleanas(Scene):
+class BooleanOperations(Scene):
     def construct(self):
         a = Circle(radius=1.1, color=BLUE).shift(LEFT * 0.6)
         b = Circle(radius=1.1, color=RED).shift(RIGHT * 0.6)
@@ -205,7 +205,7 @@ class OperacionesBooleanas(Scene):
         diff = Difference(a, b, color=PURPLE, fill_opacity=0.5).scale(0.6).to_corner(DL, buff=0.9)
         excl = Exclusion(a, b, color=ORANGE, fill_opacity=0.5).scale(0.6).to_corner(DR, buff=0.9)
 
-        etiquetas = VGroup(
+        labels = VGroup(
             Text("Union", font_size=24).next_to(union, DOWN),
             Text("Intersection", font_size=24).next_to(inter, DOWN),
             Text("Difference", font_size=24).next_to(diff, UP),
@@ -214,7 +214,7 @@ class OperacionesBooleanas(Scene):
 
         self.play(
             ShowCreation(VGroup(union, inter, diff, excl)),
-            FadeIn(etiquetas),
+            FadeIn(labels),
             run_time=2,
         )
         self.wait(1)
@@ -225,32 +225,32 @@ class OperacionesBooleanas(Scene):
 
   "example:text-typst-latex": {
     id: "example:text-typst-latex",
-    title: "Ejemplo: Text, MarkupText y Typst",
+    title: "Example: Text, MarkupText and Typst",
     activeFile: "main.py",
     files: [
       {
         path: "main.py",
         content: `from manimlib import *
 
-class TipografiaModerna(Scene):
+class ModernTypography(Scene):
     def construct(self):
-        titulo = Text(
-            "ManimGL soporta Text, MarkupText y Typst",
+        title = Text(
+            "ManimGL supports Text, MarkupText and Typst",
             font_size=34,
             t2c={"Text": BLUE, "MarkupText": GREEN, "Typst": YELLOW},
         ).to_edge(UP)
 
         markup = MarkupText(
-            "Texto con <b>negrita</b>, <i>cursiva</i> y <span color='#38bdf8'>color personalizado</span>",
+            "Text with <b>bold</b>, <i>italics</i> and <span color='#38bdf8'>custom color</span>",
             font_size=28,
-        ).next_to(titulo, DOWN, buff=0.5)
+        ).next_to(title, DOWN, buff=0.5)
 
         eq1 = Typst("sum_(k=1)^n k = (n(n + 1)) / 2").scale(1.25)
         eq2 = Typst("sum_(k=1)^n k^2 = (n(n + 1)(2n + 1)) / 6").scale(1.25)
         eq1.shift(DOWN * 0.4)
         eq2.shift(DOWN * 0.4)
 
-        self.play(Write(titulo))
+        self.play(Write(title))
         self.play(FadeIn(markup, shift=UP * 0.2))
         self.play(Write(eq1))
         self.wait(0.8)
@@ -261,42 +261,42 @@ class TipografiaModerna(Scene):
     ],
   },
 
-  "example:matrices-y-numeros": {
-    id: "example:matrices-y-numeros",
-    title: "Ejemplo: Matrices y Números",
+  "example:matrices-and-numbers": {
+    id: "example:matrices-and-numbers",
+    title: "Example: Matrices and Numbers",
     activeFile: "main.py",
     files: [
       {
         path: "main.py",
         content: `from manimlib import *
 
-class MatricesYNumeros(Scene):
+class MatricesAndNumbers(Scene):
     def construct(self):
         mat = IntegerMatrix([[1, 2, 0], [0, 3, -1], [4, 1, 2]])
         mat.to_edge(LEFT, buff=1.2)
 
-        etiqueta = Text("Determinante:", font_size=30).next_to(mat, RIGHT, buff=0.9)
-        valor = DecimalNumber(0.0, num_decimal_places=2, color=YELLOW)
-        valor.next_to(etiqueta, RIGHT, buff=0.3)
+        label = Text("Determinant:", font_size=30).next_to(mat, RIGHT, buff=0.9)
+        value = DecimalNumber(0.0, num_decimal_places=2, color=YELLOW)
+        value.next_to(label, RIGHT, buff=0.3)
 
-        self.play(Write(mat), FadeIn(etiqueta), FadeIn(valor))
-        self.play(ChangeDecimalToValue(valor, 14.0), run_time=1.8)
+        self.play(Write(mat), FadeIn(label), FadeIn(value))
+        self.play(ChangeDecimalToValue(value, 14.0), run_time=1.8)
         self.wait(1)
 `,
       },
     ],
   },
 
-  "example:coords-axes-graficos": {
-    id: "example:coords-axes-graficos",
-    title: "Ejemplo: Axes, Gráficos y Riemann",
+  "example:coords-axes-graphs": {
+    id: "example:coords-axes-graphs",
+    title: "Example: Axes, Graphs and Riemann",
     activeFile: "main.py",
     files: [
       {
         path: "main.py",
         content: `from manimlib import *
 
-class GraficoConArea(Scene):
+class GraphWithArea(Scene):
     def construct(self):
         axes = Axes(
             x_range=(-3, 3, 1),
@@ -307,14 +307,14 @@ class GraficoConArea(Scene):
         axes.add_coordinate_labels()
 
         f = lambda x: 0.3 * x**2 + 0.6 * np.sin(2 * x) + 0.5
-        curva = axes.get_graph(f, color=YELLOW)
+        curve = axes.get_graph(f, color=YELLOW)
         rects = axes.get_riemann_rectangles(
-            curva, x_range=[-2, 2], dx=0.25, stroke_width=1, fill_opacity=0.55
+            curve, x_range=[-2, 2], dx=0.25, stroke_width=1, fill_opacity=0.55
         )
         formula = Typst("f(x) = 0.3 x^2 + 0.6 sin(2x) + 0.5").to_corner(UR)
 
         self.play(ShowCreation(axes), Write(formula))
-        self.play(ShowCreation(curva), run_time=1.5)
+        self.play(ShowCreation(curve), run_time=1.5)
         self.play(ShowCreation(rects), run_time=1.5)
         self.wait(1)
 `,
@@ -324,14 +324,14 @@ class GraficoConArea(Scene):
 
   "example:coords-vector-field": {
     id: "example:coords-vector-field",
-    title: "Ejemplo: VectorField y StreamLines",
+    title: "Example: VectorField and StreamLines",
     activeFile: "main.py",
     files: [
       {
         path: "main.py",
         content: `from manimlib import *
 
-class CampoVectorial(Scene):
+class VectorFieldDemo(Scene):
     def construct(self):
         plane = NumberPlane()
 
@@ -340,49 +340,49 @@ class CampoVectorial(Scene):
             x, y = coords[..., 0], coords[..., 1]
             return np.stack([np.sin(y), np.cos(x)], axis=-1)
 
-        campo = VectorField(func, plane, density=1.0)
-        lineas = AnimatedStreamLines(
+        field = VectorField(func, plane, density=1.0)
+        lines = AnimatedStreamLines(
             StreamLines(func, plane, density=0.8, n_repeats=1, solution_time=2.5)
         )
 
-        self.add(plane, campo, lineas)
+        self.add(plane, field, lines)
         self.wait(4)
 `,
       },
     ],
   },
 
-  "example:animations-composicion": {
-    id: "example:animations-composicion",
-    title: "Ejemplo: Animaciones y Rate Functions",
+  "example:animations-composition": {
+    id: "example:animations-composition",
+    title: "Example: Animations and Rate Functions",
     activeFile: "main.py",
     files: [
       {
         path: "main.py",
         content: `from manimlib import *
 
-class ComposicionAnimaciones(Scene):
+class AnimationComposition(Scene):
     def construct(self):
-        bolas = VGroup(*[Dot(radius=0.22) for _ in range(5)])
-        bolas.set_color_by_gradient(BLUE, PURPLE, PINK)
-        bolas.arrange(DOWN, buff=0.6).to_edge(LEFT, buff=1.5)
+        balls = VGroup(*[Dot(radius=0.22) for _ in range(5)])
+        balls.set_color_by_gradient(BLUE, PURPLE, PINK)
+        balls.arrange(DOWN, buff=0.6).to_edge(LEFT, buff=1.5)
 
-        curvas = [
+        curves = [
             ("linear", linear),
             ("smooth", smooth),
             ("rush_into", rush_into),
             ("rush_from", rush_from),
             ("there_and_back", there_and_back),
         ]
-        etiquetas = VGroup(*[
-            Text(nombre, font_size=22).next_to(b, LEFT, buff=0.35)
-            for b, (nombre, _) in zip(bolas, curvas)
+        labels = VGroup(*[
+            Text(curve_name, font_size=22).next_to(b, LEFT, buff=0.35)
+            for b, (curve_name, _) in zip(balls, curves)
         ])
 
-        self.add(bolas, etiquetas)
+        self.add(balls, labels)
         self.play(*[
             b.animate.shift(RIGHT * 8).set_anim_args(rate_func=rf, run_time=2.5)
-            for b, (_, rf) in zip(bolas, curvas)
+            for b, (_, rf) in zip(balls, curves)
         ])
         self.wait(1)
 `,
@@ -390,38 +390,38 @@ class ComposicionAnimaciones(Scene):
     ],
   },
 
-  "example:updaters-reactivos": {
-    id: "example:updaters-reactivos",
-    title: "Ejemplo: Updaters, ValueTracker y TracedPath",
+  "example:updaters-reactive": {
+    id: "example:updaters-reactive",
+    title: "Example: Updaters, ValueTracker and TracedPath",
     activeFile: "main.py",
     files: [
       {
         path: "main.py",
         content: `from manimlib import *
 
-class EpicicloReactivo(Scene):
+class ReactiveEpicycle(Scene):
     def construct(self):
         theta = ValueTracker(0.0)
         c1 = Circle(radius=2.0, color=BLUE_E)
 
-        brazo1 = always_redraw(lambda: Line(
+        arm1 = always_redraw(lambda: Line(
             ORIGIN,
             2.0 * np.array([np.cos(theta.get_value()), np.sin(theta.get_value()), 0]),
             color=BLUE,
         ))
-        brazo2 = always_redraw(lambda: Line(
-            brazo1.get_end(),
-            brazo1.get_end() + 0.8 * np.array([
+        arm2 = always_redraw(lambda: Line(
+            arm1.get_end(),
+            arm1.get_end() + 0.8 * np.array([
                 np.cos(3 * theta.get_value()),
                 np.sin(3 * theta.get_value()),
                 0,
             ]),
             color=YELLOW,
         ))
-        punta = always_redraw(lambda: Dot(brazo2.get_end(), color=RED))
-        trazo = TracedPath(punta.get_center, stroke_color=YELLOW, stroke_width=3)
+        tip = always_redraw(lambda: Dot(arm2.get_end(), color=RED))
+        trail = TracedPath(tip.get_center, stroke_color=YELLOW, stroke_width=3)
 
-        self.add(c1, brazo1, brazo2, punta, trazo)
+        self.add(c1, arm1, arm2, tip, trail)
         self.play(theta.animate.set_value(TAU), run_time=4, rate_func=linear)
         self.wait(1)
 `,
@@ -431,7 +431,7 @@ class EpicicloReactivo(Scene):
 
   "example:media-image-svg": {
     id: "example:media-image-svg",
-    title: "Ejemplo: ImageMobject y SVGMobject",
+    title: "Example: ImageMobject and SVGMobject",
     activeFile: "main.py",
     files: [
       { path: "assets", kind: "dir" },
@@ -441,7 +441,7 @@ class EpicicloReactivo(Scene):
         path: "main.py",
         content: `from manimlib import *
 
-class ImagenYSVG(Scene):
+class ImageAndSVG(Scene):
     def construct(self):
         svg = SVGMobject("assets/logo.svg").set_height(3.0).shift(LEFT * 2.5)
         img = ImageMobject("assets/gradient.png").set_height(3.0).shift(RIGHT * 2.5)
@@ -459,26 +459,26 @@ class ImagenYSVG(Scene):
 
   "example:media-video-from-scene": {
     id: "example:media-video-from-scene",
-    title: "Ejemplo: VideoMobject.from_scene",
+    title: "Example: VideoMobject.from_scene",
     activeFile: "main.py",
     files: [
       {
         path: "main.py",
         content: `from manimlib import *
 
-class EscenaInterna(Scene):
+class InnerScene(Scene):
     def construct(self):
         sq = Square(color=TEAL).set_fill(TEAL, 0.45)
         self.play(ShowCreation(sq))
         self.play(Rotate(sq, PI), sq.animate.set_color(YELLOW), run_time=2)
 
-class EscenaContenedora(Scene):
+class ContainerScene(Scene):
     def construct(self):
-        titulo = Text("Escena embebida como VideoMobject", font_size=34).to_edge(UP)
-        pantalla = VideoMobject.from_scene(EscenaInterna).set_height(4.2)
-        marco = SurroundingRectangle(pantalla, color=BLUE_C, buff=0.08)
+        title = Text("Scene embedded as a VideoMobject", font_size=34).to_edge(UP)
+        screen = VideoMobject.from_scene(InnerScene).set_height(4.2)
+        frame_box = SurroundingRectangle(screen, color=BLUE_C, buff=0.08)
 
-        self.play(Write(titulo), FadeIn(pantalla), ShowCreation(marco))
+        self.play(Write(title), FadeIn(screen), ShowCreation(frame_box))
         self.wait(3)
 `,
       },
@@ -487,55 +487,55 @@ class EscenaContenedora(Scene):
 
   "example:vfx-presets": {
     id: "example:vfx-presets",
-    title: "Ejemplo: VFX y Post-procesado GPU",
+    title: "Example: VFX and GPU Post-processing",
     activeFile: "main.py",
     files: [
       {
         path: "main.py",
         content: `from manimlib import *
 
-class EfectosVFX(Scene):
+class VFXEffects(Scene):
     def construct(self):
-        ecuacion = Typst("i planck (partial psi) / (partial t) = hat(H) psi")
-        ecuacion.scale(1.7).set_color(BLUE_B)
-        ecuacion.set_glow(radius=32, intensity=1.6, color=BLUE)
+        equation = Typst("i planck (partial psi) / (partial t) = hat(H) psi")
+        equation.scale(1.7).set_color(BLUE_B)
+        equation.set_glow(radius=32, intensity=1.6, color=BLUE)
 
-        aro = Circle(radius=2.6, color=PURPLE_B, stroke_width=6)
-        aro.set_drop_shadow(offset=(8, -8), radius=14, opacity=0.7)
+        ring = Circle(radius=2.6, color=PURPLE_B, stroke_width=6)
+        ring.set_drop_shadow(offset=(8, -8), radius=14, opacity=0.7)
 
         self.camera.set_vignette(radius=0.55, intensity=0.55)
         self.camera.set_grain(intensity=0.04)
 
-        self.play(ShowCreation(aro), Write(ecuacion), run_time=2)
-        self.play(aro.animate.scale(1.15).set_color(TEAL))
+        self.play(ShowCreation(ring), Write(equation), run_time=2)
+        self.play(ring.animate.scale(1.15).set_color(TEAL))
         self.wait(1)
 `,
       },
     ],
   },
 
-  "example:vfx-mask-y-custom": {
-    id: "example:vfx-mask-y-custom",
-    title: "Ejemplo: Máscaras y CustomVFX (WGSL)",
+  "example:vfx-mask-and-custom": {
+    id: "example:vfx-mask-and-custom",
+    title: "Example: Masks and CustomVFX (WGSL)",
     activeFile: "main.py",
     files: [
       {
         path: "main.py",
         content: `from manimlib import *
 
-class MascaraYCustomVFX(Scene):
+class MaskAndCustomVFX(Scene):
     def construct(self):
-        fondo = NumberPlane()
-        lente = Circle(radius=1.8, color=YELLOW).set_fill(WHITE, 1.0)
-        fondo.set_mask(lente, mode="intersect")
+        backdrop = NumberPlane()
+        lens = Circle(radius=1.8, color=YELLOW).set_fill(WHITE, 1.0)
+        backdrop.set_mask(lens, mode="intersect")
 
-        borde = Circle(radius=1.8, color=YELLOW, stroke_width=4)
-        borde.add_updater(lambda m: m.move_to(lente))
+        border = Circle(radius=1.8, color=YELLOW, stroke_width=4)
+        border.add_updater(lambda m: m.move_to(lens))
 
-        self.add(fondo, borde)
-        self.play(lente.animate.shift(RIGHT * 2.5), run_time=1.8)
-        self.play(lente.animate.shift(LEFT * 5.0), run_time=2.2)
-        self.play(lente.animate.move_to(ORIGIN), run_time=1.2)
+        self.add(backdrop, border)
+        self.play(lens.animate.shift(RIGHT * 2.5), run_time=1.8)
+        self.play(lens.animate.shift(LEFT * 5.0), run_time=2.2)
+        self.play(lens.animate.move_to(ORIGIN), run_time=1.2)
         self.wait(0.5)
 `,
       },
@@ -544,7 +544,7 @@ class MascaraYCustomVFX(Scene):
 
   "example:3d-mesh-pbr-obj": {
     id: "example:3d-mesh-pbr-obj",
-    title: "Ejemplo: Modelo 3D (.obj) y PBR",
+    title: "Example: 3D Model (.obj) and PBR",
     activeFile: "main.py",
     files: [
       { path: "assets", kind: "dir" },
@@ -553,20 +553,20 @@ class MascaraYCustomVFX(Scene):
         path: "main.py",
         content: `from manimlib import *
 
-class Modelo3DPBR(Scene):
+class PBRModel3D(Scene):
     def construct(self):
         axes = ThreeDAxes()
-        ambiente = AmbientLight(intensity=0.25)
-        luz_principal = PointLight(position=[4, -3, 5], intensity=3.5, color=WHITE)
-        luz_relleno = PointLight(position=[-4, 4, 3], intensity=1.6, color=BLUE_B)
+        ambient = AmbientLight(intensity=0.25)
+        key_light = PointLight(position=[4, -3, 5], intensity=3.5, color=WHITE)
+        fill_light = PointLight(position=[-4, 4, 3], intensity=1.6, color=BLUE_B)
 
-        piramide = load_model("assets/pyramid.obj")
-        material_oro = PBRMaterial(color=GOLD, metallic=0.65, roughness=0.28)
-        for malla in piramide.submobjects:
-            malla.set_material(material_oro)
-        piramide.scale(1.4)
+        pyramid_mob = load_model("assets/pyramid.obj")
+        gold_material = PBRMaterial(color=GOLD, metallic=0.65, roughness=0.28)
+        for mesh in pyramid_mob.submobjects:
+            mesh.set_material(gold_material)
+        pyramid_mob.scale(1.4)
 
-        self.add(axes, ambiente, luz_principal, luz_relleno, piramide)
+        self.add(axes, ambient, key_light, fill_light, pyramid_mob)
         self.play(self.frame.animate.reorient(35, 65, 0), run_time=1.8)
         self.play(self.frame.animate.increment_theta(TAU / 2), run_time=3)
         self.wait(1)
@@ -575,29 +575,29 @@ class Modelo3DPBR(Scene):
     ],
   },
 
-  "example:3d-superficies": {
-    id: "example:3d-superficies",
-    title: "Ejemplo: Superficies 3D Paramétricas",
+  "example:3d-surfaces": {
+    id: "example:3d-surfaces",
+    title: "Example: Parametric 3D Surfaces",
     activeFile: "main.py",
     files: [
       {
         path: "main.py",
         content: `from manimlib import *
 
-class Superficie3D(Scene):
+class Surface3D(Scene):
     def construct(self):
         axes = ThreeDAxes()
-        onda = ParametricSurface(
+        wave = ParametricSurface(
             lambda u, v: np.array([u, v, 0.55 * np.sin(u) * np.cos(v)]),
             u_range=(-PI, PI),
             v_range=(-PI, PI),
             color=BLUE_C,
         )
-        malla = SurfaceMesh(onda, resolution=(21, 21), stroke_width=1, stroke_color=WHITE)
+        mesh = SurfaceMesh(wave, resolution=(21, 21), stroke_width=1, stroke_color=WHITE)
 
         self.frame.reorient(40, 62, 0)
         self.add(axes)
-        self.play(ShowCreation(onda), ShowCreation(malla), run_time=2)
+        self.play(ShowCreation(wave), ShowCreation(mesh), run_time=2)
         self.play(self.frame.animate.increment_theta(PI / 2), run_time=2.5)
         self.wait(1)
 `,
@@ -607,31 +607,31 @@ class Superficie3D(Scene):
 
   "example:cinematography-camera": {
     id: "example:cinematography-camera",
-    title: "Ejemplo: Cinematografía (Haze y CameraFrame)",
+    title: "Example: Cinematography (Haze and CameraFrame)",
     activeFile: "main.py",
     files: [
       {
         path: "main.py",
         content: `from manimlib import *
 
-class CinematografiaDemo(Scene):
+class CinematographyDemo(Scene):
     def construct(self):
-        pilares = Group()
+        pillars = Group()
         for i in range(-3, 4):
             for j in range(-2, 3):
-                cubo = Cube(side_length=0.5, color=BLUE_C)
-                cubo.move_to([i * 1.4, j * 1.4, 0])
-                pilares.add(cubo)
+                cube = Cube(side_length=0.5, color=BLUE_C)
+                cube.move_to([i * 1.4, j * 1.4, 0])
+                pillars.add(cube)
 
-        objetivo = Sphere(radius=0.35, color=YELLOW).move_to([-3, -2, 1.0])
+        target = Sphere(radius=0.35, color=YELLOW).move_to([-3, -2, 1.0])
         hud = Text("follow + KeyframePath + look_at + CameraPath", font_size=24, color=YELLOW)
         hud.to_corner(UL).fix_in_frame()
 
-        self.add(pilares, objetivo, hud)
+        self.add(pillars, target, hud)
         self.frame.reorient(25, 68, 0)
-        self.frame.follow(objetivo, lag=0.25)
+        self.frame.follow(target, lag=0.25)
 
-        self.play(KeyframePath(objetivo, [
+        self.play(KeyframePath(target, [
             (0.0, (-3, -2, 1.0)),
             (1.5, (0, 2, 1.4)),
             (3.0, (3, -1, 1.0)),
@@ -652,7 +652,7 @@ class CinematografiaDemo(Scene):
 
   "example:audio-sfx": {
     id: "example:audio-sfx",
-    title: "Ejemplo: Audio procedural (SFX)",
+    title: "Example: Procedural audio (SFX)",
     activeFile: "main.py",
     files: [
       {
@@ -661,7 +661,7 @@ class CinematografiaDemo(Scene):
 
 class AudioProcedural(Scene):
     def construct(self):
-        # Registra efectos procedurales reutilizables con Sound + register_sfx
+        # Register reusable procedural effects with Sound + register_sfx
         pop = Sound.tone((300, 680), duration=0.14, waveform="sine", volume=-10).envelope(
             attack=0.008, release=0.09
         )
@@ -671,76 +671,76 @@ class AudioProcedural(Scene):
         register_sfx("pop", pop)
         register_sfx("whoosh", whoosh)
 
-        circulo = Circle(radius=1.3, color=TEAL).set_fill(TEAL, 0.35)
-        nota = Text("Audio procedural con Sound + register_sfx", font_size=30).to_edge(UP)
+        circle_mob = Circle(radius=1.3, color=TEAL).set_fill(TEAL, 0.35)
+        note = Text("Procedural audio with Sound + register_sfx", font_size=30).to_edge(UP)
 
-        self.play(Write(nota))
+        self.play(Write(note))
         self.add_sfx("pop")
-        self.play(GrowFromCenter(circulo))
+        self.play(GrowFromCenter(circle_mob))
         self.add_sfx("whoosh")
-        self.play(circulo.animate.shift(RIGHT * 2).set_color(YELLOW), run_time=0.6)
+        self.play(circle_mob.animate.shift(RIGHT * 2).set_color(YELLOW), run_time=0.6)
         self.wait(1)
 `,
       },
     ],
   },
 
-  "example:interactividad-mouse-scroll": {
-    id: "example:interactividad-mouse-scroll",
-    title: "Ejemplo: Interactividad (Mouse, Scroll y Teclado)",
+  "example:interactivity-mouse-scroll": {
+    id: "example:interactivity-mouse-scroll",
+    title: "Example: Interactivity (Mouse, Scroll and Keyboard)",
     activeFile: "main.py",
     files: [
       {
         path: "main.py",
         content: `from manimlib import *
 
-class EscenaInteractiva(Scene):
+class InteractiveDemo(Scene):
     def construct(self):
-        self.disco = Circle(radius=1.0, color=BLUE).set_fill(BLUE, 0.4)
-        self.ayuda = Text(
-            "Haz clic para mover · Rueda para escalar · Tecla C para cambiar color",
+        self.disk = Circle(radius=1.0, color=BLUE).set_fill(BLUE, 0.4)
+        self.help_text = Text(
+            "Click to move · Scroll to scale · Press C to change color",
             font_size=22,
         ).to_edge(UP).fix_in_frame()
-        self.colores = [BLUE, TEAL, YELLOW, ORANGE, PINK]
+        self.palette = [BLUE, TEAL, YELLOW, ORANGE, PINK]
         self.color_idx = 0
-        self.add(self.disco, self.ayuda)
+        self.add(self.disk, self.help_text)
 
     def on_mouse_press(self, point, button, mods):
-        self.disco.move_to(point)
+        self.disk.move_to(point)
 
     def on_mouse_scroll(self, point, offset, x_pixel_offset, y_pixel_offset):
         factor = 1.08 if y_pixel_offset < 0 else 0.92
-        self.disco.scale(factor)
+        self.disk.scale(factor)
 
     def on_key_press(self, symbol, mods):
         if symbol == ord("c"):
-            self.color_idx = (self.color_idx + 1) % len(self.colores)
-            c = self.colores[self.color_idx]
-            self.disco.set_color(c).set_fill(c, 0.4)
+            self.color_idx = (self.color_idx + 1) % len(self.palette)
+            c = self.palette[self.color_idx]
+            self.disk.set_color(c).set_fill(c, 0.4)
 `,
       },
     ],
   },
 
-  "example:timeline-capitulos": {
-    id: "example:timeline-capitulos",
-    title: "Ejemplo: Timeline y Capítulos con Nombre",
+  "example:timeline-chapters": {
+    id: "example:timeline-chapters",
+    title: "Example: Timeline and Named Chapters",
     activeFile: "main.py",
     files: [
       {
         path: "main.py",
         content: `from manimlib import *
 
-class TimelineCapitulos(Scene):
+class TimelineChapters(Scene):
     def construct(self):
-        titulo = Text("Pulsa 'p' para navegar el timeline", font_size=30).to_edge(UP)
-        forma = Square(side_length=2, color=BLUE).set_fill(BLUE, 0.35)
+        title = Text("Press 'p' to navigate the timeline", font_size=30).to_edge(UP)
+        shape = Square(side_length=2, color=BLUE).set_fill(BLUE, 0.35)
 
-        self.play(Write(titulo), name="Título")
-        self.play(ShowCreation(forma), name="Crear cuadrado")
-        self.play(forma.animate.become(Circle(radius=1.3, color=GREEN).set_fill(GREEN, 0.35)), name="A círculo")
-        self.play(forma.animate.scale(1.4).set_color(YELLOW), name="Resaltar")
-        self.wait(1, name="Pausa final")
+        self.play(Write(title), name="Title")
+        self.play(ShowCreation(shape), name="Create square")
+        self.play(shape.animate.become(Circle(radius=1.3, color=GREEN).set_fill(GREEN, 0.35)), name="To circle")
+        self.play(shape.animate.scale(1.4).set_color(YELLOW), name="Highlight")
+        self.wait(1, name="Final pause")
 `,
       },
     ],
@@ -748,38 +748,38 @@ class TimelineCapitulos(Scene):
 
   "example:scene-task-background": {
     id: "example:scene-task-background",
-    title: "Ejemplo: SceneTask (play_background y schedule)",
+    title: "Example: SceneTask (play_background and schedule)",
     activeFile: "main.py",
     files: [
       {
         path: "main.py",
         content: `from manimlib import *
 
-class TareasEnSegundoPlano(Scene):
+class BackgroundTasks(Scene):
     def construct(self):
-        engranaje = RegularPolygon(8, radius=1.3, color=BLUE_C).set_fill(BLUE_C, 0.25)
-        engranaje.to_edge(LEFT, buff=1.3)
-        estrella = RegularPolygon(5, radius=0.55, color=YELLOW).set_fill(YELLOW, 0.7)
-        estrella.move_to(RIGHT * 2.5 + DOWN * 0.6)
-        titulo = Text("SceneTask: play_background + schedule", font_size=30).to_edge(UP)
+        gear = RegularPolygon(8, radius=1.3, color=BLUE_C).set_fill(BLUE_C, 0.25)
+        gear.to_edge(LEFT, buff=1.3)
+        star = RegularPolygon(5, radius=0.55, color=YELLOW).set_fill(YELLOW, 0.7)
+        star.move_to(RIGHT * 2.5 + DOWN * 0.6)
+        title = Text("SceneTask: play_background + schedule", font_size=30).to_edge(UP)
 
-        self.add(engranaje)
+        self.add(gear)
 
-        # BackgroundAnimation (SceneTask): rota en paralelo durante 5 segundos
-        giro = self.play_background(Rotate(engranaje, TAU * 2, run_time=5.0))
+        # BackgroundAnimation (SceneTask): rotates in parallel for 5 seconds
+        spin = self.play_background(Rotate(gear, TAU * 2, run_time=5.0))
 
-        # ScheduledCall (SceneTask): agrega la estrella exactamente a t = 1.2s
-        t_evento = self.get_time() + 1.2
-        self.schedule(t_evento, lambda: self.add(estrella))
-        # Dispara un destello en segundo plano en ese mismo instante
-        self.play_background(Flash(estrella, color=YELLOW, flash_radius=0.9), at=t_evento)
+        # ScheduledCall (SceneTask): adds the star at exactly t = 1.2s
+        t_event = self.get_time() + 1.2
+        self.schedule(t_event, lambda: self.add(star))
+        # Fire a background flash at that same instant
+        self.play_background(Flash(star, color=YELLOW, flash_radius=0.9), at=t_event)
 
-        # Mientras tanto, el flujo principal sigue normalmente
-        self.play(Write(titulo), run_time=1.8)
-        self.play(estrella.animate.scale(1.35).set_color(ORANGE), run_time=1.0)
+        # Meanwhile, the main flow continues normally
+        self.play(Write(title), run_time=1.8)
+        self.play(star.animate.scale(1.35).set_color(ORANGE), run_time=1.0)
 
-        # Espera hasta que la tarea de fondo termine
-        giro.wait()
+        # Wait until the background task finishes
+        spin.wait()
         self.wait(0.5)
 `,
       },
@@ -788,15 +788,15 @@ class TareasEnSegundoPlano(Scene):
 
   "example:scene-task-custom": {
     id: "example:scene-task-custom",
-    title: "Ejemplo: Subclase personalizada de SceneTask",
+    title: "Example: Custom SceneTask subclass",
     activeFile: "main.py",
     files: [
       {
         path: "main.py",
         content: `from manimlib import *
 
-class PulsoProgramado(SceneTask):
-    """Tarea personalizada que pulsa un mobject a intervalos fijos del reloj."""
+class ScheduledPulse(SceneTask):
+    """Custom task that pulses a mobject at fixed clock intervals."""
 
     def __init__(self, scene, mobject, start, duration, period=0.75):
         super().__init__(scene, start)
@@ -819,21 +819,21 @@ class PulsoProgramado(SceneTask):
         self.mobject.set_height(self.base_height * factor)
 
 
-class TareaPersonalizada(Scene):
+class CustomTask(Scene):
     def construct(self):
-        orbe = Circle(radius=1.1, color=TEAL).set_fill(TEAL, 0.35)
-        etiqueta = Text("Subclase propia de SceneTask", font_size=30).to_edge(UP)
-        nota = Text("Avanza con scene.time sin bloquear construct()", font_size=22, color=GREY_B)
-        nota.next_to(etiqueta, DOWN, buff=0.25)
+        orb = Circle(radius=1.1, color=TEAL).set_fill(TEAL, 0.35)
+        label = Text("Custom SceneTask subclass", font_size=30).to_edge(UP)
+        note = Text("Advances with scene.time without blocking construct()", font_size=22, color=GREY_B)
+        note.next_to(label, DOWN, buff=0.25)
 
-        self.add(orbe)
-        pulso = PulsoProgramado(self, orbe, start=self.get_time(), duration=4.5, period=0.7)
-        self.tasks.append(pulso)
+        self.add(orb)
+        pulse = ScheduledPulse(self, orb, start=self.get_time(), duration=4.5, period=0.7)
+        self.tasks.append(pulse)
 
-        self.play(Write(etiqueta), run_time=1.2)
-        self.play(FadeIn(nota, shift=UP * 0.15), run_time=0.8)
-        self.play(orbe.animate.set_color(PURPLE), run_time=1.2)
-        pulso.wait()
+        self.play(Write(label), run_time=1.2)
+        self.play(FadeIn(note, shift=UP * 0.15), run_time=0.8)
+        self.play(orb.animate.set_color(PURPLE), run_time=1.2)
+        pulse.wait()
         self.wait(0.5)
 `,
       },

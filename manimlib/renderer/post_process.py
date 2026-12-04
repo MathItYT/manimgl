@@ -1,7 +1,7 @@
 """
 manimlib/renderer/post_process.py
 =================================
-Pipeline optimizado de post-procesamiento WebGPU con Scissoring automático y Scratch Pooling.
+Optimized WebGPU post-processing pipeline with automatic scissoring and scratch pooling.
 """
 
 from __future__ import annotations
@@ -80,7 +80,7 @@ class MobjectPostProcessor:
         self.samples = getattr(gpu, "samples", 1)
         self.time = 0.0
 
-        # Capas de post-procesamiento ping-pong
+        # Ping-pong post-processing layers
         self.layer_texture: Optional[Any] = None
         self.layer_view: Optional[Any] = None
         self.layer_texture_b: Optional[Any] = None
@@ -88,7 +88,7 @@ class MobjectPostProcessor:
         self.layer_texture_c: Optional[Any] = None
         self.layer_view_c: Optional[Any] = None
 
-        # Scratch Pool compartido para efectos de 2 pases (Glow, Blur, Shadow)
+        # Shared scratch pool for two-pass effects (Glow, Blur, Shadow)
         self.scratch_texture: Optional[Any] = None
         self.scratch_view: Optional[Any] = None
 
@@ -166,7 +166,7 @@ class MobjectPostProcessor:
         self.layer_texture_c = self.device.create_texture(size=(width, height, 1), format=COLOR_FORMAT, usage=usage)
         self.layer_view_c = self.layer_texture_c.create_view()
 
-        # Textura scratch compartida (a media resolución para acelerar pases intermedios)
+        # Shared scratch texture (at half resolution to speed up intermediate passes)
         sw, sh = max(1, width // 2), max(1, height // 2)
         self.scratch_texture = self.device.create_texture(size=(sw, sh, 1), format=COLOR_FORMAT, usage=usage)
         self.scratch_view = self.scratch_texture.create_view()
@@ -199,7 +199,7 @@ class MobjectPostProcessor:
             self.layer_depth_view = self.layer_depth_texture.create_view()
 
     def clamp_scissor(self, min_x: int, min_y: int, max_x: int, max_y: int, target_w: int, target_h: int) -> tuple[int, int, int, int]:
-        """Asegura que el scissor rect cumpla estrictamente las reglas de WebGPU:
+        """Ensure the scissor rect strictly follows WebGPU's rules:
         0 <= x < target_w, 0 <= y < target_h, width > 0, height > 0, x + w <= target_w.
         """
         cx = max(0, min(int(min_x), target_w - 1))
@@ -209,7 +209,7 @@ class MobjectPostProcessor:
         return cx, cy, right - cx, bottom - cy
 
     def get_scratch_scissor(self, scissor: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
-        """Escala de forma segura el scissor rect a la resolución del buffer scratch."""
+        """Safely scale the scissor rect to the scratch buffer's resolution."""
         sx, sy, sw, sh = scissor
         sw_tex = max(1, self.width // 2)
         sh_tex = max(1, self.height // 2)
@@ -228,13 +228,13 @@ class MobjectPostProcessor:
         padding: int = 40,
         extra_mobjects: Iterable[Mobject] | None = None,
     ) -> tuple[int, int, int, int]:
-        """Proyección 3D real idéntica a project_point.wgsl."""
+        """True 3D projection, identical to project_point.wgsl."""
         if self.camera is None or not hasattr(self.camera, "frame"):
             return 0, 0, self.width, self.height
 
         frame = self.camera.frame
 
-        # 1. Recolectar todos los puntos del mobject y sus submobjects
+        # 1. Collect every point of the mobject and its submobjects
         pts_list = []
         seen_ids: set[int] = set()
         sources = [mobject]
@@ -273,7 +273,7 @@ class MobjectPostProcessor:
 
     def _scissor_rect_uncached(self, frame, pts_list, mobject, sources, padding):
 
-        # 2. Determinar si el objeto está fijado al marco (HUD 2D)
+        # 2. Determine whether the object is fixed in the frame (2D HUD)
         is_fixed = False
         if hasattr(mobject, "uniforms") and "is_fixed_in_frame" in mobject.uniforms.dtype.names:
             is_fixed = bool(mobject.uniforms["is_fixed_in_frame"])
@@ -283,7 +283,7 @@ class MobjectPostProcessor:
         scale = float(frame.get_scale())
         focal_dist = max(float(frame.get_focal_distance()), 1e-6)
 
-        # 3. Proyección, con las 8 esquinas de la caja 3D, see render_geometry.scissor_extent
+        # 3. Projection, with the 8 corners of the 3D box, see render_geometry.scissor_extent
         if is_fixed:
             view = None
             kz = focal_dist
@@ -480,7 +480,7 @@ class MobjectPostProcessor:
         effects = getattr(mobject, "get_vfx_list", lambda: [])()
         active_effects = [e for e in effects if getattr(e, "is_active", lambda p: True)(self)]
 
-        # Margen dinámico que toma en cuenta antialiasing, grosor de trazo, radio y sombras
+        # Dynamic margin accounting for antialiasing, stroke width, radius and shadows
         pad = 16
         for e in active_effects:
             r = float(getattr(e, "radius", 0.0))
@@ -529,7 +529,7 @@ class MobjectPostProcessor:
         target_view: Any,
         effects: list[Any],
     ) -> None:
-        """Aplica una cadena de efectos de post-procesamiento al frame renderizado completo."""
+        """Apply a chain of post-processing effects to the whole rendered frame."""
         active_effects = [
             e for e in effects
             if getattr(e, "is_active", lambda p: True)(self)

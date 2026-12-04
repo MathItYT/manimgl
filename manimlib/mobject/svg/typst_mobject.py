@@ -186,7 +186,7 @@ class SingleStringTypst(StringMobject):
         total_submobs = len(self.submobjects)
         submob_idx = 0
 
-        # 1. Determinar qué caracteres están en modo matemático
+        # 1. Determine which characters are in math mode
         is_math = []
         curr_math = self.math_mode
         escaped = False
@@ -214,7 +214,7 @@ class SingleStringTypst(StringMobject):
                         return j
             return -1
 
-        # 1b. Detectar definiciones y llamadas a funciones/código de Typst (#let, #die(n), #{...}, etc.)
+        # 1b. Detect Typst definitions and function/code calls (#let, #die(n), #{...}, etc.)
         user_defined_names: set[str] = set()
         for m_def in re.finditer(r"#?let\s+([a-zA-Z_][a-zA-Z0-9_-]*)", self.preamble or ""):
             user_defined_names.add(m_def.group(1))
@@ -260,7 +260,7 @@ class SingleStringTypst(StringMobject):
             return idx
 
         def scan_code_stmt(idx: int) -> int:
-            # Escanea una expresión/bloque tras '=' en #let o tras #set/#show/#import
+            # Scan an expression/block after '=' in #let or after #set/#show/#import
             while idx < n_str and s[idx] in " \t":
                 idx += 1
             if idx >= n_str:
@@ -284,7 +284,7 @@ class SingleStringTypst(StringMobject):
                     elif s[idx] == "[":
                         idx = scan_balanced(idx, "[", "]")
                 return idx
-            # Hasta fin de línea o ';' respetando paréntesis/llaves/corchetes/comillas
+            # Up to end of line or ';', respecting parentheses/braces/brackets/quotes
             while idx < n_str:
                 ch = s[idx]
                 if ch in "\n;":
@@ -334,7 +334,7 @@ class SingleStringTypst(StringMobject):
                 return idx, "directive"
             if ident in ("set", "show", "import"):
                 return scan_code_stmt(idx), "directive"
-            # Llamada o variable: #die(1), #func(a)[b], #var.method()
+            # Call or variable: #die(1), #func(a)[b], #var.method()
             while idx < n_str:
                 ch = s[idx]
                 if ch == "(":
@@ -378,7 +378,7 @@ class SingleStringTypst(StringMobject):
                         continue
             scan_i += 1
 
-        # 2. Identificar paréntesis de funciones (sqrt, root)
+        # 2. Identify function parentheses (sqrt, root)
         func_paren_indices = set()
         for func_pat in (r"sqrt\s*\(", r"root\s*\("):
             for m in re.finditer(func_pat, self.string):
@@ -427,25 +427,25 @@ class SingleStringTypst(StringMobject):
                 func_paren_indices.add(parens[1])
             return end, (parens if not has_script else None)
 
-        # Detectar paréntesis de agrupación eliminados por Typst tras ^ o _
+        # Detect grouping parentheses Typst removes after ^ or _
         for idx, ch in enumerate(self.string):
             if is_math[idx] and ch in "^_":
                 consume_term(idx + 1, strip_unscripted_parens=True)
 
-        # 3. Analizar fracciones: detectar paréntesis invisibles y el fin del denominador
+        # 3. Analyze fractions: detect invisible parentheses and the end of the denominator
         # slash_info: {slash_idx: denom_end}
         slash_info: dict[int, int] = {}
 
         for slash_idx in range(len(self.string)):
             if self.string[slash_idx] != "/" or not is_math[slash_idx]:
                 continue
-            # Ignorar comentarios '//'
+            # Skip '//' comments
             if slash_idx + 1 < len(self.string) and self.string[slash_idx + 1] == "/":
                 continue
             if slash_idx > 0 and self.string[slash_idx - 1] == "/":
                 continue
 
-            # --- Numerador a la izquierda: (...) / ---
+            # --- Numerator on the left: (...) / ---
             left_idx = slash_idx - 1
             while left_idx >= 0 and self.string[left_idx].isspace():
                 left_idx -= 1
@@ -462,7 +462,7 @@ class SingleStringTypst(StringMobject):
                             open_paren = j
                             break
                 if open_paren != -1 and is_math[open_paren]:
-                    # Si no es llamada a función como sin(x) o f(x), son paréntesis de agrupación
+                    # Unless it is a function call like sin(x) or f(x), these are grouping parentheses
                     prev_char_idx = open_paren - 1
                     while prev_char_idx >= 0 and self.string[prev_char_idx].isspace():
                         prev_char_idx -= 1
@@ -473,7 +473,7 @@ class SingleStringTypst(StringMobject):
                         func_paren_indices.add(open_paren)
                         func_paren_indices.add(close_paren)
 
-            # --- Denominador a la derecha: / (...) o / término ---
+            # --- Denominator on the right: / (...) or / term ---
             right_idx = slash_idx + 1
             while right_idx < len(self.string) and self.string[right_idx].isspace():
                 right_idx += 1
@@ -516,7 +516,7 @@ class SingleStringTypst(StringMobject):
         inline_defs: list[str] = []
 
         in_math = self.math_mode
-        # Pila de barras pospuestas: [(slash_start, slash_end, denom_end, assigned_ref)]
+        # Stack of deferred slashes: [(slash_start, slash_end, denom_end, assigned_ref)]
         pending_slashes: list[tuple[int, int, int, list[int]]] = []
         skip_until = -1
 
@@ -596,7 +596,7 @@ class SingleStringTypst(StringMobject):
                 if start in func_paren_indices:
                     mapping[start] = []
                 elif start in slash_info:
-                    # Se pospone la barra: se asignará cuando termine el denominador
+                    # Defer the slash: it is assigned when the denominator ends
                     assigned = []
                     for k in range(start, end):
                         mapping[k] = assigned
@@ -611,14 +611,14 @@ class SingleStringTypst(StringMobject):
                         mapping[k] = assigned
                         token_spans.append(((k, k + 1), assigned, self.string[k]))
 
-            # Al finalizar el denominador, se asigna el submob a la barra pospuesta
+            # When the denominator ends, assign the submob to the deferred slash
             while pending_slashes and end >= pending_slashes[-1][2]:
                 slash_start, slash_end, _, slash_assigned = pending_slashes.pop()
                 if submob_idx < total_submobs:
                     slash_assigned.append(submob_idx)
                     submob_idx += 1
 
-        # Asegurar asignación si la expresión termina justo en el denominador
+        # Ensure assignment if the expression ends right at the denominator
         while pending_slashes:
             slash_start, slash_end, _, slash_assigned = pending_slashes.pop()
             if submob_idx < total_submobs:
@@ -664,7 +664,7 @@ class SingleStringTypst(StringMobject):
                     submob_indices.append(idx)
         return submob_indices
 
-    # --- Métodos abstractos de StringMobject en ManimGL ---
+    # --- StringMobject abstract methods in ManimGL ---
 
     def get_command_flag(self, match: re.Match) -> bool:
         return match.group() == "}}"
@@ -746,7 +746,7 @@ class SingleStringTypst(StringMobject):
 
     def select_parts(self, selector: Selector) -> VGroup:
         spans = self.find_spans_by_selector(selector)
-        # Cada span (palabra) se empaqueta en su propio VGroup independiente
+        # Each span (word) is packed into its own independent VGroup
         return VGroup(*(
             VGroup(*(self.submobjects[i] for i in self.find_submobject_indices_by_span(span)))
             for span in spans

@@ -23,8 +23,8 @@ def infer_uniform_size(val: Any) -> int:
         length = len(val)
         if length in (2, 3, 4, 16):
             return length
-        raise ValueError(f"Dimensión vectorial {length} no admitida en std140.")
-    raise TypeError(f"Tipo no reconocido para uniforme: {type(val)}")
+        raise ValueError(f"Vector dimension {length} is not supported in std140.")
+    raise TypeError(f"Unrecognized type for uniform: {type(val)}")
 
 
 def sanitize_uniform_value(val: Any, size: int) -> Any:
@@ -62,7 +62,7 @@ fn vs_main(@builtin(vertex_index) index: u32) -> VertexOutput {
     out.clip_distances = projection.clip_distances;
     out.point = point;
 
-    // Coordenadas UV normalizadas [-1.0, 1.0]
+    // Normalized UV coordinates [-1.0, 1.0]
     var uvs = array<vec2f, 4>(
         vec2f(-1.0, 1.0),
         vec2f(-1.0, -1.0),
@@ -85,10 +85,10 @@ class ShaderMobject(Mobject):
         height: float = FRAME_HEIGHT,
         center: np.ndarray = ORIGIN,
         is_fixed_in_frame: bool = True,
-        z_index: int = -10,  # Ubicar al fondo por defecto
+        z_index: int = -10,  # Placed in the background by default
         **kwargs,
     ):
-        # 1. Llamar primero a super().__init__ para inicializar la estructura base
+        # 1. Call super().__init__ first to set up the base structure
         super().__init__(z_index=z_index)
 
         self.verts_per_record = 2
@@ -98,7 +98,7 @@ class ShaderMobject(Mobject):
         self.dynamic_uniforms: dict[str, Callable[[float], Any]] = {}
         self.static_uniforms: dict[str, Any] = {}
 
-        # 2. Desglosar uniformes de **kwargs
+        # 2. Split the uniforms out of **kwargs
         custom_members = []
         for key, value in kwargs.items():
             size = infer_uniform_size(value)
@@ -108,20 +108,20 @@ class ShaderMobject(Mobject):
             else:
                 self.static_uniforms[key] = sanitize_uniform_value(value, size)
 
-        # 3. Construir y asignar el bloque std140 DEFINITIVO (sin riesgo de sobreescritura)
+        # 3. Build and assign the FINAL std140 block (no risk of being overwritten)
         self.uniform_dtype = uniform_block_dtype(
             *COMMON_UNIFORMS,
             *custom_members,
         )
         self.uniforms = Uniforms(self.uniform_dtype)
 
-        # 4. Asignar parámetros comunes del motor
+        # 4. Assign the engine's common parameters
         self.uniforms["is_fixed_in_frame"] = 1.0 if is_fixed_in_frame else 0.0
         self.uniforms["shading"] = np.zeros(3, dtype=np.float32)
         for i in range(4):
             self.uniforms[f"clip_plane{i}"] = np.zeros(4, dtype=np.float32)
 
-        # 5. Cargar valores iniciales de los uniformes
+        # 5. Load the uniforms' initial values
         for key, val in self.static_uniforms.items():
             self.uniforms[key] = val
 
@@ -129,10 +129,10 @@ class ShaderMobject(Mobject):
             size = infer_uniform_size(func)
             self.uniforms[key] = sanitize_uniform_value(func(0.0), size)
 
-        # 6. Registrar el sombreador en memoria sin escribir archivos temporales
+        # 6. Register the shader in memory without writing temporary files
         self.shader_file = self._register_shader_source(shader_code)
 
-        # 7. Definir los 4 puntos del quad (UL, DL, UR, DR)
+        # 7. Define the quad's 4 points (UL, DL, UR, DR)
         half_w = width / 2.0
         half_h = height / 2.0
         cx, cy, cz = center
@@ -144,7 +144,7 @@ class ShaderMobject(Mobject):
         ], dtype=np.float32)
         self.set_points(corners)
 
-        # 8. Activar updater temporal si existen uniformes dinámicos
+        # 8. Add a time updater if there are dynamic uniforms
         if self.dynamic_uniforms:
             self.add_updater(self._update_uniforms)
 

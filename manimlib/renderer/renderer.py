@@ -184,14 +184,14 @@ class Renderer(object):
         return effects
 
     def optimize_leaders_dag(self, leaders: list[Drawing]) -> list[Drawing]:
-        """Reordena líderes mediante un DAG de oclusión para agrupar pases de VFX
-        sin alterar el orden visual (respetando solapamientos 2D y z_index).
+        """Reorder leaders using an occlusion DAG to batch VFX passes
+        without changing the visual order (respecting 2D overlaps and z_index).
         """
         n = len(leaders)
         if n <= 1:
             return leaders
 
-        # Solo aplicamos en 2D para no alterar la profundidad Back-to-Front en 3D
+        # Only applied in 2D, so as not to disturb back-to-front depth in 3D
         frame = getattr(self.camera, "frame", None)
         if frame is not None:
             phi = getattr(frame, "get_phi", lambda: 0.0)()
@@ -466,7 +466,7 @@ class Renderer(object):
         self.post_processor.resize(width, height)
         self.post_processor.camera = self.camera
 
-        # Avanza el tiempo continuo del pipeline en cada frame
+        # Advance the pipeline's continuous time each frame
         fps = getattr(self.camera, "fps", 30.0) if self.camera else 30.0
         self.post_processor.time += 1.0 / max(float(fps), 1.0)
 
@@ -488,7 +488,7 @@ class Renderer(object):
         self.bundling.invalidate()
 
         # -------------------------------------------------------------
-        # 1. Agrupamiento contiguo por grupo de VFX optimizado por DAG
+        # 1. Contiguous grouping by VFX group, optimized by the DAG
         # -------------------------------------------------------------
         ordered_leaders = self.solid_before_composites(self.optimize_leaders_dag(self.leaders))
         # Effects which leave what is fixed in the frame alone, a depth of field say, are applied
@@ -515,7 +515,7 @@ class Renderer(object):
                 batches.append((curr_batch, curr_group))
 
         # -------------------------------------------------------------
-        # 2. UN SOLO COMMAND ENCODER PARA TODO EL FRAME
+        # 2. A SINGLE COMMAND ENCODER FOR THE WHOLE FRAME
         # -------------------------------------------------------------
         encoder = gpu.device.create_command_encoder()
         self.render_shadows(encoder)
@@ -530,7 +530,7 @@ class Renderer(object):
 
         for batch_leaders, group in batches:
             if group is None:
-                # Lotes convencionales sin efectos de post-proceso
+                # Plain batches with no post-processing effects
                 if first_draw:
                     if self.samples > 1:
                         pass_att = {
@@ -609,7 +609,7 @@ class Renderer(object):
                             ldr.draw(rp)
                         rp.encoder.end()
             else:
-                # Lotes que poseen efectos visuales
+                # Batches that have visual effects
                 if first_draw:
                     if self.samples > 1:
                         clear_pass_msaa = encoder.begin_render_pass(
@@ -660,7 +660,7 @@ class Renderer(object):
                         clear_pass.end()
                     first_draw = False
 
-                # Agrupar líderes preservando el orden de profundidad (z-order) entre estáticos y locales
+                # Group leaders, preserving depth order (z-order) between static and local ones
                 segments: list[tuple[Mobject | None, list[Drawing]]] = []
                 local_segment_map: dict[Mobject, list[Drawing]] = dict()
                 for ldr in batch_leaders:
@@ -778,7 +778,7 @@ class Renderer(object):
                     }])
                     clear_pass.end()
 
-                # Snapshot de fondo condicional mediante `needs_bg`
+                # Background snapshot, conditional on `needs_bg`
                 all_candidate_effects = list(getattr(group, "get_vfx_list", lambda: [])())
                 for local_mob in local_segment_map:
                     all_candidate_effects.extend(getattr(local_mob, "get_vfx_list", lambda: [])())
@@ -828,7 +828,7 @@ class Renderer(object):
                     eff._zoomed_view = color
                     zoomed.append(eff)
 
-                # Procesar la cadena de efectos del grupo y componer sobre accum_view
+                # Run the group's effect chain and composite over accum_view
                 self.post_processor.process_mobject(
                     encoder,
                     accum_view,
@@ -851,7 +851,7 @@ class Renderer(object):
             clear_pass_empty.end()
 
         # -------------------------------------------------------------
-        # 3. Post-procesamiento del frame final, resolución y envío a GPU
+        # 3. Final-frame post-processing, resolve, and submit to the GPU
         # -------------------------------------------------------------
         if active_frame_effects and sparing:
             rest = [e for e in active_frame_effects if e not in sparing]
@@ -863,7 +863,7 @@ class Renderer(object):
         elif active_frame_effects:
             self.post_processor.process_frame(encoder, accum_view, final_target, active_frame_effects)
 
-        # Un solo buffer de comandos enviado a la cola del dispositivo
+        # A single command buffer submitted to the device queue
         gpu.queue.submit([encoder.finish()])
 
     def is_overlay(self, ldr) -> bool:
@@ -1240,10 +1240,10 @@ class Renderer(object):
                 self.drawings[mob] = drawing
                 drawn.append(drawing)
 
-        # Ordenamiento de dibujo:
-        # En gráficos 3D, los objetos opacos se renderizan primero con depth write,
-        # y los objetos transparentes se renderizan después con depth test pero sin depth write,
-        # para que las superficies transparentes tiñan suavemente la geometría situada detrás de ellas.
+        # Draw order:
+        # In 3D, opaque objects are drawn first with depth write,
+        # and transparent objects after, with depth test but no depth write,
+        # so that transparent surfaces gently tint the geometry behind them.
         if len(drawn) > 1:
             drawn.sort(key=lambda d: d.mobject.z_index)
             if any(d.mobject.depth_test for d in drawn):

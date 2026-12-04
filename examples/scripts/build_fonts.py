@@ -48,10 +48,10 @@ def download(entry):
                     raise RuntimeError(f"HTTP {response.status}")
                 data = response.read()
             if len(data) < 256:
-                raise RuntimeError(f"archivo demasiado pequeño ({len(data)} bytes)")
+                raise RuntimeError(f"file too small ({len(data)} bytes)")
             # Quick signature checks catch HTML error pages masquerading as fonts.
             if not (data[:4] in VALID_SIGNATURES):
-                raise RuntimeError(f"la respuesta no parece ser un archivo de fuente (cabecera: {data[:4]!r})")
+                raise RuntimeError(f"the response does not look like a font file (header: {data[:4]!r})")
             fd, temporary = tempfile.mkstemp(dir=destination.parent, prefix=".font-")
             try:
                 with os.fdopen(fd, "wb") as stream:
@@ -94,13 +94,13 @@ def main():
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-    print(f"Fuentes disponibles en el servidor: {len(results)}/{len(entries)}")
+    print(f"Fonts available on the server: {len(results)}/{len(entries)}")
     if failures:
-        print("Fuentes omitidas (no se alojaron correctamente):")
+        print("Skipped fonts (not hosted correctly):")
         for failure in sorted(failures):
             print(" - " + failure)
     if not results:
-        raise SystemExit("No se pudo descargar ninguna fuente; se cancela el despliegue.")
+        raise SystemExit("No font could be downloaded; aborting the deployment.")
 
 if __name__ == "__main__":
     main()

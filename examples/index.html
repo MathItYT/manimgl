@@ -1616,7 +1616,7 @@
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h4.5c.8 0 1.5.7 1.5 1.5v8.5c0-.6-.5-1-1.2-1H2.5z"/><path d="M13.5 3.5H9c-.8 0-1.5.7-1.5 1.5v8.5c0-.6.5-1 1.2-1h4.8z"/></svg>
         <span>Docs</span>
       </button>
-      <a id="github-link" class="tb-icon-link" href="https://github.com/MathItYT/manimgl" target="_blank" rel="noopener noreferrer" title="Abrir repositorio en GitHub" aria-label="GitHub repository">
+      <a id="github-link" class="tb-icon-link" href="https://github.com/MathItYT/manimgl" target="_blank" rel="noopener noreferrer" title="Open repository on GitHub" aria-label="GitHub repository">
         <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0.5a7.5 7.5 0 0 0-2.37 14.62c.38.07.52-.16.52-.36v-1.28c-2.1.46-2.54-1.01-2.54-1.01-.34-.87-.84-1.1-.84-1.1-.69-.47.05-.46.05-.46.76.05 1.16.78 1.16.78.68 1.16 1.78.82 2.21.63.07-.49.26-.82.48-1.01-1.68-.19-3.44-.84-3.44-3.73 0-.82.3-1.5.78-2.03-.08-.19-.34-.96.07-2 0 0 .64-.2 2.09.78a7.2 7.2 0 0 1 3.8 0c1.45-.98 2.09-.78 2.09-.78.41 1.04.15 1.81.07 2 .49.53.78 1.21.78 2.03 0 2.9-1.77 3.54-3.45 3.73.27.23.51.69.51 1.39v2.06c0 .2.14.43.52.36A7.5 7.5 0 0 0 8 0.5Z"/></svg>
       </a>
     </div>
@@ -1659,10 +1659,10 @@
           </button>
         </div>
         <div id="files-active-dir-bar" title="Click to select project root">
-          <span id="files-active-dir-path">Carpeta activa: /</span>
+          <span id="files-active-dir-path">Active folder: /</span>
         </div>
         <div id="assets-list"></div>
-        <div id="assets-drop-overlay">Suelta archivos aquí para subirlos</div>
+        <div id="assets-drop-overlay">Drop files here to upload them</div>
       </div>
 
       <div id="projects-panel" class="sidebar-view" aria-label="Python Projects">
@@ -1785,10 +1785,10 @@
       <div id="docs-pane-quickstart" class="docs-pane">
         <div id="quickstart-body"></div>
         <div id="quickstart-footer">
-          <button id="qs-skip" class="ghost" type="button">Omitir tutorial</button>
+          <button id="qs-skip" class="ghost" type="button">Skip tutorial</button>
           <div class="qs-nav-btns">
-            <button id="qs-prev" type="button">Anterior</button>
-            <button id="qs-next" class="primary" type="button">Siguiente</button>
+            <button id="qs-prev" type="button">Back</button>
+            <button id="qs-next" class="primary" type="button">Next</button>
           </div>
         </div>
       </div>
@@ -1802,7 +1802,7 @@
 
       <div id="docs-pane-api" class="docs-pane">
         <div id="api-controls">
-          <input id="api-search" type="search" placeholder="Buscar clase, función o método (ej. Typst, set_glow, Mesh3D)…" aria-label="Search API Reference">
+          <input id="api-search" type="search" placeholder="Search class, function or method (e.g. Typst, set_glow, Mesh3D)…" aria-label="Search API Reference">
           <div class="api-filters-row">
             <select id="api-category-select" aria-label="Filter by category"></select>
             <select id="api-kind-select" aria-label="Filter by kind">
@@ -1812,7 +1812,7 @@
               <option value="constant">Constantes</option>
             </select>
           </div>
-          <div id="api-summary">Cargando API Reference…</div>
+          <div id="api-summary">Loading API Reference…</div>
         </div>
         <div id="api-list"></div>
       </div>
@@ -1844,8 +1844,8 @@
         <input id="ui-modal-input" type="text" autocomplete="off" spellcheck="false">
       </div>
       <div id="ui-modal-footer">
-        <button id="ui-modal-cancel" type="button">Cancelar</button>
-        <button id="ui-modal-confirm" class="primary" type="button">Aceptar</button>
+        <button id="ui-modal-cancel" type="button">Cancel</button>
+        <button id="ui-modal-confirm" class="primary" type="button">OK</button>
       </div>
     </div>
   </div>
@@ -2491,8 +2491,8 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
         const state = document.createElement("span");
         state.className = "dependency-state";
         state.textContent = installingDependencyNames.has(name)
-          ? "Instalando…"
-          : installedDependencyNames.has(name) ? "Instalada" : pyodide ? "Pendiente" : "Guardada";
+          ? "Installing…"
+          : installedDependencyNames.has(name) ? "Installed" : pyodide ? "Pending" : "Saved";
         const remove = document.createElement("button");
         remove.type = "button";
         remove.textContent = "Quitar";
@@ -2517,7 +2517,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
       if (installingDependencyNames.has(name)) return;
       installingDependencyNames.add(name);
       renderPythonDependencies();
-      dependenciesStatus.textContent = "Instalando " + name + (noDeps ? " sin dependencias…" : " con dependencias…");
+      dependenciesStatus.textContent = "Installing " + name + (noDeps ? " without dependencies…" : " with dependencies…");
       dependencyInstallButton.disabled = true;
       try {
         await pyodide.runPythonAsync("import micropip\nawait micropip.install(" + JSON.stringify(name) + ", deps=" + (noDeps ? "False" : "True") + ")");
@@ -2960,7 +2960,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
         return;
       }
       if (isFilePreviewOpen || !currentOpenFile.toLowerCase().endsWith(".py")) {
-        setStatus("Solo se pueden formatear archivos Python (.py).");
+        setStatus("Only Python (.py) files can be formatted.");
         return;
       }
       const source = editor.getValue();
@@ -3003,7 +3003,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
       for (const project of sorted) {
         const row = document.createElement("div");
         row.className = "project-item" + (activeProject?.id === project.id ? " active" : "");
-        row.title = "Abrir " + project.name;
+        row.title = "Open " + project.name;
         row.addEventListener("click", () => switchProject(project.id));
         const info = document.createElement("div");
         info.className = "project-info";
@@ -3073,8 +3073,8 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
       mode = "confirm",
       defaultValue = "",
       placeholder = "",
-      confirmText = "Aceptar",
-      cancelText = "Cancelar",
+      confirmText = "OK",
+      cancelText = "Cancel",
       danger = false,
       selectStem = false,
     }) {
@@ -3392,7 +3392,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
 
     function updateActiveDirBar() {
       if (!filesActiveDirPathEl) return;
-      filesActiveDirPathEl.textContent = "Carpeta activa: /" + (activeFolderPath || "");
+      filesActiveDirPathEl.textContent = "Active folder: /" + (activeFolderPath || "");
     }
 
     function fsPathForRel(relPath) {
@@ -3646,7 +3646,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
 
       if (fileExtension(relPath) === "svg") {
         const toggleBtn = document.createElement("button");
-        toggleBtn.textContent = isFilePreviewOpen ? "Editar código" : "Previsualizar";
+        toggleBtn.textContent = isFilePreviewOpen ? "Edit code" : "Preview";
         toggleBtn.addEventListener("click", () => {
           svgEditSourceMode = isFilePreviewOpen;
           openProjectFile(relPath);
@@ -3656,7 +3656,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
 
       if (isFilePreviewOpen) {
         const insertBtn = document.createElement("button");
-        insertBtn.textContent = "Insertar ruta";
+        insertBtn.textContent = "Insert path";
         insertBtn.addEventListener("click", () => {
           const pathToInsert = relPath;
           if (lastActivePyFile && projectFiles.has(lastActivePyFile)) {
@@ -3665,7 +3665,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
           }
         });
         const backBtn = document.createElement("button");
-        backBtn.textContent = "← Volver al código";
+        backBtn.textContent = "← Back to code";
         backBtn.addEventListener("click", () => {
           const target = (lastActivePyFile && projectFiles.has(lastActivePyFile)) ? lastActivePyFile : "main.py";
           if (projectFiles.has(target)) openProjectFile(target);
@@ -3746,8 +3746,8 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
 
         const input = document.createElement("input");
         input.className = "preview-font-input";
-        input.value = "El veloz murciélago hindú comía feliz cardillo y kiwi. 0123456789";
-        input.placeholder = "Escribe texto para probar esta fuente…";
+        input.value = "The quick brown fox jumps over the lazy dog. 0123456789";
+        input.placeholder = "Type text to try out this font…";
 
         const samples = document.createElement("div");
         samples.className = "preview-font-samples";
@@ -3775,7 +3775,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
           const useBtn = document.createElement("button");
           useBtn.className = "primary";
           useBtn.style.alignSelf = "flex-start";
-          useBtn.textContent = `Insertar font="${metadata.family}"`;
+          useBtn.textContent = `Insert font="${metadata.family}"`;
           useBtn.addEventListener("click", () => {
             if (lastActivePyFile && projectFiles.has(lastActivePyFile)) {
               openProjectFile(lastActivePyFile);
@@ -3843,11 +3843,11 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
         title.lastChild.textContent = baseName(relPath);
         const meta = document.createElement("div");
         meta.className = "preview-meta";
-        meta.textContent = `Ruta: ${relPath} · Tamaño: ${formatBytes(bytes.byteLength)} · Tipo: ${mime}`;
+        meta.textContent = `Path: ${relPath} · Size: ${formatBytes(bytes.byteLength)} · Type: ${mime}`;
         const dlBtn = document.createElement("a");
         dlBtn.href = blobUrl;
         dlBtn.download = baseName(relPath);
-        dlBtn.textContent = "Descargar archivo";
+        dlBtn.textContent = "Download file";
         dlBtn.style.color = "var(--accent)";
         dlBtn.style.fontSize = "12px";
         card.append(title, meta, dlBtn);
@@ -4073,7 +4073,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
 
     async function createProject() {
       if (activeProject) await persistActiveProject();
-      const name = await uiPrompt("Nuevo proyecto", "New project", "Nombre del proyecto:", { confirmText: "Crear" });
+      const name = await uiPrompt("New project", "New project", "Project name:", { confirmText: "Create" });
       if (name === null) return;
       const cleanName = name.trim() || "Untitled Project";
       const existingIds = new Set((await getProjects()).map(p => p.id));
@@ -4096,7 +4096,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
 
     async function renameProject() {
       if (!activeProject) return;
-      const name = await uiPrompt("Renombrar proyecto", activeProject.name, "Nuevo nombre:", { confirmText: "Guardar" });
+      const name = await uiPrompt("Rename project", activeProject.name, "New name:", { confirmText: "Save" });
       if (name === null) return;
       activeProject.name = name.trim() || activeProject.name;
       await persistActiveProject();
@@ -4112,9 +4112,9 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
         return;
       }
       if (!(await uiConfirm(
-        "Eliminar proyecto",
-        `¿Eliminar el proyecto “${activeProject.name}”? Esta acción no se puede deshacer.`,
-        { confirmText: "Eliminar", danger: true }
+        "Delete project",
+        `Delete the project “${activeProject.name}”? This action cannot be undone.`,
+        { confirmText: "Delete", danger: true }
       ))) return;
       const removedId = activeProject.id;
       await deleteAllProjectFiles(removedId);
@@ -4328,14 +4328,14 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
       };
 
       if (targetKind === "file" && targetPath) {
-        addItem(isTextFilePath(targetPath) ? "Abrir en editor" : "Previsualizar", () => openProjectFile(targetPath));
+        addItem(isTextFilePath(targetPath) ? "Open in editor" : "Preview", () => openProjectFile(targetPath));
         if (targetPath.toLowerCase().endsWith(".py")) {
-          addItem("Ejecutar este archivo", async () => {
+          addItem("Run this file", async () => {
             await openProjectFile(targetPath);
             runScene();
           });
         }
-        addItem("Insertar ruta en editor", () => {
+        addItem("Insert path in editor", () => {
           const pathToInsert = targetPath;
           if (isFilePreviewOpen && lastActivePyFile && projectFiles.has(lastActivePyFile)) {
             openProjectFile(lastActivePyFile).then(() => insertAssetPath(pathToInsert));
@@ -4344,23 +4344,23 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
           }
         });
         addSep();
-        addItem("Nuevo archivo aquí", () => createNewFile(targetDir));
-        addItem("Nueva carpeta aquí", () => createNewFolder(targetDir));
-        addItem("Subir archivos aquí", () => triggerUploadToFolder(targetDir));
+        addItem("New file here", () => createNewFile(targetDir));
+        addItem("New folder here", () => createNewFolder(targetDir));
+        addItem("Upload files here", () => triggerUploadToFolder(targetDir));
         addSep();
-        addItem("Renombrar", () => startInlineRename(targetPath), { shortcut: "F2" });
-        addItem("Eliminar", () => deleteEntry(targetPath), { danger: true, shortcut: "Del" });
+        addItem("Rename", () => startInlineRename(targetPath), { shortcut: "F2" });
+        addItem("Delete", () => deleteEntry(targetPath), { danger: true, shortcut: "Del" });
       } else if (targetKind === "dir" && targetPath) {
-        addItem("Nuevo archivo dentro", () => createNewFile(targetPath));
-        addItem("Nueva carpeta dentro", () => createNewFolder(targetPath));
-        addItem("Subir archivos aquí", () => triggerUploadToFolder(targetPath));
+        addItem("New file inside", () => createNewFile(targetPath));
+        addItem("New folder inside", () => createNewFolder(targetPath));
+        addItem("Upload files here", () => triggerUploadToFolder(targetPath));
         addSep();
-        addItem("Renombrar", () => startInlineRename(targetPath), { shortcut: "F2" });
-        addItem("Eliminar carpeta", () => deleteEntry(targetPath), { danger: true, shortcut: "Del" });
+        addItem("Rename", () => startInlineRename(targetPath), { shortcut: "F2" });
+        addItem("Delete folder", () => deleteEntry(targetPath), { danger: true, shortcut: "Del" });
       } else {
-        addItem("Nuevo archivo en raíz", () => createNewFile(""));
-        addItem("Nueva carpeta en raíz", () => createNewFolder(""));
-        addItem("Subir archivos en raíz", () => triggerUploadToFolder(""));
+        addItem("New file at root", () => createNewFile(""));
+        addItem("New folder at root", () => createNewFolder(""));
+        addItem("Upload files to root", () => triggerUploadToFolder(""));
       }
 
       filesContextMenu.classList.add("open");
@@ -4403,28 +4403,28 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
       if (!activeProject) return;
       const cleanDir = normalizeRelPath(targetDir);
       const rawName = await uiPrompt(
-        "Nuevo archivo",
-        "nuevo.py",
-        cleanDir ? `Crear archivo dentro de /${cleanDir}:` : "Crear archivo en la raíz (/):",
-        { confirmText: "Crear", selectStem: true }
+        "New file",
+        "new.py",
+        cleanDir ? `Create file inside /${cleanDir}:` : "Create file at the root (/):",
+        { confirmText: "Create", selectStem: true }
       );
       if (rawName === null) return;
       const cleanName = rawName.trim().replace(/[/\\]/g, "");
       if (!cleanName || cleanName === "." || cleanName === "..") {
-        setStatus("Nombre de archivo inválido.");
+        setStatus("Invalid file name.");
         return;
       }
       const fullPath = joinPath(cleanDir, cleanName);
       if (projectFiles.has(fullPath)) {
         const existing = projectFiles.get(fullPath);
         if (existing.kind === "dir") {
-          await uiAlert("Nombre en uso", `Ya existe una carpeta llamada "${fullPath}".`);
+          await uiAlert("Name in use", `A folder named "${fullPath}" already exists.`);
           return;
         }
         if (!(await uiConfirm(
-          "Reemplazar archivo",
-          `El archivo "${fullPath}" ya existe. ¿Deseas reemplazarlo?`,
-          { confirmText: "Reemplazar", danger: true }
+          "Replace file",
+          `The file "${fullPath}" already exists. Do you want to replace it?`,
+          { confirmText: "Replace", danger: true }
         ))) return;
       }
       if (cleanDir) expandedFolders.add(cleanDir);
@@ -4440,27 +4440,27 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
         }
       }
       await openProjectFile(fullPath);
-      setStatus("Archivo creado: " + fullPath);
+      setStatus("File created: " + fullPath);
     }
 
     async function createNewFolder(targetDir = activeFolderPath) {
       if (!activeProject) return;
       const cleanDir = normalizeRelPath(targetDir);
       const rawName = await uiPrompt(
-        "Nueva carpeta",
-        "carpeta",
-        cleanDir ? `Crear carpeta dentro de /${cleanDir}:` : "Crear carpeta en la raíz (/):",
-        { confirmText: "Crear" }
+        "New folder",
+        "folder",
+        cleanDir ? `Create folder inside /${cleanDir}:` : "Create folder at the root (/):",
+        { confirmText: "Create" }
       );
       if (rawName === null) return;
       const cleanName = rawName.trim().replace(/[/\\]/g, "");
       if (!cleanName || cleanName === "." || cleanName === "..") {
-        setStatus("Nombre de carpeta inválido.");
+        setStatus("Invalid folder name.");
         return;
       }
       const fullPath = joinPath(cleanDir, cleanName);
       if (projectFiles.has(fullPath)) {
-        await uiAlert("Nombre en uso", `Ya existe "${fullPath}".`);
+        await uiAlert("Name in use", `"${fullPath}" already exists.`);
         return;
       }
       if (cleanDir) expandedFolders.add(cleanDir);
@@ -4476,7 +4476,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
       activeFolderPath = fullPath;
       updateActiveDirBar();
       refreshAssets();
-      setStatus("Carpeta creada: /" + fullPath);
+      setStatus("Folder created: /" + fullPath);
     }
 
     async function renameOrMoveEntry(oldPath, newPath) {
@@ -4488,20 +4488,20 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
       if (!srcEntry) return false;
 
       if (srcEntry.kind === "dir" && (dst === src || dst.startsWith(src + "/"))) {
-        setStatus("No se puede mover una carpeta dentro de sí misma.");
+        setStatus("A folder cannot be moved into itself.");
         return false;
       }
 
       if (projectFiles.has(dst)) {
         const existing = projectFiles.get(dst);
         if (existing.kind === "dir" || srcEntry.kind === "dir") {
-          await uiAlert("Nombre en uso", `Ya existe "${dst}".`);
+          await uiAlert("Name in use", `"${dst}" already exists.`);
           return false;
         }
         if (!(await uiConfirm(
-          "Reemplazar archivo",
-          `El archivo "${dst}" ya existe. ¿Deseas reemplazarlo?`,
-          { confirmText: "Reemplazar", danger: true }
+          "Replace file",
+          `The file "${dst}" already exists. Do you want to replace it?`,
+          { confirmText: "Replace", danger: true }
         ))) {
           return false;
         }
@@ -4604,12 +4604,12 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
       if (!entry) return;
 
       const promptMsg = entry.kind === "dir"
-        ? `¿Eliminar la carpeta "${clean}" y todo su contenido?`
-        : `¿Eliminar el archivo "${clean}"?`;
+        ? `Delete the folder "${clean}" and all its contents?`
+        : `Delete the file "${clean}"?`;
       if (!(await uiConfirm(
-        entry.kind === "dir" ? "Eliminar carpeta" : "Eliminar archivo",
+        entry.kind === "dir" ? "Delete folder" : "Delete file",
         promptMsg,
-        { confirmText: "Eliminar", danger: true }
+        { confirmText: "Delete", danger: true }
       ))) return;
 
       const toDelete = [];
@@ -4817,7 +4817,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
       // Always-present clickable empty area below the tree to select project root
       const spacer = document.createElement("div");
       spacer.id = "files-empty-spacer";
-      spacer.textContent = "Clic aquí para seleccionar raíz (/) · Arrastra archivos aquí";
+      spacer.textContent = "Click here to select the root (/) · Drag files here";
       spacer.addEventListener("click", event => {
         event.stopPropagation();
         closeFilesContextMenu();
@@ -4900,19 +4900,19 @@ importlib.invalidate_caches()
 
       for (const file of Array.from(files)) {
         if (!file || typeof file.arrayBuffer !== "function") continue;
-        const safeName = file.name.replace(/[/\\]/g, "_").trim() || "archivo";
+        const safeName = file.name.replace(/[/\\]/g, "_").trim() || "file";
         const relPath = joinPath(cleanDir, safeName);
 
         if (projectFiles.has(relPath)) {
           const existing = projectFiles.get(relPath);
           if (existing.kind === "dir") {
-            await uiAlert("No se puede subir", `Ya existe una carpeta llamada "${relPath}".`);
+            await uiAlert("Cannot upload", `A folder named "${relPath}" already exists.`);
             continue;
           }
           if (!(await uiConfirm(
-            "Reemplazar archivo",
-            `El archivo "${relPath}" ya existe. ¿Deseas reemplazarlo?`,
-            { confirmText: "Reemplazar", danger: true }
+            "Replace file",
+            `The file "${relPath}" already exists. Do you want to replace it?`,
+            { confirmText: "Replace", danger: true }
           ))) {
             continue;
           }
@@ -4924,7 +4924,7 @@ importlib.invalidate_caches()
           await putProjectFile(activeProject.id, relPath, "file", bytes);
         } catch (error) {
           console.warn("[files persistence] Could not save file:", relPath, error);
-          setStatus("Archivo subido, pero no se pudo guardar persistentemente: " + relPath);
+          setStatus("File uploaded, but it could not be saved persistently: " + relPath);
         }
 
         if (pyodide) {
@@ -4961,14 +4961,14 @@ importlib.invalidate_caches()
       if (registeredFonts.length) {
         const fontList = registeredFonts.join(", ");
         const msg = registeredFonts.length === 1
-          ? `Fuente registrada automáticamente: "${fontList}"`
-          : `Fuentes registradas automáticamente: ${fontList}`;
+          ? `Font registered automatically: "${fontList}"`
+          : `Fonts registered automatically: ${fontList}`;
         showToast(msg, 5500);
         setStatus(msg);
       } else if (imported) {
         setStatus(imported === 1
-          ? "Archivo subido correctamente."
-          : imported + " archivos subidos correctamente.");
+          ? "File uploaded successfully."
+          : imported + " files uploaded successfully.");
       }
     }
 
@@ -5420,7 +5420,7 @@ _editor_scene_token = ${token}`;
       qsBodyEl.innerHTML = `
         <div class="qs-progress-wrap">
           <div class="qs-step-meta">
-            <span>Paso ${qsStepIndex + 1} de ${total}</span>
+            <span>Step ${qsStepIndex + 1} of ${total}</span>
             <span>${pct}%</span>
           </div>
           <div class="qs-progress-track">
@@ -5435,9 +5435,9 @@ _editor_scene_token = ${token}`;
 
       qsPrevBtn.disabled = qsStepIndex === 0;
       if (step.isFinal) {
-        qsNextBtn.textContent = "Explorar Documentación →";
+        qsNextBtn.textContent = "Explore Documentation →";
       } else {
-        qsNextBtn.textContent = "Siguiente";
+        qsNextBtn.textContent = "Next";
       }
     }
 
@@ -5462,8 +5462,8 @@ _editor_scene_token = ${token}`;
       const existing = projects.find(p => p.id === example.id);
       if (existing) {
         const ok = await uiConfirm(
-          "Sobrescribir proyecto de ejemplo",
-          `El ejemplo “${example.title}” ya existe en tus proyectos. ¿Deseas sobrescribirlo con los archivos originales del ejemplo?`,
+          "Overwrite example project",
+          `The example “${example.title}” already exists in your projects. Do you want to overwrite it with the example's original files?`,
           { confirmText: "Sobrescribir", danger: true }
         );
         if (!ok) return;
@@ -5506,8 +5506,8 @@ _editor_scene_token = ${token}`;
       saveSource(getRunnablePythonInfo().source);
       await refreshProjects();
       const msg = existing
-        ? `Proyecto de ejemplo sobrescrito: “${example.title}”`
-        : `Ejemplo agregado como proyecto: “${example.title}”`;
+        ? `Example project overwritten: “${example.title}”`
+        : `Example added as project: “${example.title}”`;
       showToast(msg, 4500);
       setStatus(msg);
     }
@@ -5519,7 +5519,7 @@ _editor_scene_token = ${token}`;
       renderDocsNav();
       docsArticleEl.innerHTML = sec.html;
 
-      // Hydrate interactive multi-file example cards with "Agregar como proyecto"
+      // Hydrate interactive multi-file example cards with "Add as project"
       for (const slot of docsArticleEl.querySelectorAll(".doc-example[data-example-id]")) {
         const exampleId = slot.getAttribute("data-example-id");
         const example = DOCS_EXAMPLES[exampleId];
@@ -5542,16 +5542,16 @@ _editor_scene_token = ${token}`;
 
         const copyBtn = document.createElement("button");
         copyBtn.type = "button";
-        copyBtn.textContent = "Copiar";
+        copyBtn.textContent = "Copy";
 
         const addBtn = document.createElement("button");
         addBtn.type = "button";
         addBtn.className = "primary";
-        addBtn.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="8" y1="3" x2="8" y2="13"/><line x1="3" y1="8" x2="13" y2="8"/></svg><span>Agregar como proyecto</span>';
+        addBtn.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="8" y1="3" x2="8" y2="13"/><line x1="3" y1="8" x2="13" y2="8"/></svg><span>Add as project</span>';
         addBtn.addEventListener("click", () => {
           addExampleAsProject(example.id).catch(err => {
             console.error("[docs example]", err);
-            setStatus("No se pudo agregar el ejemplo como proyecto.");
+            setStatus("Could not add the example as a project.");
           });
         });
 
@@ -5568,7 +5568,7 @@ _editor_scene_token = ${token}`;
           const f = fileEntries[idx];
           if (!f) return;
           if (f.base64) {
-            codeEl.textContent = `# Archivo binario incluido en el proyecto: ${f.path} (${Math.round(f.base64.length * 0.75)} B)`;
+            codeEl.textContent = `# Binary file included in the project: ${f.path} (${Math.round(f.base64.length * 0.75)} B)`;
           } else {
             codeEl.textContent = String(f.content || "").trimEnd();
           }
@@ -5595,8 +5595,8 @@ _editor_scene_token = ${token}`;
         copyBtn.addEventListener("click", async () => {
           try {
             await navigator.clipboard.writeText(codeEl.textContent || "");
-            copyBtn.textContent = "Copiado";
-            setTimeout(() => { copyBtn.textContent = "Copiar"; }, 1400);
+            copyBtn.textContent = "Copied";
+            setTimeout(() => { copyBtn.textContent = "Copy"; }, 1400);
           } catch (_) {}
         });
 
@@ -5613,12 +5613,12 @@ _editor_scene_token = ${token}`;
         const copyBtn = document.createElement("button");
         copyBtn.type = "button";
         copyBtn.className = "doc-copy-btn";
-        copyBtn.textContent = "Copiar";
+        copyBtn.textContent = "Copy";
         copyBtn.addEventListener("click", async () => {
           try {
             await navigator.clipboard.writeText(code.textContent || "");
-            copyBtn.textContent = "Copiado";
-            setTimeout(() => { copyBtn.textContent = "Copiar"; }, 1400);
+            copyBtn.textContent = "Copied";
+            setTimeout(() => { copyBtn.textContent = "Copy"; }, 1400);
           } catch (_) {}
         });
         pre.appendChild(copyBtn);
@@ -5633,7 +5633,7 @@ _editor_scene_token = ${token}`;
         return;
       }
       if (!apiReferenceLoading) {
-        apiSummaryEl.textContent = "Cargando API Reference…";
+        apiSummaryEl.textContent = "Loading API Reference…";
         apiReferenceLoading = fetch(new URL("./docs/api_reference.json", document.baseURI), { cache: "no-store" })
           .then(r => {
             if (!r.ok) throw new Error("HTTP " + r.status);
@@ -5645,7 +5645,7 @@ _editor_scene_token = ${token}`;
             apiCategorySelect.replaceChildren();
             const allOpt = document.createElement("option");
             allOpt.value = "all";
-            allOpt.textContent = "Todas las categorías";
+            allOpt.textContent = "All categories";
             apiCategorySelect.appendChild(allOpt);
             for (const cat of cats) {
               const opt = document.createElement("option");
@@ -5656,7 +5656,7 @@ _editor_scene_token = ${token}`;
             renderApiList();
           })
           .catch(err => {
-            apiSummaryEl.textContent = "No se pudo cargar api_reference.json: " + err.message;
+            apiSummaryEl.textContent = "Could not load api_reference.json: " + err.message;
             apiReferenceLoading = null;
           });
       }
@@ -5683,8 +5683,8 @@ _editor_scene_token = ${token}`;
       });
 
       apiSummaryEl.textContent =
-        `${matches.length} de ${apiReferenceData.total} símbolos nativos ` +
-        `(${apiReferenceData.classes} clases · ${apiReferenceData.functions} funciones · ${apiReferenceData.methods} métodos)`;
+        `${matches.length} of ${apiReferenceData.total} native symbols ` +
+        `(${apiReferenceData.classes} classes · ${apiReferenceData.functions} functions · ${apiReferenceData.methods} methods)`;
 
       const fragment = document.createDocumentFragment();
       const slice = matches.slice(0, apiVisibleLimit);
@@ -5725,7 +5725,7 @@ _editor_scene_token = ${token}`;
         if (Array.isArray(entry.members) && entry.members.length > 0) {
           const countHint = document.createElement("div");
           countHint.style.cssText = "font:10.5px ui-monospace,monospace;color:var(--accent-hover);margin-top:2px;";
-          countHint.textContent = `▸ ${entry.members.length} métodos y propiedades`;
+          countHint.textContent = `▸ ${entry.members.length} methods and properties`;
           head.appendChild(countHint);
 
           const membersWrap = document.createElement("div");
@@ -5734,7 +5734,7 @@ _editor_scene_token = ${token}`;
 
           head.addEventListener("click", () => {
             const open = card.classList.toggle("expanded");
-            countHint.textContent = `${open ? "▾" : "▸"} ${entry.members.length} métodos y propiedades`;
+            countHint.textContent = `${open ? "▾" : "▸"} ${entry.members.length} methods and properties`;
             if (open && !populated) {
               populated = true;
               for (const m of entry.members) {
@@ -5769,7 +5769,7 @@ _editor_scene_token = ${token}`;
       if (matches.length > apiVisibleLimit) {
         const moreBtn = document.createElement("button");
         moreBtn.type = "button";
-        moreBtn.textContent = `Mostrar más (${matches.length - apiVisibleLimit} restantes)`;
+        moreBtn.textContent = `Show more (${matches.length - apiVisibleLimit} remaining)`;
         moreBtn.style.alignSelf = "center";
         moreBtn.addEventListener("click", () => {
           apiVisibleLimit += 80;
@@ -6320,7 +6320,7 @@ _editor_scene_token = ${token}`;
 
         function updateFontsSummary(message) {
           fontsSummary.textContent = message || (
-            loadedFontNames.size + " de " + availableFonts.length +
+            loadedFontNames.size + " of " + availableFonts.length +
             " fonts loaded · Pango " + fontStats.pango + " · Typst " + fontStats.typst
           );
         }
