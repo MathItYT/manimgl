@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections import deque
+import inspect
 import sys
 
 import numpy as np
@@ -107,6 +109,8 @@ class Window(object):
         self.canvas_id = canvas_id if isinstance(canvas_id, str) else "manim-canvas"
         self.frame_view = None
         self.pressed_keys: set[int] = set()
+        self._pending_browser_events: deque[tuple[str, tuple]] = deque()
+        self._draining_browser_events: bool = False
         self.pointer_position = np.zeros(2)
         self.undrawn_event = True
         self.render_size = DEFAULT_RESOLUTION if sys.platform == "emscripten" else None
@@ -221,6 +225,8 @@ class Window(object):
         `scene.reload()` was requested, which will create new scene instances.
         """
         self.pressed_keys.clear()
+        self._pending_browser_events.clear()
+        self._draining_browser_events = False
         self.undrawn_event = True
         self.scene = scene
         self.canvas.set_title(str(scene))
@@ -246,7 +252,7 @@ class Window(object):
 
     def _install_browser_keyboard_tracking(self) -> None:
         """Forward keyboard events from the detached popup canvas into ManimGL."""
-        from pyodide.ffi import create_proxy
+        from pyodide.ffi import create_proxy, to_js
 
         canvas = getattr(self.canvas, "_canvas_element", None)
         if canvas is None:
@@ -273,17 +279,50 @@ class Window(object):
             self.on_key_up({"key": event.key, "modifiers": modifiers(event)})
 
         def focus_canvas(_event):
-            canvas.focus()
+            try:
+                canvas.focus(to_js({"preventScroll": True}))
+            except Exception:
+                canvas.focus()
+
+        def focus_canvas_on_hover(event):
+            if getattr(event, "buttons", 0):
+                return
+            doc = getattr(canvas, "ownerDocument", None)
+            if doc is not None:
+                backdrop = doc.getElementById("ui-modal-backdrop")
+                if backdrop is not None and backdrop.classList.contains("open"):
+                    return
+            focus_canvas(event)
+
+        def blur_canvas_on_leave(_event):
+            doc = getattr(canvas, "ownerDocument", None)
+            if doc is None or getattr(doc, "activeElement", None) == canvas:
+                canvas.blur()
+
+        def release_pressed_keys(_event):
+            if not self.pressed_keys:
+                return
+            held = list(self.pressed_keys)
+            self.pressed_keys.clear()
+            if self.scene:
+                for key in held:
+                    self._queue_or_dispatch_scene_event("on_key_release", key, 0)
 
         # Keep the proxies alive for as long as the window exists. The canvas belongs
         # to the popup document, while Pyodide and rendercanvas were created by the opener.
         self._browser_key_down_proxy = create_proxy(key_down)
         self._browser_key_up_proxy = create_proxy(key_up)
         self._browser_canvas_focus_proxy = create_proxy(focus_canvas)
+        self._browser_canvas_hover_focus_proxy = create_proxy(focus_canvas_on_hover)
+        self._browser_canvas_leave_blur_proxy = create_proxy(blur_canvas_on_leave)
+        self._browser_canvas_blur_proxy = create_proxy(release_pressed_keys)
         canvas.addEventListener("keydown", self._browser_key_down_proxy)
         canvas.addEventListener("keyup", self._browser_key_up_proxy)
         canvas.addEventListener("pointerdown", self._browser_canvas_focus_proxy, True)
         canvas.addEventListener("click", self._browser_canvas_focus_proxy, True)
+        canvas.addEventListener("pointerenter", self._browser_canvas_hover_focus_proxy)
+        canvas.addEventListener("pointerleave", self._browser_canvas_leave_blur_proxy)
+        canvas.addEventListener("blur", self._browser_canvas_blur_proxy)
 
     def _install_browser_wheel_tracking(self) -> None:
         """Forward wheel events from the browser canvas directly into ManimGL.
@@ -464,6 +503,29 @@ class Window(object):
         self.sync_canvas_attributes()
         self.canvas._process_events()
 
+    async def drain_events_async(self) -> None:
+        """Await queued browser scene input callbacks sequentially in FIFO order."""
+        pending = getattr(self, "_pending_browser_events", None)
+        if not pending or getattr(self, "_draining_browser_events", False):
+            return
+        self._draining_browser_events = True
+        try:
+            while pending:
+                if self.scene is None or getattr(self.scene, "window", None) is None:
+                    pending.clear()
+                    break
+                method_name, args = pending.popleft()
+                result = self._dispatch_scene_event(method_name, *args)
+                if inspect.isawaitable(result):
+                    await result
+        finally:
+            self._draining_browser_events = False
+
+    async def poll_events_async(self) -> None:
+        """Poll canvas events and asynchronously await any queued browser scene callbacks."""
+        self.poll_events()
+        await self.drain_events_async()
+
     def follow_canvas_attributes(self) -> None:
         """
         Leaves the canvas's size to the page, which sets it through the element's width and
@@ -533,6 +595,9 @@ class Window(object):
 
     def destroy(self) -> None:
         self.scene = None
+        pending = getattr(self, "_pending_browser_events", None)
+        if pending is not None:
+            pending.clear()
         if sys.platform != "emscripten":
             self.canvas.close()
 
@@ -655,14 +720,20 @@ class Window(object):
     def event_point(self, event: dict) -> np.ndarray:
         return self.pixel_coords_to_space_coords(*self.event_position(event))
 
-    def _dispatch_scene_event(self, method_name: str, *args):
-        """Dispatch a scene input callback without blocking the browser event loop.
+    def _queue_or_dispatch_scene_event(self, method_name: str, *args):
+        """Queue scene events on Pyodide to be awaited sequentially, or dispatch immediately."""
+        if sys.platform == "emscripten":
+            pending = getattr(self, "_pending_browser_events", None)
+            if pending is None:
+                pending = self._pending_browser_events = deque()
+            pending.append((method_name, args))
+            return None
+        return self._dispatch_scene_event(method_name, *args)
 
-        rendercanvas invokes its event handlers synchronously. Browser-transformed
-        scene callbacks can therefore return coroutines, which must be scheduled
-        explicitly or their awaits (including play_async/wait_async) never run.
-        Keep strong references to outstanding tasks for the lifetime of the window.
-        """
+    def _dispatch_scene_event(self, method_name: str, *args):
+        """Dispatch a scene input callback (returns a coroutine on Pyodide)."""
+        if sys.platform == "emscripten":
+            return self._dispatch_scene_event_async(method_name, *args)
         if self.scene is None or getattr(self.scene, "window", None) is None:
             return None
         # The scene's timeline has first say over its keys and its bar, whatever the scene
@@ -675,25 +746,42 @@ class Window(object):
         # recording of the window to keep only the former, see manimlib.scene.recording
         recorder = getattr(self.scene, "recorder", None)
         recording = recorder is not None and recorder.recording
+        if timeline is not None:
+            timeline.before_input()
         if recording:
             recorder.before_input()
-        result = getattr(self.scene, method_name)(*args)
-        if sys.platform == "emscripten":
-            import asyncio
-            import inspect
-            if inspect.isawaitable(result):
-                task = asyncio.create_task(result)
-                tasks = getattr(self, "_browser_input_tasks", None)
-                if tasks is None:
-                    tasks = self._browser_input_tasks = set()
-                tasks.add(task)
-                task.add_done_callback(tasks.discard)
-                if recording:
-                    task.add_done_callback(lambda _: recorder.after_input())
-                return result
+        try:
+            return getattr(self.scene, method_name)(*args)
+        finally:
+            if recording:
+                recorder.after_input()
+            if timeline is not None:
+                timeline.after_input()
+
+    async def _dispatch_scene_event_async(self, method_name: str, *args):
+        """Dispatch a scene input callback and await its result if awaitable."""
+        if self.scene is None or getattr(self.scene, "window", None) is None:
+            return None
+        timeline = getattr(self.scene, "timeline", None)
+        if timeline is not None and timeline.handle_input(method_name, *args):
+            self.note_event()
+            return None
+        recorder = getattr(self.scene, "recorder", None)
+        recording = recorder is not None and recorder.recording
+        if timeline is not None:
+            timeline.before_input()
         if recording:
-            recorder.after_input()
-        return result
+            recorder.before_input()
+        try:
+            result = getattr(self.scene, method_name)(*args)
+            if inspect.isawaitable(result):
+                result = await result
+            return result
+        finally:
+            if recording:
+                recorder.after_input()
+            if timeline is not None:
+                timeline.after_input()
 
     def on_pointer_move(self, event: dict) -> None:
         self.note_event()
@@ -707,19 +795,19 @@ class Window(object):
         if event["buttons"]:
             # A move with a button held is what manim means by a drag; nothing but the
             # buttons distinguishes the two
-            self._dispatch_scene_event(
+            self._queue_or_dispatch_scene_event(
                 "on_mouse_drag",
                 point, d_point, event["buttons"], to_mods(event["modifiers"]),
             )
         else:
-            self._dispatch_scene_event("on_mouse_motion", point, d_point)
+            self._queue_or_dispatch_scene_event("on_mouse_motion", point, d_point)
 
     def on_pointer_down(self, event: dict) -> None:
         self.note_event()
         if self.scene is None:
             return
         self.pointer_position = self.event_position(event)
-        self._dispatch_scene_event(
+        self._queue_or_dispatch_scene_event(
             "on_mouse_press",
             self.event_point(event), event["button"], to_mods(event["modifiers"]),
         )
@@ -728,7 +816,7 @@ class Window(object):
         self.note_event()
         if self.scene is None:
             return
-        self._dispatch_scene_event(
+        self._queue_or_dispatch_scene_event(
             "on_mouse_release",
             self.event_point(event), event["button"], to_mods(event["modifiers"]),
         )
@@ -738,7 +826,7 @@ class Window(object):
         if self.scene is None:
             return
         notches = np.array([event["dx"], event["dy"]]) / WHEEL_NOTCH
-        self._dispatch_scene_event(
+        self._queue_or_dispatch_scene_event(
             "on_mouse_scroll",
             self.event_point(event),
             self.pixel_coords_to_space_coords(*notches, relative=True),
@@ -752,7 +840,7 @@ class Window(object):
             return
         self.pressed_keys.add(key)
         if self.scene:
-            self._dispatch_scene_event("on_key_press", key, to_mods(event["modifiers"]))
+            self._queue_or_dispatch_scene_event("on_key_press", key, to_mods(event["modifiers"]))
 
     def on_key_up(self, event: dict) -> None:
         self.note_event()
@@ -761,17 +849,17 @@ class Window(object):
             return
         self.pressed_keys.discard(key)
         if self.scene:
-            self._dispatch_scene_event("on_key_release", key, to_mods(event["modifiers"]))
+            self._queue_or_dispatch_scene_event("on_key_release", key, to_mods(event["modifiers"]))
 
     def on_resize(self, event: dict) -> None:
         self.note_event()
         if self.scene:
-            self._dispatch_scene_event("on_resize", event["width"], event["height"])
+            self._queue_or_dispatch_scene_event("on_resize", event["width"], event["height"])
 
     def on_close(self, event: dict) -> None:
         self.note_event()
         if self.scene:
-            self._dispatch_scene_event("on_close")
+            self._queue_or_dispatch_scene_event("on_close")
 
 
 if sys.platform == "emscripten":

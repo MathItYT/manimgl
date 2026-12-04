@@ -91,6 +91,9 @@ class InteractiveScene(Scene):
     time_label_config = dict(font_size=24, fill_color=GREY_C, num_decimal_places=1)
     crosshair_width = 0.2
     crosshair_style = dict(stroke_color=GREY_A, stroke_width=[3, 0, 3])
+    is_selecting: bool = False
+    is_grabbing: bool = False
+    is_resizing: bool = False
 
     def setup(self):
         if sys.platform == "emscripten":
@@ -123,6 +126,7 @@ class InteractiveScene(Scene):
         self.regenerate_selection_search_set()
         self.is_selecting = False
         self.is_grabbing = False
+        self.is_resizing = False
         self.add(self.selection_highlight)
 
     async def _init_interactive_mobjects_async(self):
@@ -149,6 +153,7 @@ class InteractiveScene(Scene):
         self.regenerate_selection_search_set()
         self.is_selecting = False
         self.is_grabbing = False
+        self.is_resizing = False
         self.add(self.selection_highlight)
 
     def get_selection_rectangle(self):
@@ -267,12 +272,12 @@ class InteractiveScene(Scene):
         super().restore_state(scene_state)
         self.mobjects.insert(0, self.selection_highlight)
 
-    def add(self, *mobjects: Mobject):
-        super().add(*mobjects)
+    def add(self, *mobjects: Mobject, at: float | None = None):
+        super().add(*mobjects, at=at)
         self.regenerate_selection_search_set()
 
-    def remove(self, *mobjects: Mobject):
-        super().remove(*mobjects)
+    def remove(self, *mobjects: Mobject, at: float | None = None):
+        super().remove(*mobjects, at=at)
         self.regenerate_selection_search_set()
 
     def remove_all_except(self, *mobjects_to_keep: Mobject):
@@ -454,9 +459,12 @@ class InteractiveScene(Scene):
         self.clear_selection()
 
     def enable_selection(self):
+        if self.is_selecting:
+            return
         self.is_selecting = True
-        self.add(self.selection_rectangle)
         self.selection_rectangle.fixed_corner = self.frame.to_fixed_frame_point(self.mouse_point.get_center())
+        self.update_selection_rectangle(self.selection_rectangle)
+        self.add(self.selection_rectangle)
 
     def gather_new_selection(self):
         self.is_selecting = False
@@ -480,6 +488,8 @@ class InteractiveScene(Scene):
             self.toggle_from_selection(*additions)
 
     def prepare_grab(self):
+        if self.is_grabbing:
+            return
         mp = self.mouse_point.get_center()
         self.mouse_to_selection = mp - self.selection.get_center()
         self.is_grabbing = True
@@ -494,6 +504,7 @@ class InteractiveScene(Scene):
         self.scale_ref_vect = mp - self.scale_about_point
         self.scale_ref_width = self.selection.get_width()
         self.scale_ref_height = self.selection.get_height()
+        self.is_resizing = True
 
     def toggle_color_palette(self):
         if len(self.selection) == 0:
@@ -550,6 +561,8 @@ class InteractiveScene(Scene):
             await res
 
     def handle_key_press(self, symbol: int, char: str, modifiers: int, is_async: bool = False):
+        was_grabbing = self.is_grabbing
+        was_resizing = self.is_resizing
         if char == SELECT_KEY and not (modifiers & Mods.ANY):
             self.enable_selection()
         if char == UNSELECT_KEY:
@@ -557,7 +570,8 @@ class InteractiveScene(Scene):
         elif char in GRAB_KEYS and not (modifiers & Mods.ANY):
             self.prepare_grab()
         elif char == RESIZE_KEY and not (modifiers & (Mods.ANY & ~Mods.SHIFT)):
-            self.prepare_resizing(about_corner=((modifiers & Mods.SHIFT) > 0))
+            if not self.is_resizing:
+                self.prepare_resizing(about_corner=((modifiers & Mods.SHIFT) > 0))
         elif symbol == Keys.SHIFT:
             if self.window and self.window.is_key_pressed(ord("t")):
                 self.prepare_resizing(about_corner=True)
@@ -601,9 +615,12 @@ class InteractiveScene(Scene):
                 self.remove(self.crosshair)
             else:
                 self.add(self.crosshair)
-        if char == SELECT_KEY:
+        if char == SELECT_KEY and self.crosshair not in self.mobjects:
             self.add(self.crosshair)
-        if char in [GRAB_KEY, X_GRAB_KEY, Y_GRAB_KEY, Z_GRAB_KEY, RESIZE_KEY]:
+        if (
+            (char in [GRAB_KEY, X_GRAB_KEY, Y_GRAB_KEY, Z_GRAB_KEY] and not was_grabbing)
+            or (char == RESIZE_KEY and not was_resizing)
+        ):
             self.save_state()
 
     def on_key_release(self, symbol: int, modifiers: int) -> None:
@@ -625,6 +642,8 @@ class InteractiveScene(Scene):
             self.gather_new_selection()
         if char in GRAB_KEYS:
             self.is_grabbing = False
+        elif char == RESIZE_KEY:
+            self.is_resizing = False
         elif char == INFORMATION_KEY:
             self.display_information(False)
         elif symbol == Keys.SHIFT and self.window and self.window.is_key_pressed(ord(RESIZE_KEY)):
@@ -695,10 +714,14 @@ class InteractiveScene(Scene):
         if sys.platform == "emscripten":
             return self.on_mouse_drag_async(point, d_point, buttons, modifiers)
         super().on_mouse_drag(point, d_point, buttons, modifiers)
+        if self.is_selecting:
+            self.mouse_point.move_to(point)
         self.crosshair.move_to(self.frame.to_fixed_frame_point(point))
 
     async def on_mouse_drag_async(self, point: Vect3, d_point: Vect3, buttons: int, modifiers: int) -> None:
         await super().on_mouse_drag_async(point, d_point, buttons, modifiers)
+        if self.is_selecting:
+            self.mouse_point.move_to(point)
         self.crosshair.move_to(self.frame.to_fixed_frame_point(point))
 
     def on_mouse_release(self, point: Vect3, button: int, mods: int) -> None:
@@ -714,7 +737,7 @@ class InteractiveScene(Scene):
     def handle_mouse_release(self, point: Vect3, button: int, mods: int) -> None:
         if self.color_palette in self.mobjects:
             self.choose_color(point)
-        else:
+        elif not self.is_selecting:
             self.clear_selection()
 
     def copy_frame_positioning(self):

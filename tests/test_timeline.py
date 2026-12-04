@@ -665,3 +665,138 @@ def test_the_bar_names_the_chapter_and_what_is_under_the_mouse(scene):
     assert bar.texts.submobjects[3] is bar._texts[tl.checkpoints[1].description]
     tl.handle_input("on_mouse_motion", np.zeros(3), np.zeros(3))
     assert len(bar.texts.submobjects) == 2
+
+
+def test_interactive_3d_rotation_does_not_alter_timeline(scene):
+    from manimlib.scene.recording import frame_state
+
+    sq = Square()
+    initial_frame = frame_state(scene.frame)
+    scene.play(ShowCreation(sq), run_time=0.5)
+
+    # Simulate interactive 3D rotation via window input in the middle of execution
+    tl = scene.timeline
+    tl.before_input()
+    scene.frame.increment_theta(0.6)
+    scene.frame.increment_phi(0.4)
+    tl.after_input()
+    rotated_frame = frame_state(scene.frame)
+    assert not np.allclose(rotated_frame, initial_frame)
+
+    # Subsequent plays/waits must still snapshot the clean scripted camera frame
+    scene.wait(0.5)
+    scene.play(sq.animate.shift(RIGHT), run_time=0.5)
+
+    # Rewinding to any point in the timeline must show the scripted orientation, not the user's rotation
+    tl.seek(0.75)
+    np.testing.assert_allclose(frame_state(scene.frame), initial_frame, atol=1e-6)
+    tl.seek(1.25)
+    np.testing.assert_allclose(frame_state(scene.frame), initial_frame, atol=1e-6)
+    tl.go_live()
+
+    # Scripted camera motion outside input must still be recorded normally
+    scene.frame.reorient(30, 45)
+    scripted_frame = frame_state(scene.frame)
+    scene.wait(0.5)
+    tl.seek(1.75)
+    np.testing.assert_allclose(frame_state(scene.frame), scripted_frame, atol=1e-6)
+
+
+def test_reset_key_during_play_leaves_no_timeline_gap(scene):
+    from manimlib.scene.recording import frame_state
+
+    sq = Square()
+    initial_frame = frame_state(scene.frame)
+    tl = scene.timeline
+    triggered = {"done": False}
+
+    def trigger_reset_mid_play(_mob, _dt):
+        if not triggered["done"] and scene.time >= 0.3:
+            triggered["done"] = True
+            tl.before_input()
+            try:
+                scene.frame.increment_theta(0.5)
+                scene.on_key_press(ord("r"), 0)
+            finally:
+                tl.after_input()
+
+    sq.add_updater(trigger_reset_mid_play)
+    scene.play(ShowCreation(sq), run_time=1.0)
+    sq.clear_updaters()
+
+    # Pressing 'r' mid-play must not extend timeline duration or create an un-seekable gap
+    assert tl.duration == pytest.approx(1.0, abs=0.15)
+    for t in (0.1, 0.3, 0.5, 0.8):
+        tl.seek(t)
+        assert abs(scene.time - t) <= 0.15
+        np.testing.assert_allclose(frame_state(scene.frame), initial_frame, atol=1e-6)
+
+
+def test_reset_key_during_browser_play_async_has_no_dt_spike():
+    from unittest.mock import patch
+    from manimlib.scene.recording import frame_state
+
+    class _YieldOnce:
+        def __await__(self):
+            yield
+
+    def _drive(coro):
+        try:
+            while True:
+                coro.send(None)
+        except StopIteration as stop:
+            return stop.value
+
+    scene = make_scene(skip=False, enabled=True)
+    sq = Square()
+    initial_frame = frame_state(scene.frame)
+    tl = scene.timeline
+    clock = {"now": 10.0}
+    triggered = {"done": False}
+
+    class FakeWindow:
+        is_closing = False
+        def has_undrawn_event(self):
+            return False
+        def poll_events(self):
+            pass
+        async def poll_events_async(self):
+            if not triggered["done"] and scene.time >= 0.3:
+                triggered["done"] = True
+                tl.before_input()
+                try:
+                    scene.frame.increment_theta(0.5)
+                    await scene.on_key_press_async(ord("r"), 0)
+                finally:
+                    tl.after_input()
+
+    scene.window = FakeWindow()
+    scene._browser_now = lambda: clock["now"]
+
+    async def fake_browser_frame():
+        await _YieldOnce()
+        clock["now"] += 0.1
+        return clock["now"]
+
+    scene._browser_frame = fake_browser_frame
+    scene.draw_frame = lambda *a, **kw: None
+    scene.emit_frame = lambda *a, **kw: None
+
+    from types import SimpleNamespace
+    import manimlib.scene.scene as scene_module
+
+    fake_audio = SimpleNamespace(can_advance_scene=lambda *a: True, sync=lambda *a: None)
+    with patch("sys.platform", "emscripten"), patch.object(scene_module, "browser_audio", fake_audio, create=True):
+        _drive(scene.play_async(ShowCreation(sq), run_time=1.0))
+
+    # Every recorded frame in the play snapshot must have normal dt (~0.1s), never a 1.0s spike
+    scene.window = None
+    play_snap = tl.snapshots[0]
+    dts = [f[1] for f in play_snap.frames]
+    assert len(dts) >= 9
+    assert max(dts) <= 0.15
+    assert tl.duration == pytest.approx(1.0, abs=0.15)
+    for t in (0.1, 0.3, 0.5, 0.7, 0.9):
+        tl.seek(t)
+        assert abs(scene.time - t) <= 0.11
+        np.testing.assert_allclose(frame_state(scene.frame), initial_frame, atol=1e-6)

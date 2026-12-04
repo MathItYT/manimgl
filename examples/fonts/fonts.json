@@ -1123,5 +1123,25 @@
     "name": "Inter-BoldItalic.otf",
     "fileName": "Inter-BoldItalic.otf",
     "url": "./files/Inter-BoldItalic.otf"
+  },
+  {
+    "name": "Consolas-Regular.ttf",
+    "fileName": "Consolas-Regular.ttf",
+    "url": "./files/Consolas-Regular.ttf"
+  },
+  {
+    "name": "Consolas-Bold.ttf",
+    "fileName": "Consolas-Bold.ttf",
+    "url": "./files/Consolas-Bold.ttf"
+  },
+  {
+    "name": "Consolas-Italic.ttf",
+    "fileName": "Consolas-Italic.ttf",
+    "url": "./files/Consolas-Italic.ttf"
+  },
+  {
+    "name": "Consolas-BoldItalic.ttf",
+    "fileName": "Consolas-BoldItalic.ttf",
+    "url": "./files/Consolas-BoldItalic.ttf"
   }
 ]

@@ -1409,10 +1409,11 @@
       overflow-x: auto;
     }
     .doc-article pre code {
+      display: block;
       padding: 0;
       background: transparent;
       color: #d8e3f4;
-      font: 11.5px/1.55 ui-monospace, monospace;
+      font: 11.5px/1.55 "JetBrains Mono", ui-monospace, monospace;
     }
     .doc-copy-btn {
       position: absolute;
@@ -1812,6 +1813,733 @@
       background: rgba(15, 23, 42, 0.35);
     }
 
+    /* --- CODE / VISUAL MODE TOGGLE & VISUAL EDITOR --- */
+    #mode-toggle-group {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px;
+      border-radius: 7px;
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid var(--line-strong);
+      gap: 2px;
+    }
+    .mode-toggle-btn {
+      height: 24px;
+      padding: 0 10px;
+      border: 0;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--muted);
+      font: 600 11.5px Inter, system-ui, sans-serif;
+      cursor: pointer;
+    }
+    .mode-toggle-btn:hover { color: var(--text); }
+    .mode-toggle-btn.active {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 1px 4px rgba(82, 139, 255, 0.35);
+    }
+    /* ==================== VISUAL MODE (DRAG-AND-DROP) ==================== */
+    .vs-dock {
+      display: none;
+      background: #0b0f18;
+      color: var(--text);
+      font-family: Inter, system-ui, sans-serif;
+      overflow: hidden;
+      min-width: 0;
+      min-height: 0;
+    }
+    #ve-canvas-overlay {
+      display: none;
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 6;
+      pointer-events: none;
+      overflow: hidden;
+      border-radius: 8px;
+    }
+    body.visual-mode-active #main {
+      display: grid;
+      grid-template-columns: 224px minmax(0, 1fr) 304px;
+      grid-template-rows: minmax(0, 1fr) 232px;
+      grid-template-areas:
+        "left stage right"
+        "bottom bottom bottom";
+      background: #070a11;
+    }
+    body.visual-mode-active #editor-wrap,
+    body.visual-mode-active #editor-resizer,
+    body.visual-mode-active #output-drawer,
+    body.visual-mode-active #preview-drawer {
+      display: none !important;
+    }
+    body.visual-mode-active #preview-wrap {
+      grid-area: stage;
+      min-width: 0;
+      min-height: 0;
+      border: 0;
+    }
+    body.visual-mode-active #ve-dock-left {
+      grid-area: left;
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--line);
+    }
+    body.visual-mode-active #ve-dock-right {
+      grid-area: right;
+      display: flex;
+      flex-direction: column;
+      border-left: 1px solid var(--line);
+    }
+    body.visual-mode-active #ve-dock-bottom {
+      grid-area: bottom;
+      display: flex;
+      flex-direction: column;
+      border-top: 1px solid var(--line-strong);
+      background: #080b12;
+    }
+    body.visual-mode-active #ve-canvas-overlay {
+      display: block;
+    }
+    #ve-canvas-overlay.vs-drop-ready {
+      pointer-events: auto;
+      outline: 2px dashed rgba(88, 196, 221, 0.55);
+      outline-offset: -4px;
+      background: rgba(14, 165, 233, 0.05);
+    }
+    #ve-canvas-overlay.vs-drop-hover {
+      outline-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.12);
+    }
+    .vs-hud-coords {
+      font: 500 10.5px ui-monospace, monospace;
+      color: #94a3b8;
+      margin-right: 6px;
+      white-space: nowrap;
+    }
+    .vs-drop-crosshair {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      margin-left: -12px;
+      margin-top: -12px;
+      border: 2px solid #38bdf8;
+      border-radius: 50%;
+      box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.25);
+      pointer-events: none;
+      z-index: 5;
+    }
+    .vs-gizmo-box {
+      position: absolute;
+      border: 1.5px dashed #38bdf8;
+      border-radius: 4px;
+      background: rgba(56, 189, 248, 0.06);
+      box-shadow: 0 0 0 1px rgba(2, 6, 23, 0.6);
+      pointer-events: none;
+      z-index: 3;
+    }
+    .vs-hover-box {
+      position: absolute;
+      border: 1.5px solid rgba(56, 189, 248, 0.85);
+      border-radius: 4px;
+      background: rgba(56, 189, 248, 0.09);
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
+      pointer-events: none;
+      z-index: 2;
+    }
+    .vs-hover-tag {
+      position: absolute;
+      top: -19px;
+      left: 0;
+      padding: 1px 5px;
+      border-radius: 3px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.6);
+      color: #7dd3fc;
+      font: 600 9.5px ui-monospace, monospace;
+      white-space: nowrap;
+    }
+    .vs-breadcrumb {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 3px;
+      padding: 4px 10px;
+      background: #070a11;
+      border-bottom: 1px solid var(--line);
+      font: 600 10.5px ui-monospace, monospace;
+      color: #64748b;
+    }
+    .vs-crumb {
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 0;
+      background: rgba(148, 163, 184, 0.14);
+      color: #cbd5e1;
+      font: inherit;
+      cursor: pointer;
+    }
+    .vs-crumb:hover, .vs-crumb.active { background: rgba(56, 189, 248, 0.25); color: #fff; }
+    .vs-morph-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+    .vs-morph-chip {
+      height: 21px;
+      padding: 0 6px;
+      border-radius: 4px;
+      border: 1px solid var(--line-strong);
+      background: #070a11;
+      color: #cbd5e1;
+      font: 600 10px ui-monospace, monospace;
+      cursor: pointer;
+    }
+    .vs-morph-chip:hover { border-color: #38bdf8; color: #fff; }
+    .vs-morph-chip.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    .vs-spline-svg {
+      width: 100%;
+      height: 145px;
+      border-radius: 6px;
+      background: #05080f;
+      border: 1px solid var(--line);
+      user-select: none;
+      touch-action: none;
+    }
+    .vs-sp-handle { cursor: grab; }
+    .vs-sp-handle:active { cursor: grabbing; }
+    .vs-gizmo-tag {
+      position: absolute;
+      bottom: -22px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: #0284c7;
+      color: #fff;
+      font: 700 10px ui-monospace, monospace;
+      white-space: nowrap;
+      pointer-events: none;
+      z-index: 4;
+    }
+    .vs-gizmo-move {
+      position: absolute;
+      inset: 0;
+      cursor: grab;
+      pointer-events: auto;
+      z-index: 1;
+    }
+    .vs-gizmo-move:active { cursor: grabbing; }
+    .vs-gizmo-rot-bar {
+      position: absolute;
+      top: -30px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      pointer-events: auto;
+      z-index: 6;
+    }
+    .vs-gizmo-rot {
+      position: relative;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #0284c7;
+      border: 1.5px solid #e0f2fe;
+      color: #fff;
+      font: 700 12px/18px Inter, system-ui, sans-serif;
+      text-align: center;
+      cursor: grab;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+      user-select: none;
+    }
+    .vs-gizmo-rot:hover { background: #0ea5e9; transform: scale(1.12); }
+    .vs-gizmo-rot:active { cursor: grabbing; }
+    .vs-axis-pills {
+      display: inline-flex;
+      border-radius: 99px;
+      overflow: hidden;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(7, 10, 17, 0.85);
+    }
+    .vs-axis-btn {
+      width: 17px;
+      height: 18px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: #94a3b8;
+      font: 700 9.5px ui-monospace, monospace;
+      cursor: pointer;
+    }
+    .vs-axis-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
+    .vs-axis-btn.vs-ax-x.active { background: #ef4444; color: #fff; }
+    .vs-axis-btn.vs-ax-y.active { background: #22c55e; color: #fff; }
+    .vs-axis-btn.vs-ax-z.active { background: #3b82f6; color: #fff; }
+
+    /* Docks & Tabs */
+    .vs-dock-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 3px;
+      padding: 6px;
+      background: #090d15;
+      border-bottom: 1px solid var(--line);
+      flex-shrink: 0;
+    }
+    .vs-dtab {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 24px;
+      padding: 0 7px;
+      border: 0;
+      border-radius: 5px;
+      background: transparent;
+      color: var(--muted);
+      font: 600 10.5px Inter, system-ui, sans-serif;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .vs-dtab:hover { color: var(--text); background: rgba(148, 163, 184, 0.1); }
+    .vs-dtab.active { background: rgba(82, 139, 255, 0.22); color: #dbeafe; }
+    .vs-search-wrap { padding: 6px 8px; border-bottom: 1px solid var(--line); flex-shrink: 0; }
+    .vs-dock-scroll {
+      flex: 1 1 0;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .vs-hint { font-size: 10.5px; color: #8b9bb4; line-height: 1.4; }
+    .vs-empty { padding: 14px 8px; text-align: center; font-size: 11.5px; color: #64748b; }
+    .vs-sublabel {
+      font: 700 9.5px Inter, system-ui, sans-serif;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #64748b;
+      margin-top: 4px;
+    }
+
+    /* Left Shelf Tiles & Draggable Chips */
+    .vs-tile-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
+    .vs-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 8px 4px;
+      border-radius: 7px;
+      border: 1px solid var(--line);
+      background: rgba(15, 23, 42, 0.65);
+      color: var(--text);
+      cursor: grab;
+      user-select: none;
+      transition: border-color 0.12s ease, background 0.12s ease, transform 0.12s ease;
+    }
+    .vs-tile:hover { border-color: var(--accent); background: rgba(82, 139, 255, 0.14); transform: translateY(-1px); }
+    .vs-tile:active { cursor: grabbing; }
+    .vs-tile-svg { width: 24px; height: 24px; flex-shrink: 0; }
+    .vs-tile span {
+      font: 600 10.5px Inter, system-ui, sans-serif;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .vs-chip-list { display: flex; flex-direction: column; gap: 5px; }
+    .vs-drag-chip {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: rgba(15, 23, 42, 0.65);
+      color: var(--text);
+      font: 600 11px Inter, system-ui, sans-serif;
+      cursor: grab;
+      user-select: none;
+    }
+    .vs-drag-chip:hover { border-color: var(--accent); background: rgba(82, 139, 255, 0.14); }
+    .vs-drag-chip:active { cursor: grabbing; }
+    .vs-chip-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+    .vs-script-btn {
+      text-align: left;
+      padding: 7px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--line);
+      background: rgba(15, 23, 42, 0.65);
+      color: #cbd5e1;
+      font: 600 11px Inter, system-ui, sans-serif;
+      cursor: pointer;
+    }
+    .vs-script-btn:hover { border-color: var(--accent); color: #fff; background: rgba(82, 139, 255, 0.16); }
+
+    /* Right Visual Inspector */
+    .vs-insp-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 8px 10px;
+      background: #090d15;
+      border-bottom: 1px solid var(--line);
+      flex-shrink: 0;
+    }
+    .vs-insp-head strong { font-size: 12px; color: #f8fafc; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .vs-tag {
+      display: inline-block;
+      margin-left: 5px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(82, 139, 255, 0.18);
+      color: #93c5fd;
+      font: 600 10px ui-monospace, monospace;
+    }
+    .vs-card {
+      padding: 9px;
+      border-radius: 7px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .vs-card-h {
+      font: 700 10px Inter, system-ui, sans-serif;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #94a3b8;
+    }
+    .vs-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+    .vs-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .vs-field label { font-size: 10.5px; color: var(--muted); }
+    .vs-slider-row {
+      display: grid;
+      grid-template-columns: 58px 1fr 40px auto;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .vs-slider-row input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
+    .vs-slider-row span { font: 600 10.5px ui-monospace, monospace; color: #e2e8f0; text-align: right; }
+    .vs-align-pad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      max-width: 150px;
+    }
+    .vs-align-btn {
+      height: 24px;
+      border-radius: 5px;
+      border: 1px solid var(--line-strong);
+      background: #070a11;
+      color: #cbd5e1;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .vs-align-btn:hover { border-color: var(--accent); background: rgba(82, 139, 255, 0.2); color: #fff; }
+    .vs-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    .vs-sw {
+      width: 15px;
+      height: 15px;
+      border-radius: 3px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 0;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .vs-sw:hover { transform: scale(1.16); border-color: #fff; }
+    .vs-color-pick {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 20px;
+      padding: 0 6px 0 3px;
+      border-radius: 4px;
+      border: 1px solid var(--line-strong);
+      background: #070a11;
+      font-size: 10px;
+      color: var(--text);
+      cursor: pointer;
+    }
+    .vs-color-pick:hover { border-color: var(--accent); }
+    .vs-color-pick input[type="color"] { width: 14px; height: 14px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+    .vs-input, .vs-select, .vs-code-box {
+      width: 100%;
+      box-sizing: border-box;
+      background: #070a11;
+      color: var(--text);
+      border: 1px solid var(--line-strong);
+      border-radius: 5px;
+      padding: 4px 7px;
+      font: 500 11px ui-monospace, monospace;
+    }
+    .vs-row .vs-input, .vs-row .vs-select { flex: 1 1 0; min-width: 72px; }
+    .vs-code-box { min-height: 76px; resize: vertical; line-height: 1.45; }
+    .vs-code-box.vs-input-error {
+      border-color: #ef4444 !important;
+      background: rgba(239, 68, 68, 0.12) !important;
+      box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.45);
+    }
+    .vs-text-status {
+      font: 500 10px ui-monospace, monospace;
+      color: var(--muted);
+      flex: 1 1 0;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .vs-text-status.ok { color: #4ade80; }
+    .vs-text-status.err { color: #f87171; white-space: normal; line-height: 1.3; }
+    .vs-btn:disabled, .vs-mini:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
+    .vs-btn, .vs-mini {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      height: 25px;
+      padding: 0 9px;
+      border-radius: 5px;
+      border: 1px solid var(--line-strong);
+      background: var(--surface);
+      color: var(--text);
+      font: 600 11px Inter, system-ui, sans-serif;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .vs-ui-ico { display: inline-block; flex-shrink: 0; vertical-align: middle; }
+    .vs-gizmo-rot {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .vs-eye-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .vs-mini { height: 21px; padding: 0 6px; font-size: 10px; }
+    .vs-btn:hover, .vs-mini:hover { background: rgba(148, 163, 184, 0.18); }
+    .vs-btn.primary, .vs-mini.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .vs-btn.danger, .vs-mini.danger { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.42); color: #fca5a5; }
+    .vs-check { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text); cursor: pointer; }
+    .vs-vfx-item {
+      padding: 7px;
+      border-radius: 6px;
+      background: #070a11;
+      border: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    /* Bottom Horizontal Multi-Track Timeline */
+    .vs-tl-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 5px 10px;
+      background: #0c111d;
+      border-bottom: 1px solid var(--line);
+      flex-shrink: 0;
+    }
+    .vs-tl-title { font: 700 10.5px Inter, system-ui, sans-serif; letter-spacing: 0.05em; text-transform: uppercase; color: #94a3b8; }
+    .vs-tl-time { font: 600 11px ui-monospace, monospace; color: #38bdf8; }
+    .vs-tl-cursor { font: 500 10.5px ui-monospace, monospace; color: #93c5fd; }
+    .vs-tl-controls { display: flex; align-items: center; gap: 6px; }
+    .vs-tl-scroll {
+      flex: 1 1 0;
+      min-height: 0;
+      overflow: auto;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+    .vs-ruler-row {
+      display: flex;
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      height: 24px;
+      background: #0a0e17;
+      border-bottom: 1px solid var(--line);
+      flex-shrink: 0;
+    }
+    .vs-ruler-corner {
+      width: 170px;
+      flex-shrink: 0;
+      position: sticky;
+      left: 0;
+      z-index: 6;
+      background: #0a0e17;
+      border-right: 1px solid var(--line);
+      padding: 4px 8px;
+      font: 700 9.5px Inter, system-ui, sans-serif;
+      color: #64748b;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .vs-ruler-lane {
+      position: relative;
+      height: 100%;
+      cursor: ew-resize;
+      user-select: none;
+    }
+    .vs-tick {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      border-left: 1px solid rgba(148, 163, 184, 0.22);
+      padding-left: 4px;
+      font: 500 9.5px ui-monospace, monospace;
+      color: #64748b;
+      line-height: 22px;
+      pointer-events: none;
+    }
+    .vs-playhead {
+      position: absolute;
+      top: 0;
+      bottom: -500px;
+      width: 2px;
+      background: #ef4444;
+      pointer-events: none;
+      z-index: 8;
+    }
+    .vs-playhead::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -5px;
+      border-left: 6px solid transparent;
+      border-right: 6px solid transparent;
+      border-top: 8px solid #ef4444;
+    }
+    .vs-snap-guide {
+      position: absolute;
+      top: 0;
+      bottom: -800px;
+      width: 2px;
+      background: #22d3ee;
+      box-shadow: 0 0 8px rgba(34, 211, 238, 0.85);
+      pointer-events: none;
+      z-index: 9;
+    }
+    .vs-tracks-body { display: flex; flex-direction: column; }
+    .vs-track-row {
+      display: flex;
+      height: 30px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+    }
+    .vs-track-row.selected .vs-track-head { background: rgba(82, 139, 255, 0.16); color: #fff; }
+    .vs-track-row.is-hidden .vs-track-head { opacity: 0.55; }
+    .vs-track-head {
+      width: 170px;
+      flex-shrink: 0;
+      position: sticky;
+      left: 0;
+      z-index: 4;
+      background: #0b0f18;
+      border-right: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 0 7px;
+      cursor: pointer;
+      font-size: 11px;
+      overflow: hidden;
+    }
+    .vs-track-head:hover { background: rgba(148, 163, 184, 0.1); }
+    .vs-eye-btn {
+      width: 18px;
+      height: 18px;
+      padding: 0;
+      border: 0;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 11px;
+      flex-shrink: 0;
+    }
+    .vs-eye-btn:hover { background: rgba(148, 163, 184, 0.18); color: #fff; }
+    .vs-eye-pad { width: 18px; flex-shrink: 0; }
+    .vs-track-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .vs-track-sub { font: 500 9.5px ui-monospace, monospace; color: #64748b; margin-left: auto; flex-shrink: 0; }
+    .vs-track-lane {
+      position: relative;
+      height: 100%;
+      background: repeating-linear-gradient(90deg, transparent, transparent 79px, rgba(148, 163, 184, 0.05) 79px, rgba(148, 163, 184, 0.05) 80px);
+    }
+    .vs-track-lane.vs-lane-hover {
+      background-color: rgba(56, 189, 248, 0.16);
+      outline: 1px dashed #38bdf8;
+      outline-offset: -1px;
+    }
+    .vs-clip {
+      position: absolute;
+      top: 4px;
+      height: 22px;
+      border-radius: 5px;
+      padding: 0 10px 0 6px;
+      display: flex;
+      align-items: center;
+      font: 600 10px ui-monospace, monospace;
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      cursor: pointer;
+      overflow: hidden;
+      user-select: none;
+      box-sizing: border-box;
+    }
+    .vs-clip:hover { filter: brightness(1.15); }
+    .vs-clip.selected { outline: 2px solid #fff; outline-offset: -1px; z-index: 3; }
+    .vs-clip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+    .vs-clip-resize {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 7px;
+      height: 100%;
+      cursor: ew-resize;
+      background: rgba(255, 255, 255, 0.18);
+    }
+    .vs-clip-resize:hover { background: rgba(255, 255, 255, 0.45); }
+    .vs-clip-play { background: rgba(139, 92, 246, 0.65); border-color: #a78bfa; }
+    .vs-clip-play_bg { background: linear-gradient(90deg, rgba(14, 165, 233, 0.72), rgba(139, 92, 246, 0.72)); border-color: #38bdf8; }
+    .vs-clip-schedule { background: rgba(245, 158, 11, 0.72); border-color: #fbbf24; }
+    .vs-clip-movable { cursor: grab; }
+    .vs-clip-movable:active { cursor: grabbing; }
+    .vs-clip-wait { background: rgba(71, 85, 105, 0.72); border-color: #94a3b8; }
+    .vs-clip-object { background: rgba(37, 99, 235, 0.62); border-color: #60a5fa; }
+    .vs-clip-add { background: rgba(13, 148, 136, 0.65); border-color: #2dd4bf; }
+    .vs-clip-remove { background: rgba(234, 88, 12, 0.65); border-color: #fb923c; }
+    .vs-clip-visibility { background: rgba(202, 138, 4, 0.65); border-color: #facc15; }
+    .vs-clip-vfx { background: rgba(219, 39, 119, 0.68); border-color: #f472b6; }
+    .vs-clip-camera { background: rgba(217, 119, 6, 0.68); border-color: #fbbf24; }
+    .vs-clip-updater { background: rgba(22, 163, 74, 0.65); border-color: #4ade80; }
+    .vs-clip-material { background: rgba(79, 70, 229, 0.68); border-color: #818cf8; }
+    .vs-clip-reactive { background: rgba(8, 145, 178, 0.68); border-color: #22d3ee; }
+    .vs-clip-audio { background: rgba(161, 98, 7, 0.72); border-color: #fde047; }
+    .vs-clip-call { background: rgba(51, 65, 85, 0.78); border-color: #94a3b8; }
+    .vs-clip-code { background: rgba(30, 41, 59, 0.88); border-color: #64748b; }
+
     @media (max-width: 960px) {
       #toolbar { height: auto; flex-wrap: wrap; padding: 6px 8px; gap: 6px; }
       #main { flex-direction: column; }
@@ -1833,6 +2561,10 @@
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></svg>
         <span id="project-pill-name">My First Project</span>
       </button>
+      <div id="mode-toggle-group" role="group" aria-label="Editor mode">
+        <button id="mode-code-btn" class="mode-toggle-btn active" type="button" title="Code Editor Mode">Code</button>
+        <button id="mode-visual-btn" class="mode-toggle-btn" type="button" title="Visual Editor Mode">Visual</button>
+      </div>
     </div>
 
     <div class="tb-center">
@@ -1989,6 +2721,7 @@
     <div id="sidebar-resizer" class="split-resizer" title="Drag to resize sidebar"></div>
 
     <div id="main">
+      <aside id="ve-dock-left" class="vs-dock vs-dock-left" aria-label="Visual Assets"></aside>
       <section id="editor-wrap">
         <div id="editor-file-bar">
           <div id="editor-file-path">main.py</div>
@@ -2037,7 +2770,7 @@
             </button>
           </div>
         </div>
-        <div id="preview"><div id="canvas-stage"><canvas id="manim-canvas" width="1920" height="1080" tabindex="0"></canvas><div id="safe-zone-overlay" aria-hidden="true"></div><div id="script-note" hidden><strong>Script finished</strong><span>This code defines no Scene, so it ran as a plain Python script. Its printed output is in the Output panel below.</span></div></div></div>
+        <div id="preview"><div id="canvas-stage"><canvas id="manim-canvas" width="1920" height="1080" tabindex="0"></canvas><div id="safe-zone-overlay" aria-hidden="true"></div><div id="ve-canvas-overlay" aria-label="Canvas Visual Overlay"></div><div id="script-note" hidden><strong>Script finished</strong><span>This code defines no Scene, so it ran as a plain Python script. Its printed output is in the Output panel below.</span></div></div></div>
         <pre id="errors"></pre>
         <div id="output-drawer">
           <div id="output-drawer-bar" title="Toggle the output of print() and errors">
@@ -2061,6 +2794,8 @@
           </div>
         </div>
       </section>
+      <aside id="ve-dock-right" class="vs-dock vs-dock-right" aria-label="Visual Inspector"></aside>
+      <section id="ve-dock-bottom" class="vs-dock vs-dock-bottom" aria-label="Visual Timeline"></section>
     </div>
 
     <div id="docs-resizer" class="split-resizer hidden" title="Drag to resize documentation"></div>
@@ -2206,6 +2941,7 @@
   <script type="module">
     import { initializeBrowserWasm } from "./browser_wasm/browser_wasm.js";
     import { QUICKSTART_STEPS, DOCS_SECTIONS, DOCS_EXAMPLES } from "./docs/docs_content.js";
+    import { createVisualEditor } from "./visual_editor.js";
 
     const RESERVED_EXAMPLE_IDS = new Set(Object.keys(DOCS_EXAMPLES));
 
@@ -2366,6 +3102,11 @@
       // Assigning either attribute clears the canvas, even to its current value
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
+      const veOverlay = document.getElementById("ve-canvas-overlay");
+      if (veOverlay && lastCanvasCssW > 0 && lastCanvasCssH > 0) {
+        veOverlay.style.width = `${lastCanvasCssW}px`;
+        veOverlay.style.height = `${lastCanvasCssH}px`;
+      }
       syncSafeZoneOverlay();
     }
 
@@ -2597,6 +3338,16 @@
     });
 
     canvas.addEventListener("pointerdown", () => canvas.focus({ preventScroll: true }));
+    canvas.addEventListener("pointerenter", (event) => {
+      if (event.buttons !== 0) return;
+      if (document.getElementById("ui-modal-backdrop")?.classList.contains("open")) return;
+      canvas.focus({ preventScroll: true });
+    });
+    canvas.addEventListener("pointerleave", () => {
+      if (document.activeElement === canvas) {
+        canvas.blur();
+      }
+    });
     window.__manimCanvasElement = canvas;
 
 
@@ -4018,6 +4769,10 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
     if (sceneSelect) {
       sceneSelect.addEventListener("change", () => {
         selectedSceneName = sceneSelect.value || null;
+        if (typeof visualEditor !== "undefined" && visualEditor?.isActive()) {
+          visualEditor.refresh();
+          if (pyodide) runScene({ keepTime: false, queue: true });
+        }
       });
     }
     const filePreviewPane = document.getElementById("file-preview-pane");
@@ -4521,6 +5276,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
       currentOpenFile = clean;
       selectedFilePath = clean;
       activeFolderPath = parentDir(clean);
+      clearTimelineHighlight();
       updateActiveDirBar();
 
       // Expand ancestor folders so the open file is visible
@@ -4570,9 +5326,14 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
       }
       refreshSceneSelector();
       refreshAssets();
+      if (typeof visualEditor !== "undefined" && visualEditor?.isActive()) {
+        visualEditor.refresh();
+        if (pyodide) runScene({ keepTime: false, queue: true });
+      }
     }
 
     async function loadProjectFiles(project) {
+      clearTimelineHighlight();
       projectFiles.clear();
       expandedFolders.clear();
       selectedFilePath = null;
@@ -5996,11 +6757,20 @@ importlib.invalidate_caches()
       errors.textContent = "";
     }
 
+    let monacoLoadPromise = null;
     function loadMonaco() {
-      return new Promise((resolve, reject) => {
+      if (monacoLoadPromise) return monacoLoadPromise;
+      monacoLoadPromise = new Promise((resolve, reject) => {
         require.config({ paths: { vs: "https://cdn.jsdelivr.net/npm/monaco-editor@0.55.1/min/vs" } });
-        require(["vs/editor/editor.main"], () => resolve(), reject);
+        require(["vs/editor/editor.main"], () => {
+          try { monaco.editor.setTheme("vs-dark"); } catch (_) {}
+          resolve();
+        }, (err) => {
+          monacoLoadPromise = null;
+          reject(err);
+        });
       });
+      return monacoLoadPromise;
     }
 
     async function transformSource(source) {
@@ -6011,7 +6781,7 @@ importlib.invalidate_caches()
       return String(result);
     }
 
-    function buildRunner(transformed, token, source, keepTime, targetSceneName = null) {
+    function buildRunner(transformed, token, source, keepTime, targetSceneName = null, resumeTimeOverride = null) {
       return `
 import sys
 import traceback
@@ -6040,9 +6810,10 @@ if ${keepTime ? "True" : "False"}:
     _resume_timeline = active_timeline()
     if _resume_timeline is not None and _resume_timeline.duration > 0:
         _resume_from = type(_resume_timeline.scene).__name__
+        _rt_override = ${resumeTimeOverride !== null && Number.isFinite(Number(resumeTimeOverride)) ? Number(resumeTimeOverride) : "None"}
         _resume = dict(
-            resume_time=float(_resume_timeline.duration),
-            resume_view=float(_resume_timeline.time) if _resume_timeline.browsing else None,
+            resume_time=float(_rt_override) if _rt_override is not None else float(_resume_timeline.duration),
+            resume_view=None if _rt_override is not None else (float(_resume_timeline.time) if _resume_timeline.browsing else None),
         )
 
 _previous_scene = globals().get("_editor_scene")
@@ -6160,15 +6931,24 @@ _editor_mode`;
 
     // A run asked for while one is under way, done once it is: the latest asked for only
     let queuedRun = null;
+    let sceneStoppedEarly = false;
+    let scenePausedDuringRun = false;
 
     async function runScene(options = {}) {
       if (!pyodide) return;
       if (running) {
-        if (options.queue) queuedRun = options;
+        if (options.queue) {
+          queuedRun = options;
+          if (scenePausedDuringRun) stopScene();
+        }
         return;
       }
       const keepTime = options.keepTime !== false;
+      clearTimelineHighlight();
       running = true;
+      sceneStoppedEarly = false;
+      scenePausedDuringRun = false;
+      if (typeof visualEditor !== "undefined") visualEditor?.setPlayingState(true, true);
       const token = ++runToken;
       runButton.disabled = true;
       runFreshButton.disabled = true;
@@ -6186,7 +6966,8 @@ _editor_mode`;
         setStatus("Running " + (selectedSceneName || runPath) + "…");
         clearOutput();
         setScriptNote(false);
-        const runnerCode = buildRunner(transformed, token, source, keepTime, selectedSceneName);
+        const resumeTimeOverride = options.resumeTime !== undefined ? options.resumeTime : null;
+        const runnerCode = buildRunner(transformed, token, source, keepTime, selectedSceneName, resumeTimeOverride);
         const mode = String(await pyodide.runPythonAsync(runnerCode));
         if (mode === "script") {
           setScriptNote(true);
@@ -6194,6 +6975,9 @@ _editor_mode`;
           setStatus("Script finished: " + runPath + ".");
         } else {
           setStatus("Scene finished.");
+          if (typeof visualEditor !== "undefined" && visualEditor?.isActive()) {
+            visualEditor.syncAfterRun();
+          }
         }
       } catch (error) {
         showError(error);
@@ -6206,6 +6990,8 @@ _editor_mode`;
           console.warn("[files sync back]", syncErr);
         }
         running = false;
+        scenePausedDuringRun = false;
+        if (typeof visualEditor !== "undefined") visualEditor?.setPlayingState(false, false);
         runButton.disabled = false;
         runFreshButton.disabled = false;
         stopButton.disabled = true;
@@ -6233,10 +7019,17 @@ _editor_mode`;
 
     async function stopScene() {
       if (!pyodide || !running) return;
+      sceneStoppedEarly = true;
+      scenePausedDuringRun = false;
       try {
         await pyodide.runPythonAsync(
-          "scene = globals().get('_editor_scene')\n" +
-          "scene.should_end_playing = True if scene is not None else False"
+          "from manimlib.scene.timeline import active_timeline\n" +
+          "_tl = active_timeline()\n" +
+          "scene = (_tl.scene if _tl is not None else None) or globals().get('_editor_scene')\n" +
+          "if scene is not None:\n" +
+          "    scene.paused = False\n" +
+          "    scene.should_end_playing = True\n" +
+          "    scene.quit_interaction = True\n"
         );
       } catch (_) {}
     }
@@ -6534,6 +7327,53 @@ _editor_mode`;
       setStatus(msg);
     }
 
+    let docHighlightSeq = 0;
+
+    function monacoLanguageForCodeEl(codeEl) {
+      const m = (codeEl?.className || "").match(/\b(?:lang|language)-([a-z0-9_+-]+)\b/i);
+      if (!m) return "plaintext";
+      const raw = m[1].toLowerCase();
+      const map = {
+        py: "python",
+        python: "python",
+        bash: "shell",
+        sh: "shell",
+        shell: "shell",
+        zsh: "shell",
+        js: "javascript",
+        javascript: "javascript",
+        ts: "typescript",
+        typescript: "typescript",
+        json: "json",
+        css: "css",
+        html: "html",
+        xml: "xml",
+        svg: "xml",
+        yaml: "yaml",
+        yml: "yaml",
+        md: "markdown",
+        markdown: "markdown",
+        sql: "sql",
+        ini: "ini",
+        toml: "ini",
+      };
+      return map[raw] || "plaintext";
+    }
+
+    async function highlightCodeElement(codeEl, rawCode, languageId) {
+      const token = String(++docHighlightSeq);
+      codeEl.dataset.hlToken = token;
+      codeEl.textContent = rawCode;
+      if (!rawCode || !languageId || languageId === "plaintext") return;
+      try {
+        await loadMonaco();
+        if (!window.monaco?.editor?.colorize) return;
+        const html = await monaco.editor.colorize(rawCode, languageId, { tabSize: 4 });
+        if (!codeEl.isConnected || codeEl.dataset.hlToken !== token) return;
+        codeEl.innerHTML = html.replace(/(?:<br\s*\/?>\s*)+$/i, "");
+      } catch (_) {}
+    }
+
     function renderDocsSection(sectionId) {
       const sec = DOCS_SECTIONS.find(s => s.id === sectionId) || DOCS_SECTIONS[0];
       if (!sec || !docsArticleEl) return;
@@ -6585,14 +7425,17 @@ _editor_mode`;
         const codeEl = document.createElement("code");
         pre.appendChild(codeEl);
 
+        let currentRawCode = "";
         const showFile = (idx) => {
           currentIdx = idx;
           const f = fileEntries[idx];
           if (!f) return;
           if (f.base64) {
-            codeEl.textContent = `# Binary file included in the project: ${f.path} (${Math.round(f.base64.length * 0.75)} B)`;
+            currentRawCode = `# Binary file included in the project: ${f.path} (${Math.round(f.base64.length * 0.75)} B)`;
+            highlightCodeElement(codeEl, currentRawCode, "python");
           } else {
-            codeEl.textContent = String(f.content || "").trimEnd();
+            currentRawCode = String(f.content || "").trimEnd();
+            highlightCodeElement(codeEl, currentRawCode, monacoLanguageForPath(f.path));
           }
         };
 
@@ -6616,34 +7459,36 @@ _editor_mode`;
 
         copyBtn.addEventListener("click", async () => {
           try {
-            await navigator.clipboard.writeText(codeEl.textContent || "");
+            await navigator.clipboard.writeText(currentRawCode);
             copyBtn.textContent = "Copied";
             setTimeout(() => { copyBtn.textContent = "Copy"; }, 1400);
           } catch (_) {}
         });
 
-        showFile(currentIdx);
         card.appendChild(pre);
         slot.replaceWith(card);
+        showFile(currentIdx);
       }
 
-      // Add copy buttons to any standalone <pre><code> blocks (e.g. CLI install commands)
+      // Add copy buttons & syntax highlighting to any standalone <pre><code> blocks (e.g. CLI install commands)
       for (const pre of docsArticleEl.querySelectorAll("pre")) {
         if (pre.closest(".doc-example-card")) continue;
         const code = pre.querySelector("code");
         if (!code) continue;
+        const rawCode = code.textContent || "";
         const copyBtn = document.createElement("button");
         copyBtn.type = "button";
         copyBtn.className = "doc-copy-btn";
         copyBtn.textContent = "Copy";
         copyBtn.addEventListener("click", async () => {
           try {
-            await navigator.clipboard.writeText(code.textContent || "");
+            await navigator.clipboard.writeText(rawCode);
             copyBtn.textContent = "Copied";
             setTimeout(() => { copyBtn.textContent = "Copy"; }, 1400);
           } catch (_) {}
         });
         pre.appendChild(copyBtn);
+        highlightCodeElement(code, rawCode, monacoLanguageForCodeEl(code));
       }
       const wrap = document.getElementById("docs-article-wrap");
       if (wrap) wrap.scrollTop = 0;
@@ -7063,27 +7908,253 @@ _editor_mode`;
     document.getElementById("lint-code").addEventListener("click", () => lintPythonCode());
     document.getElementById("format-code").addEventListener("click", () => formatPythonCode());
 
+    // --- CODE / VISUAL MODE SWITCHING (lossless AST sync) ---
+    const visualFontRegistry = {
+      loadedFamilies: new Set(),
+      catalogByFamily: new Map(), // family -> array of catalog font entries
+      loadFamily: null,
+    };
+    function inferFontFamilyFromFile(name) {
+      const base = String(name || "").replace(/\.(ttf|otf|woff2?)$/i, "").replace(/^\d+-/, "");
+      const fam = base.split("-")[0] || base;
+      // Split CamelCase like JetBrainsMono -> JetBrains Mono, but keep NewCM10 intact
+      return fam.replace(/([a-z])([A-Z])/g, "$1 $2").trim();
+    }
+
+    const modeCodeBtn = document.getElementById("mode-code-btn");
+    const modeVisualBtn = document.getElementById("mode-visual-btn");
+    const visualEditor = createVisualEditor({
+      leftDockEl: document.getElementById("ve-dock-left"),
+      rightDockEl: document.getElementById("ve-dock-right"),
+      bottomDockEl: document.getElementById("ve-dock-bottom"),
+      canvasOverlayEl: document.getElementById("ve-canvas-overlay"),
+      canvasEl: canvas,
+      getPyodide: () => pyodide,
+      getSource: () => (editor ? editor.getValue() : getSavedSource()),
+      getActiveFilePath: () => currentOpenFile || "main.py",
+      getAvailableFonts: () => {
+        const loaded = Array.from(visualFontRegistry.loadedFamilies).sort((a, b) => a.localeCompare(b));
+        const loadedSet = new Set(loaded);
+        const catalog = Array.from(visualFontRegistry.catalogByFamily.keys())
+          .filter(f => !loadedSet.has(f))
+          .sort((a, b) => a.localeCompare(b));
+        return { loaded, catalog };
+      },
+      ensureFontLoaded: async (family) => {
+        if (!family || visualFontRegistry.loadedFamilies.has(family)) return true;
+        if (typeof visualFontRegistry.loadFamily === "function") {
+          return await visualFontRegistry.loadFamily(family);
+        }
+        return false;
+      },
+      getProjectPythonSources: () => {
+        const out = {};
+        const dec = new TextDecoder("utf-8");
+        for (const [rel, entry] of projectFiles.entries()) {
+          if (entry && entry.kind === "file" && rel.toLowerCase().endsWith(".py") && entry.bytes) {
+            try { out[rel] = dec.decode(entry.bytes); } catch (_) {}
+          }
+        }
+        const active = currentOpenFile || "main.py";
+        if (active.toLowerCase().endsWith(".py")) {
+          out[active] = editor ? editor.getValue() : getSavedSource();
+        }
+        return out;
+      },
+      setSource: (nextSrc) => {
+        if (!editor || editor.getValue() === nextSrc) return;
+        suppressEditorChange = true;
+        try {
+          editor.setValue(nextSrc);
+        } finally {
+          suppressEditorChange = false;
+        }
+        saveSource(nextSrc);
+        flushCurrentEditorFile().catch(() => {});
+        refreshSceneSelector();
+      },
+      getSelectedSceneName: () => selectedSceneName,
+      runPreview: () => {
+        if (!pyodide) return;
+        runScene({ keepTime: false, queue: true });
+      },
+      setStatus,
+      showToast,
+      jumpTimelineToLine: async (line) => {
+        if (!pyodide || running) return;
+        try {
+          await pyodide.runPythonAsync(
+            "from manimlib.scene.timeline import active_timeline\n" +
+            "_tl = active_timeline()\n" +
+            "if _tl is not None:\n" +
+            "    if getattr(_tl, 'playing', False): _tl.pause()\n" +
+            `    _tl.go_to_line(${Number(line)}, '<editor>')`
+          );
+        } catch (_) {}
+      },
+      seekTimelineToTime: async (t) => {
+        if (!pyodide || running) return;
+        try {
+          await pyodide.runPythonAsync(
+            "from manimlib.scene.timeline import active_timeline\n" +
+            "_tl = active_timeline()\n" +
+            "if _tl is not None:\n" +
+            "    if getattr(_tl, 'playing', False): _tl.pause()\n" +
+            `    _tl.seek(${Number(t)})`
+          );
+        } catch (_) {}
+      },
+      isSceneRunning: () => Boolean(running),
+      toggleTimelinePlayback: async () => {
+        if (!pyodide) return false;
+        // Prohibit premature pause while the scene is running its initial pass
+        if (running) return true;
+        try {
+          const state = String(await pyodide.runPythonAsync(
+            "from manimlib.scene.timeline import active_timeline\n" +
+            "_tl = active_timeline()\n" +
+            "if _tl is None or not _tl.snapshots:\n" +
+            "    'need_run'\n" +
+            "else:\n" +
+            "    if getattr(_tl, 'playing', False):\n" +
+            "        _tl.pause()\n" +
+            "        'paused'\n" +
+            "    else:\n" +
+            "        if _tl.time >= _tl.duration - 0.05:\n" +
+            "            _tl.seek(0.0)\n" +
+            "        elif not getattr(_tl, 'browsing', False):\n" +
+            "            _tl.seek(_tl.time)\n" +
+            "        _tl.play()\n" +
+            "        'playing'\n"
+          ));
+          if (state === "need_run") {
+            runScene({ keepTime: false, queue: true });
+            return true;
+          }
+          return state === "playing";
+        } catch (_) {
+          return false;
+        }
+      },
+    });
+
+    async function setEditorMode(mode) {
+      const toVisual = mode === "visual";
+      modeCodeBtn?.classList.toggle("active", !toVisual);
+      modeVisualBtn?.classList.toggle("active", toVisual);
+      document.body.classList.toggle("visual-mode-active", toVisual);
+      requestAnimationFrame(() => fitCanvas());
+      if (toVisual) {
+        await visualEditor.activate();
+        if (pyodide) runScene({ keepTime: false, queue: true });
+      } else {
+        visualEditor.deactivate();
+        editor?.layout();
+      }
+    }
+
+    modeCodeBtn?.addEventListener("click", () => setEditorMode("code"));
+    modeVisualBtn?.addEventListener("click", () => setEditorMode("visual"));
+
     // The scene's timeline and the editor follow each other: going through the scene's past
-    // lights up the line each play or wait was called from, and a line can be gone to in the
+    // lights up the line(s) each play or wait was called from, and a line can be gone to in the
     // scene, see manimlib/scene/timeline.py
     let timelineDecorations = null;
+
+    function clearTimelineHighlight() {
+      timelineDecorations?.clear();
+    }
+
+    function expandPythonStatementEndLine(model, startLine) {
+      if (!model) return startLine;
+      const maxLine = model.getLineCount();
+      if (startLine < 1 || startLine > maxLine) return startLine;
+      let depth = 0;
+      let inString = null; // "'", '"', "'''", '"""'
+      let endLine = startLine;
+
+      for (let lineNo = startLine; lineNo <= maxLine; lineNo++) {
+        const text = model.getLineContent(lineNo);
+        let i = 0;
+        let escaped = false;
+        while (i < text.length) {
+          const ch = text[i];
+          if (inString) {
+            if (escaped) {
+              escaped = false;
+              i++;
+              continue;
+            }
+            if (ch === "\\") {
+              escaped = true;
+              i++;
+              continue;
+            }
+            if (text.startsWith(inString, i)) {
+              i += inString.length;
+              inString = null;
+              continue;
+            }
+            i++;
+            continue;
+          }
+          if (ch === "#") break;
+          if (ch === "'" || ch === '"') {
+            const triple = ch + ch + ch;
+            if (text.startsWith(triple, i)) {
+              inString = triple;
+              i += 3;
+            } else {
+              inString = ch;
+              i += 1;
+            }
+            continue;
+          }
+          if (ch === "(" || ch === "[" || ch === "{") {
+            depth++;
+          } else if (ch === ")" || ch === "]" || ch === "}") {
+            depth = Math.max(0, depth - 1);
+          }
+          i++;
+        }
+        endLine = lineNo;
+        const continuesWithBackslash = !inString && /\\\s*$/.test(text);
+        if (depth === 0 && !inString && !continuesWithBackslash) {
+          break;
+        }
+      }
+      return endLine;
+    }
 
     function setUpTimelineLink() {
       timelineDecorations = editor.createDecorationsCollection();
       window.manimTimelineChanged = (data) => {
+        if (typeof visualEditor !== "undefined") {
+          visualEditor?.setPlayingState(Boolean(running || data?.playing), Boolean(running));
+        }
         if (!data || !data.browsing || data.file !== "<editor>" || !data.line) {
-          timelineDecorations.clear();
+          clearTimelineHighlight();
           return;
         }
+        const model = editor.getModel();
+        const maxLine = model ? model.getLineCount() : data.line;
+        const startLine = Math.max(1, Math.min(data.line, maxLine));
+        const reportedEnd = data.end_line && data.end_line >= startLine ? data.end_line : startLine;
+        const expandedEnd = expandPythonStatementEndLine(model, startLine);
+        const endLine = Math.max(startLine, Math.min(Math.max(reportedEnd, expandedEnd), maxLine));
         timelineDecorations.set([{
-          range: new monaco.Range(data.line, 1, data.line, 1),
+          range: new monaco.Range(startLine, 1, endLine, 1),
           options: {
             isWholeLine: true,
             className: "timeline-line",
             linesDecorationsClassName: "timeline-gutter",
           },
         }]);
-        editor.revealLineInCenterIfOutsideViewport(data.line);
+        if (endLine > startLine && typeof editor.revealLinesInCenterIfOutsideViewport === "function") {
+          editor.revealLinesInCenterIfOutsideViewport(startLine, endLine);
+        } else {
+          editor.revealLineInCenterIfOutsideViewport(startLine);
+        }
       };
       editor.addAction({
         id: "manim-timeline-go-to-line",
@@ -7344,7 +8415,18 @@ _editor_mode`;
           "Inter-Bold.otf",
           "Inter-Italic.otf",
           "Inter-BoldItalic.otf",
+          "Consolas-Regular.ttf",
+          "Consolas-Bold.ttf",
+          "Consolas-Italic.ttf",
+          "Consolas-BoldItalic.ttf",
         ]);
+        for (const font of availableFonts) {
+          const fam = inferFontFamilyFromFile(font.fileName || font.name);
+          if (!visualFontRegistry.catalogByFamily.has(fam)) {
+            visualFontRegistry.catalogByFamily.set(fam, []);
+          }
+          visualFontRegistry.catalogByFamily.get(fam).push(font);
+        }
         const loadedFontNames = new Set();
         const selectedFontNames = new Set();
         const loadingFontNames = new Set();
@@ -7417,7 +8499,9 @@ _editor_mode`;
             const result = await registerCatalogFont(fileName, url);
             if (result.pango) {
               fontStats.pango++;
-              window.manimBrowserFontFamily = String(result.pango.family);
+              const famName = String(result.pango.family);
+              window.manimBrowserFontFamily = famName;
+              visualFontRegistry.loadedFamilies.add(famName);
             }
             if (result.typst) fontStats.typst++;
             loadedFontNames.add(fileName);
@@ -7461,6 +8545,13 @@ _editor_mode`;
             updateFontsSummary();
           }
         }
+
+        visualFontRegistry.loadFamily = async (family) => {
+          const entries = visualFontRegistry.catalogByFamily.get(family);
+          if (!entries || !entries.length) return false;
+          await loadFontBatch(entries);
+          return visualFontRegistry.loadedFamilies.has(family);
+        };
 
         fontsToggle.addEventListener("click", () => {
           if (toggleSidebarView("fonts-panel")) fontsSearch.focus();
@@ -7629,6 +8720,10 @@ if _pkg_spec and _pkg_spec.submodule_search_locations:
         setStatus("Ready. Project files and Python dependencies are saved in this browser.");
         if (!isFilePreviewOpen && currentOpenFile.toLowerCase().endsWith(".py")) {
           schedulePythonLint(0);
+        }
+        if (visualEditor.isActive()) {
+          await visualEditor.refresh();
+          runScene({ keepTime: false, queue: true });
         }
         await transformOnly();
       } catch (error) {

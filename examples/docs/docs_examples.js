@@ -958,4 +958,43 @@ class CinematicShaderFillDemo(Scene):
       },
     ],
   },
+  "example:visual-mode-workflow": {
+    id: "example:visual-mode-workflow",
+    title: "Visual Mode Workflow: Axes, Timed Add/Remove & Custom Spline",
+    activeFile: "main.py",
+    description: "Axis-bound graphs, custom positioned axis labels, non-blocking self.add(..., at=t) / self.remove(..., at=t), and a custom cubic-Bezier rate_func.",
+    files: [
+      {
+        path: "main.py",
+        content: `from manimlib import *
+
+
+def snappy_ease(t):
+    u = 1.0 - t
+    return 3 * u * u * t * 1.15 + 3 * u * t * t * 1.0 + t * t * t
+
+
+class VisualModeDemo(InteractiveScene):
+    def construct(self):
+        ax = Axes(x_range=(-PI, PI, PI / 2), y_range=(-1.5, 1.5, 0.5), width=8.5, height=4.2)
+        ax.add_coordinate_labels(x_values=[], y_values=[-1, 1], font_size=22)
+        ax_labels = VGroup(
+            Typst("-pi", font_size=26).next_to(ax.x_axis.n2p(-PI), DOWN, buff=0.2),
+            Typst("pi/2", font_size=26).next_to(ax.x_axis.n2p(PI / 2), DOWN, buff=0.2),
+            Typst("pi", font_size=26).next_to(ax.x_axis.n2p(PI), DOWN, buff=0.2),
+        )
+
+        wave = ax.get_graph(lambda x: np.sin(x), color=BLUE)
+        badge = Typst("y = sin(x)", font_size=36, color=YELLOW).to_edge(UP)
+
+        self.add(ax, ax_labels)
+        self.play_background(ShowCreation(wave), run_time=1.8, rate_func=snappy_ease, at=0.2)
+        self.add(badge, at=0.8)
+        self.play_background(badge.animate.scale(1.15).set_color(TEAL), run_time=0.8, at=2.2)
+        self.remove(badge, at=3.4)
+        self.wait(3.8)
+`,
+      },
+    ],
+  },
 };

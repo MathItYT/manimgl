@@ -95,13 +95,26 @@ def active_timeline() -> SceneTimeline | None:
     return _active
 
 
-def caller_source() -> tuple[str, int] | None:
-    """The file and line of the code outside manimlib which led here, the scene's construct"""
+def caller_source() -> tuple[str, int, int] | None:
+    """The file, start line, and end line of the code outside manimlib which led here, the scene's construct"""
     frame = sys._getframe(1)
     while frame is not None:
         name = frame.f_code.co_filename
         if name.startswith("<") or not os.path.abspath(name).startswith(MANIMLIB_DIR):
-            return name, frame.f_lineno
+            start_line = frame.f_lineno
+            end_line = start_line
+            try:
+                idx = frame.f_lasti // 2
+                for i, pos in enumerate(frame.f_code.co_positions()):
+                    if i == idx:
+                        if pos.lineno is not None:
+                            start_line = pos.lineno
+                        if pos.end_lineno is not None:
+                            end_line = pos.end_lineno
+                        break
+            except Exception:
+                pass
+            return name, start_line, max(start_line, end_line)
         frame = frame.f_back
     return None
 
@@ -170,11 +183,19 @@ def capture_animations(animations: list[Animation]) -> list[AnimationState]:
     return [AnimationState(animation) for animation in animations]
 
 
-def line_name(source: tuple[str, int]) -> str:
-    name, line = source
+def _source_range(source: tuple[str, int] | tuple[str, int, int]) -> tuple[int, int]:
+    start = source[1]
+    end = source[2] if len(source) > 2 and source[2] else start
+    return start, max(start, end)
+
+
+def line_name(source: tuple[str, int] | tuple[str, int, int]) -> str:
+    name = source[0]
+    start, end = _source_range(source)
+    span = f"{start}-{end}" if end > start else f"{start}"
     if name.startswith("<"):
-        return f"line {line}"
-    return f"{os.path.basename(name)}:{line}"
+        return f"line {span}"
+    return f"{os.path.basename(name)}:{span}"
 
 
 def _task_state(task: SceneTask) -> dict:
@@ -240,8 +261,8 @@ class Snapshot:
     # The scene's tasks as they were, and how many sounds it had been given
     tasks: list[tuple[SceneTask, dict]] = field(default_factory=list)
     n_sounds: int = 0
-    # The file and line the play or wait was called from
-    source: tuple[str, int] | None = None
+    # The file, start line, and optional end line the play or wait was called from
+    source: tuple[str, int] | tuple[str, int, int] | None = None
     # Tasks put where they are to be at any moment, a recording played back say, see
     # RecordingTrack.pose
     replayable: list = field(default_factory=list)
@@ -596,6 +617,11 @@ class SceneTimeline(object):
         self._hover: tuple[str, float] | None = None
         self.bar = TimelineBar(scene)
         self.bar.on_labels = lambda: self._draw() if self.browsing else None
+        # Track interactive camera edits during live execution so they never pollute snapshots
+        self._in_input: int = 0
+        self._scripted_frame_state: list[float] | None = None
+        self._interactive_frame_state: list[float] | None = None
+        self._pre_input_frame_state: list[float] | None = None
         # Called with what on_change_data says whenever the moment shown changes, and told to
         # the browser's editor, see _notify
         self.on_change: list[Callable[[dict], object]] = []
@@ -677,6 +703,64 @@ class SceneTimeline(object):
                 ]))
         return running
 
+    def _frame_changed(self, a: list[float] | None, b: list[float] | None) -> bool:
+        if a is None or b is None:
+            return a != b
+        return not np.allclose(a, b, atol=1e-7)
+
+    def before_input(self) -> None:
+        """Note the camera frame before a live input event so interactive moves stay out of snapshots."""
+        self._in_input += 1
+        if self._in_input > 1 or not self.enabled or self.browsing:
+            return
+        frame = getattr(self.scene, "frame", None)
+        if frame is None:
+            return
+        from manimlib.scene.recording import frame_state
+        cur = frame_state(frame)
+        if self._scripted_frame_state is not None and self._frame_changed(cur, self._interactive_frame_state):
+            # Scripted scene code moved the camera since the previous interaction
+            self._scripted_frame_state = None
+            self._interactive_frame_state = None
+        self._pre_input_frame_state = cur
+
+    def after_input(self) -> None:
+        """Record any camera change performed by an input event as a live-only override."""
+        self._in_input = max(0, self._in_input - 1)
+        if self._in_input > 0 or not self.enabled or self.browsing:
+            return
+        pre = self._pre_input_frame_state
+        self._pre_input_frame_state = None
+        frame = getattr(self.scene, "frame", None)
+        if frame is None or pre is None:
+            return
+        from manimlib.scene.recording import frame_state
+        cur = frame_state(frame)
+        if self._frame_changed(cur, pre):
+            if self._scripted_frame_state is None:
+                self._scripted_frame_state = pre
+            self._interactive_frame_state = cur
+
+    def _snapshot_state(self, previous: SceneState | None = None) -> SceneState:
+        """Capture SceneState using the clean scripted camera frame rather than live user input."""
+        scene = self.scene
+        prev = self._last_state() if previous is None else previous
+        if self._scripted_frame_state is not None:
+            frame = getattr(scene, "frame", None)
+            if frame is not None:
+                from manimlib.scene.recording import frame_state, set_frame_state
+                cur = frame_state(frame)
+                if not self._frame_changed(cur, self._interactive_frame_state):
+                    set_frame_state(frame, self._scripted_frame_state)
+                    try:
+                        return scene.get_state(previous=prev)
+                    finally:
+                        set_frame_state(frame, cur)
+                else:
+                    self._scripted_frame_state = None
+                    self._interactive_frame_state = None
+        return scene.get_state(previous=prev)
+
     def record(
         self,
         kind: str,
@@ -684,7 +768,7 @@ class SceneTimeline(object):
         play: PlayRecord | None = None,
         pending_dt: float = 0.0,
         before: tuple[SceneState, list[tuple[Mobject, Mobject]]] | None = None,
-        source: tuple[str, int] | None = None,
+        source: tuple[str, int] | tuple[str, int, int] | None = None,
     ) -> Snapshot | None:
         """Keep the scene as it stands now, see the module's docstring"""
         if not self.enabled:
@@ -696,7 +780,7 @@ class SceneTimeline(object):
             index=scene.num_plays,
             time=scene.time,
             label=label,
-            state=scene.get_state(previous=self._last_state()),
+            state=self._snapshot_state(),
             play=play,
             background=self._running_background(),
             pending=(scene.time, pending_dt, None, False) if pending_dt > 0 else None,
@@ -724,7 +808,7 @@ class SceneTimeline(object):
         if not self.enabled:
             return None
         self.go_live()
-        state = self.scene.get_state(previous=self._last_state())
+        state = self._snapshot_state()
         present = self._present()
         outside = []
         seen = set()
@@ -762,7 +846,7 @@ class SceneTimeline(object):
         A frame has just been played, the clock having moved by dt, `elapsed` into the play
         under way, if one is, and the updaters run in steps if `stepped`; see FrameRecord
         """
-        if not self.enabled or self.browsing or not self.snapshots or dt <= 0:
+        if not self.enabled or self.browsing or not self.snapshots or dt <= 0 or self._in_input > 0:
             return
         now = self.scene.time
         awaiting, self._awaiting = self._awaiting, None
@@ -796,7 +880,7 @@ class SceneTimeline(object):
         stride = max(1, int(round(self._fps() * stride_seconds)))
         if frame % stride == 0 and (id(snapshot), frame) not in self._cache:
             self._cache[(id(snapshot), frame)] = (
-                self.scene.get_state(previous=snapshot.state),
+                self._snapshot_state(previous=snapshot.state),
                 capture_animations(snapshot.animations),
             )
             while len(self._cache) > REPLAY_CACHE_SIZE:
@@ -916,7 +1000,10 @@ class SceneTimeline(object):
         ]
         if not checkpoints or self.advancing:
             return None
-        exact = [cp for cp in checkpoints if cp.source[1] == line]
+        exact = [
+            cp for cp in checkpoints
+            if _source_range(cp.source)[0] <= line <= _source_range(cp.source)[1]
+        ]
         if exact:
             now = self.time if self.browsing else None
             later = [cp for cp in exact if now is not None and cp.time > now + EPSILON]
@@ -932,6 +1019,11 @@ class SceneTimeline(object):
 
     def on_change_data(self) -> dict:
         chapter = self.chapter_at(self.time) if self.browsing else None
+        start_line, end_line = (
+            _source_range(chapter.source)
+            if chapter is not None and chapter.source
+            else (None, None)
+        )
         return {
             "browsing": self.browsing,
             "playing": self.playing,
@@ -939,14 +1031,15 @@ class SceneTimeline(object):
             "duration": float(self.duration),
             "label": chapter.label if chapter is not None else None,
             "file": chapter.source[0] if chapter is not None and chapter.source else None,
-            "line": chapter.source[1] if chapter is not None and chapter.source else None,
+            "line": start_line,
+            "end_line": end_line,
         }
 
     def _notify(self) -> None:
         if not self.on_change and sys.platform != "emscripten":
             return
         data = self.on_change_data()
-        key = (data["browsing"], data["line"], data["file"], data["playing"], round(data["time"], 3))
+        key = (data["browsing"], data["line"], data["end_line"], data["file"], data["playing"], round(data["time"], 3))
         if key == self._notified:
             return
         self._notified = key
@@ -1276,7 +1369,7 @@ class SceneTimeline(object):
             self._advance_frame(snapshot, snapshot.frames[frame - 1])
             if frame % stride == 0 and (id(snapshot), frame) not in self._cache:
                 self._cache[(id(snapshot), frame)] = (
-                    self.scene.get_state(previous=snapshot.state),
+                    self._snapshot_state(previous=snapshot.state),
                     capture_animations(snapshot.animations),
                 )
                 while len(self._cache) > REPLAY_CACHE_SIZE:

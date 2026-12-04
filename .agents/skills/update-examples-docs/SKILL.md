@@ -2,14 +2,16 @@
 name: update-examples-docs
 description: >-
   ALWAYS activate this skill whenever adding, modifying, or removing any feature,
-  API, mobject, animation, VFX, CLI flag, or web editor capability in manimlib or
-  examples/index.html. Ensures examples/docs/ (docs_content.js, docs_examples.js,
-  and api_reference.json) stays completely up to date and synchronized with the codebase.
+  API, mobject, animation, VFX, CLI flag, bugfix, or web editor capability in
+  manimlib, native/, or examples/index.html. Ensures examples/docs/
+  (docs_content.js, docs_examples.js, and api_reference.json) AND the browser
+  Pyodide wheels (examples/browser_wasm/dist/wheels/) stay completely up to date
+  and synchronized with the codebase.
 ---
 
-# Always Update `examples/docs/`
+# Always Update `examples/docs/` and Browser Wheels
 
-Whenever you add, change, or remove features in `manimlib/` or the web editor (`examples/index.html`), you **MUST** update the documentation under `examples/docs/` before finishing the task.
+Whenever you add, change, or remove code in `manimlib/`, `native/`, or the web editor (`examples/index.html`), you **MUST** update the documentation under `examples/docs/` and rebuild the browser Pyodide wheels before finishing the task.
 
 ## Checklist
 
@@ -30,6 +32,16 @@ Whenever you add, change, or remove features in `manimlib/` or the web editor (`
      ```
    - Verify the script succeeds cleanly and includes the newly exported symbols from `manimlib/__init__.py`.
 
-4. **Verification**
+4. **Browser Pyodide Wheels (`examples/browser_wasm/dist/wheels/`)**
+   - **ALWAYS** rebuild the browser wheels whenever any Python or native code (`manimlib/`, `native/`, `setup.cfg`) is edited, so the web editor loads the updated code:
+     ```bash
+     bash examples/browser_wasm/build_pyodide_wheels.sh
+     ```
+   - This builds fresh `.dev<BUILD_ID>` wheels (`manimgl`, `wgpu`, and `manimlib_native`) into `examples/browser_wasm/dist/wheels/` and updates `examples/browser_wasm/dist/wheels/wheels.json` so `micropip` never serves a stale cached wheel.
+   - If only `manimlib/` changed and `build_pyodide_wheels.sh` cannot fetch `wgpu-py` (e.g. offline/sandboxed environment or `.venv` without `pip`), rebuild the `manimgl` wheel directly with a new random `1.7.2.dev<BUILD_ID>` version into `examples/browser_wasm/dist/wheels/` using `.venv\Scripts\python.exe` with `setuptools.build_meta.build_wheel("examples/browser_wasm/dist/wheels")` (or `uv build --wheel --no-build-isolation --out-dir examples/browser_wasm/dist/wheels`), remove the previous `manimgl-*.whl`, restore `setup.cfg`, and update `"manimgl"` in `examples/browser_wasm/dist/wheels/wheels.json`.
+   - Verify `setup.cfg` has no leftover dev version changes (`git diff setup.cfg` is empty) and `examples/browser_wasm/dist/wheels/wheels.json` points to existing `.whl` files.
+
+5. **Verification**
    - Check that all `data-example-id` references in `examples/docs/docs_content.js` exist in `examples/docs/docs_examples.js`.
    - Ensure `examples/docs/docs_content.js` and `examples/docs/docs_examples.js` have valid JavaScript syntax.
+   - Confirm the rebuilt wheel in `examples/browser_wasm/dist/wheels/wheels.json` exists and contains the updated files.

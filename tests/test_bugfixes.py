@@ -224,3 +224,31 @@ def test_get_colormap_list_works_on_modern_matplotlib():
 
     custom = get_colormap_list("3b1b_colormap", n_colors=7)
     assert custom.shape == (7, 3)
+
+
+def test_interactive_scene_selection_survives_key_repeat():
+    from manimlib.mobject.mobject import Group
+
+    scene = InteractiveScene(window=_DummyWindow(), skip_animations=True)
+    scene.get_information_label = lambda: Group()
+    scene.setup()
+    target = Dot(np.array([0.0, 0.0, 0.0]))
+    scene.add(target)
+
+    # Start holding 's' at (-2, 1)
+    scene.on_mouse_motion(np.array([-2.0, 1.0, 0.0]), np.zeros(3))
+    scene.on_key_press(ord("s"), 0)
+    fixed_corner = scene.selection_rectangle.fixed_corner.copy()
+
+    # Move mouse across target while OS/browser repeats 's' keydown
+    scene.on_mouse_motion(np.array([2.0, -1.0, 0.0]), np.array([4.0, -2.0, 0.0]))
+    scene.on_key_press(ord("s"), 0)
+    scene.on_key_press(ord("s"), 0)
+    scene.update_mobjects(1 / 60)
+
+    # fixed_corner must NOT have been reset by key repeat
+    np.testing.assert_allclose(scene.selection_rectangle.fixed_corner, fixed_corner)
+
+    # Releasing 's' must select the target inside the rectangle
+    scene.on_key_release(ord("s"), 0)
+    assert target in scene.selection

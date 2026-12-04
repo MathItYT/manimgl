@@ -335,7 +335,7 @@ class Scene(object):
         # Present the final live scene automatically. Explicit browser_present()
         # calls are no longer required from user scenes.
         await self.update_frame_async(force_draw=True)
-        self.window.poll_events()
+        await self._poll_window_events_async()
         await self._browser_frame()
         await self.browser_interaction_loop()
 
@@ -821,11 +821,16 @@ class Scene(object):
         return wrapper
 
     @affects_mobject_list
-    def add(self, *new_mobjects: Mobject):
+    def add(self, *new_mobjects: Mobject, at: float | None = None):
         """
         Mobjects will be displayed, from background to
         foreground in the order with which they are added.
+        When `at` is given and lies ahead on the scene's clock, the mobjects
+        are added at that time via `self.schedule` without blocking.
         """
+        if at is not None and float(at) > self.get_time():
+            self.schedule(float(at), lambda: self.add(*new_mobjects))
+            return self
         self.remove(*new_mobjects)
         self.mobjects += new_mobjects
         # No reordering by z_index here: this list stays in the order things were added, and
@@ -862,7 +867,7 @@ class Scene(object):
         return self
 
     @affects_mobject_list
-    def remove(self, *mobjects_to_remove: Mobject):
+    def remove(self, *mobjects_to_remove: Mobject, at: float | None = None):
         """
         Removes anything in mobjects from scenes mobject list, but in the event that one
         of the items to be removed is a member of the family of an item in mobject_list,
@@ -870,7 +875,12 @@ class Scene(object):
 
         For example, if the scene includes Group(m1, m2, m3), and we call scene.remove(m1),
         the desired behavior is for the scene to then include m2 and m3 (ungrouped).
+        When `at` is given and lies ahead on the scene's clock, the removal happens
+        at that time via `self.schedule` without blocking.
         """
+        if at is not None and float(at) > self.get_time():
+            self.schedule(float(at), lambda: self.remove(*mobjects_to_remove))
+            return self
         to_remove = set(extract_mobject_family_members(mobjects_to_remove))
         new_mobjects, _ = recursive_mobject_remove(self.mobjects, to_remove)
         self.mobjects = new_mobjects
@@ -1134,6 +1144,10 @@ class Scene(object):
             self.hold_loop()
         if register:
             self.timeline.go_live()
+        preserve_clock = not register and self.timeline._in_input > 0
+        if preserve_clock:
+            saved_time = self.time
+            saved_num_plays = self.num_plays
         self.pre_play()
         before = self.timeline.state_before_play(animations) if register else None
         self.begin_animations(animations)
@@ -1141,13 +1155,20 @@ class Scene(object):
         try:
             no_interrupt = self.progress_through_animations(animations)
         finally:
-            self.timeline.current_play = None
+            if register:
+                self.timeline.current_play = None
+            if preserve_clock:
+                self.time = saved_time
+                self.num_plays = saved_num_plays
+                self.virtual_animation_start_time = saved_time
+                self.real_animation_start_time = time.time()
         if not no_interrupt and register:
             return
         self.finish_animations(animations)
         if register:
             self.timeline.record("end", f"end of {play_record.label}" if play_record else "")
-        self.post_play()
+        if not preserve_clock:
+            self.post_play()
 
     def _record_play(self, animations: list[Animation], register: bool, before=None, name=None):
         # Kept just after the animations have begun, so that any moment of the play can be
@@ -1155,8 +1176,8 @@ class Scene(object):
         # the future from here, see manimlib.scene.timeline
         record = PlayRecord(animations, self.time)
         record.label = name or self._animations_label(animations)
-        self.timeline.current_play = record
         if register:
+            self.timeline.current_play = record
             self.chapters.append((self.time, record.label))
             self.file_writer.begin_chapter(animations)
             self.timeline.record(
@@ -1203,6 +1224,10 @@ class Scene(object):
             await self.hold_loop_async()
         if register:
             self.timeline.go_live()
+        preserve_clock = not register and self.timeline._in_input > 0
+        if preserve_clock:
+            saved_time = self.time
+            saved_num_plays = self.num_plays
         self.pre_play()
         before = self.timeline.state_before_play(animations) if register else None
         self.begin_animations(animations)
@@ -1212,11 +1237,18 @@ class Scene(object):
             try:
                 self.progress_through_animations(animations)
             finally:
-                self.timeline.current_play = None
+                if register:
+                    self.timeline.current_play = None
+                if preserve_clock:
+                    self.time = saved_time
+                    self.num_plays = saved_num_plays
+                    self.virtual_animation_start_time = saved_time
+                    self.real_animation_start_time = time.time()
             self.finish_animations(animations)
             if register:
                 self.timeline.record("end", f"end of {play_record.label}")
-            self.post_play()
+            if not preserve_clock:
+                self.post_play()
             return
         duration = run_time or self.get_run_time(animations)
         # requestAnimationFrame is the browser clock. The configured render FPS
@@ -1224,45 +1256,65 @@ class Scene(object):
         last_frame_time = self._browser_now()
         elapsed = 0.0
         self.timeline._advancing += 1
-        while elapsed < duration:
-            if self.is_window_closing() or self.window is None:
-                break
-            self.window.poll_events()
-            if self.should_end_playing:
-                self.should_end_playing = False
-                break
-            frame_time = await self._browser_frame()
-            wall_dt = max(0.0, float(frame_time - last_frame_time))
-            last_frame_time = frame_time
-            dt = min(wall_dt, max(0.0, duration - elapsed))
-            if dt <= 0:
-                continue
+        try:
+            while elapsed < duration:
+                if self.is_window_closing() or self.window is None:
+                    break
+                t_before_poll = self._browser_now()
+                await self._poll_window_events_async()
+                last_frame_time += max(0.0, self._browser_now() - t_before_poll)
+                if self.should_end_playing:
+                    self.should_end_playing = False
+                    break
+                if self.paused:
+                    last_frame_time = await self._browser_frame()
+                    self.draw_frame(0, force_draw=True)
+                    continue
+                if self.timeline.browsing:
+                    self.timeline.go_live()
+                frame_time = await self._browser_frame()
+                wall_dt = max(0.0, float(frame_time - last_frame_time))
+                last_frame_time = frame_time
+                dt = min(wall_dt, max(0.0, duration - elapsed))
+                if dt <= 0:
+                    continue
 
-            # Keep interactive animation time aligned with active scene audio.
-            # can_advance_scene() ignores rejected play() promises, so blocked audio
-            # cannot deadlock keyboard-triggered animations. If media is behind,
-            # hold this frame until its clock catches up; if media is ahead, pause it.
-            if not browser_audio.can_advance_scene(
-                self.time, self.time + dt, self._interactive_sound_events, self._browser_sound_clips
-            ):
-                continue
+                # Keep interactive animation time aligned with active scene audio.
+                # can_advance_scene() ignores rejected play() promises, so blocked audio
+                # cannot deadlock keyboard-triggered animations. If media is behind,
+                # hold this frame until its clock catches up; if media is ahead, pause it.
+                if not browser_audio.can_advance_scene(
+                    self.time, self.time + dt, self._interactive_sound_events, self._browser_sound_clips
+                ):
+                    continue
 
-            elapsed += dt
-            self.increment_time(dt)
-            for animation in animations:
-                animation.update_reference_mobjects(dt, frame_rate=self.camera.fps)
-                animation.interpolate(float(elapsed) / animation.run_time)
-            await self.update_mobjects_in_steps_async(dt)
-            self.timeline.note_frame(dt, elapsed, stepped=True)
-            browser_audio.sync(self.time, self._interactive_sound_events, self._browser_sound_clips)
-            self.draw_frame(dt, force_draw=True)
-            self.emit_frame()
-        self.timeline._advancing -= 1
-        self.timeline.current_play = None
+                elapsed += dt
+                if not preserve_clock:
+                    self.increment_time(dt)
+                for animation in animations:
+                    animation.update_reference_mobjects(dt, frame_rate=self.camera.fps)
+                    animation.interpolate(float(elapsed) / animation.run_time)
+                if not preserve_clock:
+                    await self.update_mobjects_in_steps_async(dt)
+                    self.timeline.note_frame(dt, elapsed, stepped=True)
+                    browser_audio.sync(self.time, self._interactive_sound_events, self._browser_sound_clips)
+                self.draw_frame(dt, force_draw=True)
+                if not preserve_clock:
+                    self.emit_frame()
+        finally:
+            self.timeline._advancing -= 1
+            if register:
+                self.timeline.current_play = None
+            if preserve_clock:
+                self.time = saved_time
+                self.num_plays = saved_num_plays
+                self.virtual_animation_start_time = saved_time
+                self.real_animation_start_time = time.time()
         self.finish_animations(animations)
         if register:
             self.timeline.record("end", f"end of {play_record.label}")
-        self.post_play()
+        if not preserve_clock:
+            self.post_play()
 
     async def wait_async(
         self,
@@ -1323,13 +1375,21 @@ class Scene(object):
             while elapsed < duration:
                 if self.is_window_closing() or self.window is None:
                     break
-                self.window.poll_events()
+                t_before_poll = self._browser_now()
+                await self._poll_window_events_async()
+                last_frame_time += max(0.0, self._browser_now() - t_before_poll)
                 if self.should_end_playing and register:
                     self.should_end_playing = False
                     self.timeline._advancing -= 1
                     await self._browser_frame()
                     self.post_play()
                     return
+                if self.paused:
+                    last_frame_time = await self._browser_frame()
+                    self.draw_frame(0, force_draw=True)
+                    continue
+                if self.timeline.browsing:
+                    self.timeline.go_live()
 
                 frame_time = await self._browser_frame()
                 wall_dt = max(0.0, float(frame_time - last_frame_time))
@@ -1361,7 +1421,9 @@ class Scene(object):
         while self.hold_on_wait and not self.is_window_closing():
             if self.window is None:
                 break
-            self.window.poll_events()
+            t_before_poll = self._browser_now()
+            await self._poll_window_events_async()
+            last_frame_time += max(0.0, self._browser_now() - t_before_poll)
             if self.is_window_closing():
                 break
             frame_time = await self._browser_frame()
@@ -1846,6 +1908,15 @@ class Scene(object):
         """
         self.file_writer.master_audio = process
 
+    async def _poll_window_events_async(self) -> None:
+        if self.window is None:
+            return
+        poll_async = getattr(self.window, "poll_events_async", None)
+        if poll_async is not None:
+            await poll_async()
+        else:
+            self.window.poll_events()
+
     async def browser_interaction_loop(self) -> None:
         """Keep browser input and mobject updaters alive after playback."""
         if sys.platform != "emscripten":
@@ -1872,7 +1943,9 @@ class Scene(object):
 
             if self.window is None:
                 break
-            self.window.poll_events()
+            t_before_poll = self._browser_now()
+            await self._poll_window_events_async()
+            previous_time += max(0.0, self._browser_now() - t_before_poll)
             has_undrawn_event = self.window.has_undrawn_event()
 
             # Keep the live canvas advancing while browser recording is active.
@@ -2743,7 +2816,13 @@ class ThreeDScene(Scene):
     default_frame_orientation = (-30, 70)
     always_depth_test = True
 
-    def add(self, *mobjects: Mobject, set_depth_test: bool = True, perp_stroke: bool = True):
+    def add(self, *mobjects: Mobject, set_depth_test: bool = True, perp_stroke: bool = True, at: float | None = None):
+        if at is not None and float(at) > self.get_time():
+            self.schedule(
+                float(at),
+                lambda: self.add(*mobjects, set_depth_test=set_depth_test, perp_stroke=perp_stroke),
+            )
+            return self
         for mob in mobjects:
             # Asked of each member of the family in turn, rather than of what holds them.
             # A group has a say of its own on being fixed in frame, which is nothing to do

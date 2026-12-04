@@ -69,6 +69,20 @@ export const QUICKSTART_STEPS = [
     `,
   },
   {
+    id: "visual-mode",
+    title: "Visual Mode (Drag & Drop)",
+    target: "#mode-visual-btn",
+    body: `
+      <p>Switch between <strong>Code</strong> and <strong>Visual</strong> in the top bar at any time with <strong>100% lossless AST sync</strong> (custom helpers, loops, comments and external libraries like <code>pandas</code> are preserved verbatim).</p>
+      <ul>
+        <li><strong>Drag &amp; Drop Palette:</strong> drag shapes, 3D meshes, lights, text, <strong>Axes / NumberLine</strong>, and <strong>Graphs</strong> (choose <em>Standalone</em> or bind directly to an axis to generate <code>ax.get_graph(...)</code> / <code>ax.get_parametric_curve(...)</code>), animations, VFX, or your own custom project classes onto the live WebGPU canvas or timeline tracks.</li>
+        <li><strong>Direct Canvas Manipulation:</strong> hover over mobjects to highlight and click <strong>children &amp; grandchildren</strong> (<code>eq[0][2]</code>) directly; drag the gizmo to move, <code>Shift+Wheel</code> to scale, drag the rotate handle or press <code>Alt+X/Y/Z+Wheel</code> for 3D rotation, <code>Delete</code> to destroy, and <code>Ctrl+Z/Y</code> to undo/redo.</li>
+        <li><strong>Multi-Track Timeline:</strong> scrub or click <strong>Play / Pause</strong> (enabled once the initial render pass finishes), toggle the <strong>Magnet</strong> for grid/angle/clip snapping, and drag declarations (<code>mob = ...</code>), <code>self.add(..., at=t)</code>, <code>self.remove(..., at=t)</code>, or <code>self.play_background(..., at=t)</code> clips horizontally to retime them.</li>
+        <li><strong>Pro Tools:</strong> live-validated <code>Text</code>/<code>MarkupText</code>/<code>Typst</code>/<code>Tex</code>/<code>Code</code> editor (with bundled <code>Consolas</code>), <strong>Axes &amp; NumberLine</strong> coordinate numbers &amp; custom positioned labels, <strong>Typst → Typst Equation Morph</strong> (part-by-part mapping, <code>from_copy</code>, <code>path_arc</code>/<code>path_func</code>), <strong>Keyframe Animator</strong>, and an interactive <strong>Cubic-Bezier Spline Editor</strong> for custom <code>rate_func</code>s.</li>
+      </ul>
+    `,
+  },
+  {
     id: "run",
     title: "Run and select scenes",
     target: ".tb-center",
@@ -255,6 +269,44 @@ print(f"mean = {data.mean():.3f}, std = {data.std():.3f}")</code></pre>
           <tr><td><code>Shift+R</code> / <code>M</code> / <code>O</code></td><td>Canvas</td><td>Record interaction / play back / generate code</td></tr>
         </tbody>
       </table>
+    `,
+  },
+  {
+    id: "visual-mode-guide",
+    title: "Visual Mode",
+    html: `
+      <h1>Visual Mode (Lossless AST Motion Editor)</h1>
+      <p>Click <strong>Visual</strong> in the top bar to switch from Monaco Code Mode to a 4-dock motion graphics studio powered by the live WebGPU canvas. Every visual edit patches your Python AST surgically—preserving imports, comments, loops, helper functions, and external libraries like <code>pandas</code> or <code>numpy</code>.</p>
+
+      <h2>1. Drag-and-Drop Shelf &amp; Axis-Bound Graphs</h2>
+      <ul>
+        <li><strong>Objects, Animations, VFX &amp; Scripts:</strong> drag mobjects onto the canvas or any timeline track, or drag animations and VFX directly onto a layer track at the exact second you want.</li>
+        <li><strong>Automatic Custom Class Discovery:</strong> any subclass of <code>Mobject</code>, <code>Animation</code>, <code>CustomVFX</code>, <code>SceneTask</code>, or <code>Material</code> defined across your project's <code>.py</code> files appears automatically in the gallery and auto-imports when dropped.</li>
+        <li><strong>Axis-Bound Graphs:</strong> when your scene has an <code>Axes</code>, <code>ThreeDAxes</code>, <code>NumberPlane</code>, or <code>ComplexPlane</code>, use the <strong>Graph Axis Target</strong> selector (or drop directly onto an axis on the canvas/timeline) so dragging <code>FunctionGraph</code> or <code>ParametricCurve</code> generates <code>ax.get_graph(...)</code> or <code>ax.get_parametric_curve(...)</code> automatically.</li>
+      </ul>
+
+      <h2>2. Direct Canvas Selection, Submobjects &amp; 3D Gizmo</h2>
+      <ul>
+        <li><strong>Child &amp; Grandchild Priority Hover:</strong> moving your mouse over any mobject highlights the deepest submobject under the cursor (such as individual glyphs <code>eq[0][2]</code> inside a <code>Typst</code> equation or elements of a <code>VGroup</code>). Click to select it and use the breadcrumb bar in the right inspector to step back up to parent levels.</li>
+        <li><strong>Live GPU Preview:</strong> drag the move handle to reposition (updates <code>.move_to(...)</code> in place), hold <code>Shift+Wheel</code> to scale, and drag the rotate handle (with <code>X</code>/<code>Y</code>/<code>Z</code> axis pills) or hold <code>Alt+X/Y/Z+Wheel</code> to rotate in 3D.</li>
+        <li><strong>Magnet Snapping:</strong> toggle the <strong>Magnet</strong> button in the timeline bar to snap positions (0.25u grid), scale (<code>1×</code>), notable angles (<code>0°</code>, <code>±30°</code>, <code>±45°</code>, <code>±60°</code>, <code>±90°</code>, <code>±180°</code>), and timeline clip edges.</li>
+        <li><strong>Undo / Redo &amp; Cascading Delete:</strong> press <code>Ctrl+Z</code> / <code>Ctrl+Y</code> to undo/redo visual edits, and <code>Delete</code> / <code>Backspace</code> to cleanly remove an object along with its animations, VFX, and tasks.</li>
+      </ul>
+
+      <h2>3. Multi-Track Continuous Timeline</h2>
+      <ul>
+        <li><strong>Play / Pause &amp; Scrubbing:</strong> Visual Mode automatically runs your scene so the timeline snapshots are ready. The Play/Pause button stays disabled during the initial render pass and activates as soon as the scene finishes, letting you scrub, pause, and replay freely.</li>
+        <li><strong>Drag Clips &amp; Declarations in Time:</strong> drag any declaration (<code>mob = ...</code>), <code>self.add(..., at=t)</code>, <code>self.remove(..., at=t)</code>, <code>self.play(...)</code>, or <code>self.play_background(..., at=t)</code> clip horizontally to retime it, and drag the right edge of animation/wait clips to resize duration.</li>
+      </ul>
+
+      <h2>4. Typography, Axes Numbers, Equation Morph, Keyframes &amp; Splines</h2>
+      <ul>
+        <li><strong>Live-Validated Text Editor:</strong> edit <code>Text</code>, <code>MarkupText</code>, <code>Typst</code>, <code>TypstText</code>, <code>Tex</code>, <code>TexText</code>, and <code>Code</code> (with bundled <code>Consolas</code> and the full font registry). The <strong>Apply Text</strong> button validates Pango/Typst/XML live and highlights syntax errors in red before patching your code.</li>
+        <li><strong>Axes &amp; NumberLine Numbers:</strong> configure automatic coordinate numbers (<code>add_coordinate_labels</code> / <code>add_numbers</code> with custom <code>x_values</code>, <code>y_values</code>, <code>excluding</code>, <code>font_size</code>, decimals) and place <strong>custom positioned labels</strong> (e.g. <code>PI: pi</code>, <code>-PI/2: -pi/2</code>) via <code>n2p</code> or <code>c2p</code>.</li>
+        <li><strong>Two-Mobject Transform &amp; Typst → Typst Equation Morph:</strong> choose any source and target equations, inspect hoverable parts <code>[i] → [j]</code>, enable <strong>Transform from copy</strong> to keep the original equation on screen, and tune <code>path_arc</code>, <code>path_func</code>, <code>key_map</code>, <code>run_time</code>, and <code>rate_func</code>.</li>
+        <li><strong>Keyframe Animator &amp; Cubic-Bezier Spline Editor:</strong> animate position, scale, rotation, color, and opacity at any playhead time, and design custom easing curves (with overshoot support and draggable <code>P1</code>/<code>P2</code> handles) that generate reusable Python <code>rate_func</code> functions.</li>
+      </ul>
+      <div class="doc-example" data-example-id="example:visual-mode-workflow"></div>
     `,
   },
   {
@@ -485,7 +537,8 @@ print(f"mean = {data.mean():.3f}, std = {data.std():.3f}")</code></pre>
             <li><code>task.cancel()</code>: stops it exactly where it is (keeping what has already animated).</li>
           </ul>
         </li>
-        <li><strong><code>self.schedule(time, function)</code> → <code>ScheduledCall(SceneTask)</code>:</strong> runs <code>function()</code> at exactly the instant <code>time</code> on the clock (for example <code>voice.at("word")</code> from a narration transcribed with Whisper, or <code>self.get_time() + 1.5</code>). While the callback runs, <code>scene.time</code> reads that exact instant (ideal for triggering sample-accurate <code>add_sfx</code>, <code>add</code>, <code>remove</code> or <code>play_background</code>). <em>Note:</em> don't call <code>self.play()</code> or <code>self.wait()</code> inside the callback; use <code>self.play_background()</code>.</li>
+        <li><strong><code>self.add(*mobjects, at=...)</code> &amp; <code>self.remove(*mobjects, at=...)</code>:</strong> add or remove mobjects at a specific instant on the scene clock without blocking <code>construct()</code> or wrapping them manually in <code>self.schedule(...)</code>.</li>
+        <li><strong><code>self.schedule(time, function)</code> → <code>ScheduledCall(SceneTask)</code>:</strong> runs <code>function()</code> at exactly the instant <code>time</code> on the clock (for example <code>voice.at("word")</code> from a narration transcribed with Whisper, or <code>self.get_time() + 1.5</code>). While the callback runs, <code>scene.time</code> reads that exact instant (ideal for triggering sample-accurate <code>add_sfx</code> or custom callbacks). <em>Note:</em> don't call <code>self.play()</code> or <code>self.wait()</code> inside the callback; use <code>self.play_background()</code>.</li>
         <li><strong>Interactive recording (<code>RecordingTrack(SceneTask)</code>):</strong> in <code>manimlib.scene.recording</code>, camera and mobject tracks recorded from the window are played back as <code>SceneTask</code>s synced to the clock.</li>
         <li><strong>Navigable timeline (<code>manimlib.scene.timeline</code>):</strong> the timeline saves and restores the signatures and states of <code>self.tasks</code> so that when you rewind or jump chapters, active tasks return exactly to their corresponding state.</li>
         <li><strong>Custom subclasses:</strong> inherit from <code>SceneTask</code>, define <code>@property def end</code> and <code>advance(self, time)</code>, and register it with <code>self.tasks.append(my_task)</code>.</li>
@@ -542,6 +595,7 @@ print(f"mean = {data.mean():.3f}, std = {data.std():.3f}")</code></pre>
           <tr><td><strong>Audio, SFX and Whisper</strong></td><td>Basic <code>add_sound</code> on export</td><td><code>Sound</code> (synthesis and DSP), <code>SoundClip</code>, <code>register_sfx</code>/<code>add_sfx</code> library, live mixing and playback, transcription with <code>faster-whisper</code> (<code>Transcript</code>, <code>wait_for_word</code>) and <code>Subtitles</code></td></tr>
           <tr><td><strong>Timeline and Production</strong></td><td>Linear playback</td><td><strong>Navigable timeline</strong> (<code>p</code>, chapters, range export, erase future), interactive recording (<code>Shift+R/M/O</code>), <code>SceneTask</code>, performance overlay (<code>Shift+P</code>), <code>PresentationScene</code>, 2D/3D picking, incremental rendering, quality profiles, GPU encoding, <strong>vertical aspect/safe-zone presets</strong> (<code>--aspect</code>, <code>--safe_zones</code>, <code>Shift+G</code>) and <strong>in-browser video/PNG export</strong></td></tr>
           <tr><td><strong>Physics, Reactive, Layouts &amp; Manim CSS</strong></td><td>Manual positioning &amp; 2-color fills</td><td><strong>Spring physics</strong> (<code>SpringTracker</code>, <code>SpringAnimation</code>, <code>CameraShake</code>), <strong>Reactive State</strong> (<code>State</code>, <code>Computed</code>, <code>Effect</code>, <code>ReactiveStore</code>), <strong>Declarative Layouts</strong> (<code>HStack</code>, <code>VStack</code>, <code>ZStack</code>, <code>FlexBox</code>, <code>Grid</code>, <code>Card</code>), <strong>Manim CSS</strong> (W3C selectors, <code>var()</code>, <code>calc()</code>, <code>@media</code>), <strong>GPU WGSL ShaderFill</strong> gradients/images with interpolation, Rust SVG gradients/patterns, and <strong>Cinematic VFX</strong> (<code>ColorGrading</code>, <code>AnamorphicLensFlare</code>, <code>Halation</code>, <code>Letterbox</code>)</td></tr>
+          <tr><td><strong>Visual Mode</strong></td><td>Code-only workflow</td><td>Built-in <strong>lossless AST Visual Mode</strong>: drag-and-drop shapes &amp; axis-bound graphs, live WebGPU gizmo (move/scale/3D rotate), deep submobject selection, multi-track timeline (<code>self.add/remove(..., at=t)</code>, <code>play_background</code>), live-validated Typst/Pango/Code editor, Axes/NumberLine custom numbers, <strong>Typst → Typst Equation Morph</strong>, <strong>Keyframe Animator</strong>, and <strong>Cubic-Bezier Spline</strong> <code>rate_func</code> editor</td></tr>
         </tbody>
       </table>
     `,

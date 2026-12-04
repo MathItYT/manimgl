@@ -1,0 +1,3197 @@
+// Visual Mode for ManimGL Web Editor
+// Drag-and-drop Motion Graphics Studio (After Effects / Blender / Figma style)
+// 100% lossless round-trip with Python Code Mode via manimlib.utils.visual_editor.
+
+function escHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+// Compact SVG icons for the drag-and-drop palette
+const ICON_SVGS = {
+  Circle: '<circle cx="12" cy="12" r="8" fill="rgba(88,196,221,0.28)" stroke="#58C4DD" stroke-width="2"/>',
+  Square: '<rect x="5" y="5" width="14" height="14" fill="rgba(92,208,179,0.28)" stroke="#5CD0B3" stroke-width="2"/>',
+  Rectangle: '<rect x="3" y="7" width="18" height="10" fill="rgba(88,196,221,0.25)" stroke="#58C4DD" stroke-width="2"/>',
+  RoundedRectangle: '<rect x="3" y="7" width="18" height="10" rx="3.5" fill="rgba(131,193,103,0.25)" stroke="#83C167" stroke-width="2"/>',
+  Triangle: '<polygon points="12,4 20,19 4,19" fill="rgba(131,193,103,0.28)" stroke="#83C167" stroke-width="2"/>',
+  RegularPolygon: '<polygon points="12,3 19.8,7.5 19.8,16.5 12,21 4.2,16.5 4.2,7.5" fill="rgba(154,114,172,0.28)" stroke="#9A72AC" stroke-width="2"/>',
+  Arrow: '<line x1="4" y1="12" x2="18" y2="12" stroke="#FFFF00" stroke-width="2"/><polygon points="21,12 15,8.5 15,15.5" fill="#FFFF00"/>',
+  Line: '<line x1="4" y1="18" x2="20" y2="6" stroke="#FFFFFF" stroke-width="2"/>',
+  Dot: '<circle cx="12" cy="12" r="4" fill="#FFFF00"/>',
+  Text: '<text x="12" y="16.5" text-anchor="middle" fill="#F8FAFC" font-size="13" font-weight="700" font-family="Inter,sans-serif">T</text>',
+  Tex: '<text x="12" y="16" text-anchor="middle" fill="#F4D345" font-size="11" font-style="italic" font-family="serif">∑x</text>',
+  Typst: '<text x="12" y="16" text-anchor="middle" fill="#5CD0B3" font-size="11" font-weight="700" font-family="monospace">Ty</text>',
+  Code: '<polyline points="8,8 4,12 8,16" fill="none" stroke="#9CDCEB" stroke-width="2"/><polyline points="16,8 20,12 16,16" fill="none" stroke="#9CDCEB" stroke-width="2"/>',
+  Cube: '<polygon points="12,3 20,7.5 12,12 4,7.5" fill="rgba(88,196,221,0.35)" stroke="#58C4DD" stroke-width="1.5"/><polygon points="4,7.5 12,12 12,21 4,16.5" fill="rgba(41,171,202,0.25)" stroke="#58C4DD" stroke-width="1.5"/><polygon points="20,7.5 12,12 12,21 20,16.5" fill="rgba(28,117,138,0.4)" stroke="#58C4DD" stroke-width="1.5"/>',
+  Sphere: '<circle cx="12" cy="12" r="8" fill="rgba(88,196,221,0.22)" stroke="#58C4DD" stroke-width="1.6"/><ellipse cx="12" cy="12" rx="8" ry="3" fill="none" stroke="#58C4DD" stroke-width="1.2" opacity="0.7"/>',
+  Torus: '<ellipse cx="12" cy="12" rx="8.5" ry="5" fill="rgba(154,114,172,0.28)" stroke="#CAA3E8" stroke-width="1.8"/><ellipse cx="12" cy="12" rx="3.5" ry="1.8" fill="#0b0f18" stroke="#CAA3E8" stroke-width="1.2"/>',
+  Mesh3D: '<polygon points="12,3 20,8 20,16 12,21 4,16 4,8" fill="rgba(99,102,241,0.28)" stroke="#818cf8" stroke-width="1.6"/><line x1="12" y1="3" x2="12" y2="21" stroke="#818cf8" stroke-width="1" opacity="0.7"/><line x1="4" y1="8" x2="20" y2="16" stroke="#818cf8" stroke-width="1" opacity="0.7"/>',
+  PointLight: '<circle cx="12" cy="12" r="4" fill="#FDE047"/><g stroke="#FDE047" stroke-width="1.5"><line x1="12" y1="3" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="21"/><line x1="3" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="21" y2="12"/></g>',
+  Axes: '<line x1="4" y1="19" x2="20" y2="19" stroke="#94a3b8" stroke-width="1.8"/><line x1="5" y1="20" x2="5" y2="4" stroke="#94a3b8" stroke-width="1.8"/><path d="M5 17 Q11 6 19 10" fill="none" stroke="#F4D345" stroke-width="1.8"/>',
+  NumberLine: '<line x1="2" y1="12" x2="22" y2="12" stroke="#94a3b8" stroke-width="1.8"/><line x1="6" y1="9" x2="6" y2="15" stroke="#58C4DD" stroke-width="1.5"/><line x1="12" y1="9" x2="12" y2="15" stroke="#58C4DD" stroke-width="1.5"/><line x1="18" y1="9" x2="18" y2="15" stroke="#58C4DD" stroke-width="1.5"/>',
+  FunctionGraph: '<path d="M3 16 Q8 4 12 12 T21 8" fill="none" stroke="#58C4DD" stroke-width="2.1" stroke-linecap="round"/>',
+  ParametricCurve: '<path d="M12 4 C19 4 19 12 12 12 C5 12 5 20 12 20 C19 20 19 12 12 12" fill="none" stroke="#F4D345" stroke-width="1.8"/>',
+  ImplicitFunction: '<ellipse cx="12" cy="12" rx="8" ry="5.5" fill="none" stroke="#83C167" stroke-width="1.9" stroke-dasharray="3 1.5"/>',
+  HStack: '<rect x="3" y="6" width="5" height="12" rx="1.5" fill="rgba(56,189,248,0.35)" stroke="#38bdf8" stroke-width="1.3"/><rect x="9.5" y="6" width="5" height="12" rx="1.5" fill="rgba(56,189,248,0.35)" stroke="#38bdf8" stroke-width="1.3"/><rect x="16" y="6" width="5" height="12" rx="1.5" fill="rgba(56,189,248,0.35)" stroke="#38bdf8" stroke-width="1.3"/>',
+  VStack: '<rect x="4" y="3" width="16" height="5" rx="1.5" fill="rgba(56,189,248,0.35)" stroke="#38bdf8" stroke-width="1.3"/><rect x="4" y="9.5" width="16" height="5" rx="1.5" fill="rgba(56,189,248,0.35)" stroke="#38bdf8" stroke-width="1.3"/><rect x="4" y="16" width="16" height="5" rx="1.5" fill="rgba(56,189,248,0.35)" stroke="#38bdf8" stroke-width="1.3"/>',
+  Card: '<rect x="4" y="5" width="16" height="14" rx="3" fill="rgba(99,102,241,0.25)" stroke="#818cf8" stroke-width="1.6"/><line x1="7" y1="10" x2="17" y2="10" stroke="#e2e8f0" stroke-width="1.6"/><line x1="7" y1="14" x2="13" y2="14" stroke="#94a3b8" stroke-width="1.4"/>',
+};
+
+function iconForMobject(name) {
+  const inner = ICON_SVGS[name] || '<rect x="5" y="5" width="14" height="14" rx="3" fill="rgba(148,163,184,0.2)" stroke="#94a3b8" stroke-width="1.6"/>';
+  return `<svg class="vs-tile-svg" viewBox="0 0 24 24" aria-hidden="true">${inner}</svg>`;
+}
+
+const UI_ICONS = {
+  eye: '<svg class="vs-ui-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8s-2.5 4.5-6.5 4.5S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/></svg>',
+  eyeOff: '<svg class="vs-ui-ico" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.6 3.7A6.5 6.5 0 0 1 8 3.5c4 0 6.5 4.5 6.5 4.5a11 11 0 0 1-1.9 2.4M9.4 9.4a2 2 0 0 1-2.8-2.8M11.6 11.6A6.6 6.6 0 0 1 8 12.5c-4 0-6.5-4.5-6.5-4.5a11.3 11.3 0 0 1 2.9-3.2"/><line x1="2" y1="2" x2="14" y2="14"/></svg>',
+  magnet: '<svg class="vs-ui-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4H6z"/><line x1="6" y1="8" x2="10" y2="8"/><line x1="14" y1="8" x2="18" y2="8"/></svg>',
+  rotate: '<svg class="vs-ui-ico" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6L13 6"/><polyline points="13 2.5 13 6 9.5 6"/></svg>',
+  move: '<svg class="vs-ui-ico" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="2" x2="8" y2="14"/><line x1="2" y1="8" x2="14" y2="8"/><polyline points="6 4 8 2 10 4"/><polyline points="6 12 8 14 10 12"/><polyline points="4 6 2 8 4 10"/><polyline points="12 6 14 8 12 10"/></svg>',
+  play: '<svg class="vs-ui-ico" viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><polygon points="4,2.5 13.5,8 4,13.5"/></svg>',
+  pause: '<svg class="vs-ui-ico" viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true"><rect x="3.5" y="2.5" width="3.2" height="11" rx="0.8"/><rect x="9.3" y="2.5" width="3.2" height="11" rx="0.8"/></svg>',
+};
+
+const QUICK_PALETTE_NAMES = [
+  "Circle", "Square", "Rectangle", "RoundedRectangle", "Triangle", "RegularPolygon",
+  "Arrow", "Line", "Dot", "Text", "Tex", "Typst", "Code",
+  "Axes", "NumberLine", "FunctionGraph", "ParametricCurve", "ImplicitFunction",
+  "Cube", "Sphere", "Torus", "Mesh3D", "PointLight", "HStack", "VStack", "Card",
+];
+
+const QUICK_ANIMS = [
+  { name: "FadeIn", color: "#3b82f6", label: "Fade In" },
+  { name: "ShowCreation", color: "#8b5cf6", label: "Draw" },
+  { name: "Write", color: "#a855f7", label: "Write" },
+  { name: "GrowFromCenter", color: "#06b6d4", label: "Grow" },
+  { name: "Indicate", color: "#eab308", label: "Indicate" },
+  { name: "Flash", color: "#f59e0b", label: "Flash" },
+  { name: "Rotate", color: "#10b981", label: "Rotate" },
+  { name: "animate.shift", color: "#14b8a6", label: "Move", extra: ["RIGHT * 2"] },
+  { name: "animate.scale", color: "#0ea5e9", label: "Scale", extra: ["1.5"] },
+  { name: "FadeOut", color: "#f97316", label: "Fade Out" },
+  { name: "Uncreate", color: "#ef4444", label: "Uncreate" },
+  { name: "CameraShake", color: "#ec4899", label: "Cam Shake", target: "self.frame" },
+];
+
+export function createVisualEditor({
+  leftDockEl,
+  rightDockEl,
+  bottomDockEl,
+  canvasOverlayEl,
+  canvasEl,
+  getPyodide,
+  getSource,
+  getActiveFilePath,
+  getProjectPythonSources,
+  getAvailableFonts,
+  ensureFontLoaded,
+  setSource,
+  getSelectedSceneName,
+  runPreview,
+  setStatus,
+  showToast,
+  jumpTimelineToLine,
+  seekTimelineToTime,
+  isSceneRunning,
+  toggleTimelinePlayback,
+}) {
+  let catalog = null;
+  let customClasses = { mobjects: [], animations: [], vfx: [], tasks: [], modifiers: [], materials: [] };
+  let model = null;
+  let liveLayout = { objects: [], frame_width: 14.222, frame_height: 8.0 };
+  let isActive = false;
+  let autoPreview = true;
+  let snapGrid = true;
+  let shelfTab = "objects"; // objects | anims | vfx | scripts
+  let shelfSearch = "";
+  let selected = { type: "camera", id: "self.frame" }; // object | camera | vfx | step | script
+  let selectedSubPath = []; // e.g. [] for `eq`, [2] for `eq[2]`, [2, 0] for `eq[2][0]`
+  let hoveredHit = null; // { varName, subPath, label, uv }
+  let isTimelinePlaying = false;
+  let morphPairs = []; // [{ src_idx, dst_idx, transform, path_arc, path_func }]
+  let morphPendingSrc = null;
+  let morphSrcVar = null;
+  let morphDstVar = null;
+  let morphMode = "manual";
+  let morphFromCopy = false;
+  let morphPathArcDeg = 0;
+  let morphPathFunc = "straight_path";
+  let morphPairTr = "ReplacementTransform";
+  let morphRunTime = "1.2";
+  let morphRateFunc = "smooth";
+  let morphFadeUnmatched = true;
+  let graphParentAxis = "__auto__"; // "__auto__" | "" (Standalone) | axis varName
+  let graphExprInput = "";
+  let splinePts = { name: "custom_ease", x1: 0.25, y1: 0.1, x2: 0.25, y2: 1.0 };
+  let inspectorSection = "style"; // style | transform | keyframe | vfx | material | expr | reactive | script
+  let insertAfterLineno = null;
+  let insertMode = "playhead"; // "end" | "playhead" | "line"
+  let continuousBg = true; // Use play_background / schedule for continuous non-blocking timeline
+  let defaultAddMode = "add"; // "add" | "fade_in" | "show_creation" | "write"
+  let playheadTime = 0;
+  let pxPerSec = 90;
+  let dragPayload = null; // { kind: 'mobject'|'anim'|'vfx'|'script', ... }
+  let isDraggingGizmo = false;
+  let isScrubbingRuler = false;
+  let liveTrackRaf = 0;
+  let liveTrackBusy = false;
+  let lastLiveTrackMs = 0;
+  let canvasResizeObs = null;
+  let wheelScaleAccum = 1.0;
+  let wheelScaleBase = 1.0;
+  let wheelScaleTimer = 0;
+  let wheelScaleTarget = null;
+  let wheelScaleMobIdx = -1;
+  let wheelRotAccumDeg = 0.0;
+  let wheelRotBaseDeg = 0.0;
+  let wheelRotTimer = 0;
+  let wheelRotTarget = null;
+  let wheelRotMobIdx = -1;
+  let wheelRotAxis = "Z";
+  let rotAxis = "Z"; // Active axis for gizmo drag & default Alt+Wheel ("X" | "Y" | "Z")
+  const heldAxisKeys = new Set();
+  let livePreviewBusy = false;
+  let pendingLiveMove = null; // { idx, pos }
+  let pendingLiveScale = 1.0;
+  let pendingLiveRotRad = 0.0;
+  let pendingLiveRotAxis = "Z";
+  const undoStack = [];
+  const redoStack = [];
+  const MAX_HISTORY = 80;
+
+  async function ensureCatalog() {
+    if (catalog) return catalog;
+    const py = getPyodide();
+    if (!py) return null;
+    const raw = await py.runPythonAsync(
+      "import json\nfrom manimlib.utils.visual_editor import get_visual_catalog\njson.dumps(get_visual_catalog())"
+    );
+    catalog = JSON.parse(String(raw));
+    return catalog;
+  }
+
+  function syncOverlayRect() {
+    if (!canvasOverlayEl || !canvasEl) return;
+    const r = canvasEl.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) {
+      canvasOverlayEl.style.width = `${r.width}px`;
+      canvasOverlayEl.style.height = `${r.height}px`;
+    }
+  }
+
+  function getObjectEntryTime(varName) {
+    if (!model?.steps?.length) return 0;
+    let earliest = null;
+    for (const st of model.steps) {
+      let touches = false;
+      if (st.kind === "add" && (st.targets || []).includes(varName)) touches = true;
+      else if (st.kind === "schedule" && st.target === varName && (st.source || "").includes("add(")) touches = true;
+      else if ((st.kind === "play" || st.kind === "play_bg") && (st.animations || []).some(a => a.target === varName)) touches = true;
+      if (touches) {
+        const t = Number(st.start_time || 0);
+        if (earliest === null || t < earliest) earliest = t;
+      }
+    }
+    return earliest;
+  }
+
+  function getSelectedTargetExpr() {
+    const selObj = getSelectedObject();
+    if (!selObj) return "self.frame";
+    if (!selectedSubPath.length) return selObj.var;
+    return selObj.var + selectedSubPath.map(i => `[${i}]`).join("");
+  }
+
+  function findLiveMatchForObj(obj) {
+    if (!obj || !liveLayout.objects?.length) return null;
+    const entryT = getObjectEntryTime(obj.var);
+    if (entryT !== null && playheadTime + 0.02 < entryT) return null;
+    const sameClassActive = (model?.objects || []).filter(o => {
+      if (o.class_name !== obj.class_name || o.is_external) return false;
+      const et = getObjectEntryTime(o.var);
+      return et === null || playheadTime + 0.02 >= et;
+    });
+    const rank = sameClassActive.findIndex(o => o.var === obj.var);
+    if (rank < 0) return null;
+    const liveMatches = liveLayout.objects.filter(l => l.type === obj.class_name);
+    return liveMatches[rank] || null;
+  }
+
+  function findLiveMatchForSelected() {
+    const selObj = getSelectedObject();
+    const topMatch = findLiveMatchForObj(selObj);
+    if (!topMatch) return null;
+    if (!selectedSubPath.length) return { ...topMatch, liveRef: [topMatch.index] };
+    const wantKey = selectedSubPath.join(".");
+    const sub = (topMatch.submobjects || []).find(s => (s.sub_path || []).join(".") === wantKey);
+    if (!sub) return { ...topMatch, liveRef: [topMatch.index] };
+    return {
+      ...sub,
+      index: topMatch.index,
+      liveRef: [topMatch.index, ...selectedSubPath],
+      submobjects: topMatch.submobjects,
+    };
+  }
+
+  function updateHoverBox(hit) {
+    hoveredHit = hit;
+    const el = canvasOverlayEl?.querySelector("#vs-hover-box");
+    if (!el) return;
+    if (!hit || !hit.uv) {
+      el.hidden = true;
+      return;
+    }
+    const [u0, v0, u1, v1] = hit.uv;
+    const left = Math.max(0, Math.min(98, u0 * 100));
+    const top = Math.max(0, Math.min(98, v0 * 100));
+    const width = Math.max(1.5, Math.min(100 - left, (u1 - u0) * 100));
+    const height = Math.max(1.5, Math.min(100 - top, (v1 - v0) * 100));
+    el.hidden = false;
+    el.style.left = `${left}%`;
+    el.style.top = `${top}%`;
+    el.style.width = `${width}%`;
+    el.style.height = `${height}%`;
+    const lbl = el.querySelector(".vs-hover-tag");
+    if (lbl) lbl.textContent = hit.label;
+  }
+
+  function hitTestLiveAtUV(u, v) {
+    if (!model?.objects?.length || !liveLayout.objects?.length) return null;
+    const padChild = 0.006;
+    const padTop = 0.012;
+    const contains = (uv, pad) => uv && u >= uv[0] - pad && u <= uv[2] + pad && v >= uv[1] - pad && v <= uv[3] + pad;
+    const area = (uv) => Math.max(1e-7, Math.max(0, uv[2] - uv[0]) * Math.max(0, uv[3] - uv[1]));
+
+    const childHits = [];
+    const topHits = [];
+    for (const obj of model.objects) {
+      if (obj.is_external) continue;
+      const m = findLiveMatchForObj(obj);
+      if (!m || m.hidden || !contains(m.uv, padTop)) continue;
+      topHits.push({
+        varName: obj.var,
+        subPath: [],
+        depth: 0,
+        area: area(m.uv),
+        label: `${obj.var} (${obj.class_name})`,
+        uv: m.uv,
+      });
+      for (const s of m.submobjects || []) {
+        if (s.hidden || !contains(s.uv, padChild)) continue;
+        const expr = obj.var + s.sub_path.map(i => `[${i}]`).join("");
+        childHits.push({
+          varName: obj.var,
+          subPath: s.sub_path,
+          depth: s.depth || s.sub_path.length,
+          area: area(s.uv),
+          label: `${expr} (${s.type})`,
+          uv: s.uv,
+        });
+      }
+    }
+
+    // Prioritize children & grandchildren directly on mouseover (deepest first, then smallest area)
+    if (childHits.length) {
+      childHits.sort((a, b) => {
+        if (b.depth !== a.depth) return b.depth - a.depth;
+        return a.area - b.area;
+      });
+      return childHits[0];
+    }
+    if (topHits.length) {
+      topHits.sort((a, b) => a.area - b.area);
+      return topHits[0];
+    }
+    return null;
+  }
+
+  function updateGizmoInPlace() {
+    if (!canvasOverlayEl || isDraggingGizmo) return;
+    syncOverlayRect();
+    const selObj = getSelectedObject();
+    const match = findLiveMatchForSelected();
+    const targetExpr = getSelectedTargetExpr();
+    const existing = canvasOverlayEl.querySelector("#vs-gizmo-box");
+    if (!selObj || !match || match.hidden) {
+      if (existing) existing.remove();
+      return;
+    }
+    const [u0, v0, u1, v1] = match.uv;
+    const left = Math.max(0, Math.min(98, u0 * 100));
+    const top = Math.max(0, Math.min(98, v0 * 100));
+    const width = Math.max(2, Math.min(100 - left, (u1 - u0) * 100));
+    const height = Math.max(2, Math.min(100 - top, (v1 - v0) * 100));
+    if (!existing || existing.dataset.mob !== targetExpr) {
+      renderCanvasOverlay();
+      return;
+    }
+    existing.style.left = `${left}%`;
+    existing.style.top = `${top}%`;
+    existing.style.width = `${width}%`;
+    existing.style.height = `${height}%`;
+    const tag = existing.querySelector(".vs-gizmo-tag");
+    if (tag) tag.textContent = `${targetExpr} (${match.center[0]}, ${match.center[1]})`;
+  }
+
+  function setPlayingState(playing, busy = Boolean(isSceneRunning?.())) {
+    const next = Boolean(playing);
+    const isBusy = Boolean(busy);
+    isTimelinePlaying = next;
+    const pBtn = bottomDockEl?.querySelector("#vs-tl-play-btn");
+    if (pBtn) {
+      pBtn.disabled = isBusy;
+      pBtn.style.opacity = isBusy ? "0.45" : "";
+      pBtn.style.cursor = isBusy ? "not-allowed" : "";
+      pBtn.innerHTML = next ? UI_ICONS.pause : UI_ICONS.play;
+      pBtn.title = isBusy
+        ? "Running scene… Wait until it finishes to play/pause"
+        : (next ? "Pause scene timeline" : "Play scene timeline");
+      pBtn.setAttribute("aria-label", isBusy ? "Running scene" : (next ? "Pause" : "Play"));
+    }
+  }
+
+  async function refreshLiveLayout() {
+    const py = getPyodide();
+    if (!py) return;
+    try {
+      const raw = await py.runPythonAsync(
+        "import json\n" +
+        "from manimlib.scene.timeline import active_timeline\n" +
+        "from manimlib.utils.visual_editor import inspect_live_scene_layout\n" +
+        "_tl = active_timeline()\n" +
+        "_res = inspect_live_scene_layout(_tl.scene if _tl is not None else None)\n" +
+        "_res['timeline_time'] = round(float(_tl.time), 3) if _tl is not None else None\n" +
+        "_res['timeline_playing'] = bool(getattr(_tl, 'playing', False)) if _tl is not None else False\n" +
+        "json.dumps(_res)"
+      );
+      liveLayout = JSON.parse(String(raw));
+      const isBusy = Boolean(isSceneRunning?.());
+      const nowPlaying = isBusy || Boolean(liveLayout.timeline_playing);
+      setPlayingState(nowPlaying, isBusy);
+      if (!isScrubbingRuler && typeof liveLayout.timeline_time === "number" && Number.isFinite(liveLayout.timeline_time)) {
+        const t = liveLayout.timeline_time;
+        if (Math.abs(t - playheadTime) > 0.015) {
+          playheadTime = t;
+          const ph = bottomDockEl?.querySelector("#vs-playhead");
+          if (ph) ph.style.left = `${Math.round(t * pxPerSec)}px`;
+          const tm = bottomDockEl?.querySelector(".vs-tl-time");
+          if (tm && model) {
+            const totalDur = Math.max(model.total_duration || 2.0, 4.0);
+            tm.textContent = `${t.toFixed(2)}s / ${totalDur.toFixed(1)}s`;
+          }
+        }
+      }
+    } catch (_) {}
+  }
+
+  function startLiveTracking() {
+    if (liveTrackRaf) return;
+    const tick = (now) => {
+      if (!isActive) {
+        liveTrackRaf = 0;
+        return;
+      }
+      liveTrackRaf = requestAnimationFrame(tick);
+      if (liveTrackBusy || isDraggingGizmo || wheelScaleTarget !== null || wheelRotTarget !== null || (now - lastLiveTrackMs) < 60) return;
+      lastLiveTrackMs = now;
+      liveTrackBusy = true;
+      refreshLiveLayout()
+        .then(() => {
+          if (isActive && !isDraggingGizmo) updateGizmoInPlace();
+        })
+        .finally(() => { liveTrackBusy = false; });
+    };
+    liveTrackRaf = requestAnimationFrame(tick);
+  }
+
+  function stopLiveTracking() {
+    if (liveTrackRaf) {
+      cancelAnimationFrame(liveTrackRaf);
+      liveTrackRaf = 0;
+    }
+    liveTrackBusy = false;
+  }
+
+  function allMobjects() {
+    return [...(customClasses.mobjects || []), ...(catalog?.mobjects || [])];
+  }
+  function allAnimations() {
+    return [...(customClasses.animations || []), ...(catalog?.animations || [])];
+  }
+  function allVfx() {
+    return [...(customClasses.vfx || []), ...(catalog?.vfx || [])];
+  }
+
+  async function refreshCustomClasses() {
+    const py = getPyodide();
+    if (!py) return;
+    try {
+      const sourcesByPath = typeof getProjectPythonSources === "function"
+        ? getProjectPythonSources()
+        : { [typeof getActiveFilePath === "function" ? getActiveFilePath() : "main.py"]: getSource() };
+      const activePath = typeof getActiveFilePath === "function" ? getActiveFilePath() : "main.py";
+      const raw = await py.runPythonAsync(
+        "import json\n" +
+        "from manimlib.utils.visual_editor import discover_custom_classes\n" +
+        `json.dumps(discover_custom_classes(json.loads(${JSON.stringify(JSON.stringify(sourcesByPath))}), json.loads(${JSON.stringify(JSON.stringify(activePath))})))`
+      );
+      customClasses = JSON.parse(String(raw));
+    } catch (_) {}
+  }
+
+  async function refreshModel() {
+    const py = getPyodide();
+    if (!py) {
+      if (leftDockEl) leftDockEl.innerHTML = `<div class="vs-empty">Loading studio…</div>`;
+      return;
+    }
+    try {
+      await ensureCatalog();
+      await refreshCustomClasses();
+      const source = getSource();
+      const sceneName = getSelectedSceneName() || null;
+      const raw = await py.runPythonAsync(
+        "import json\n" +
+        "from manimlib.utils.visual_editor import parse_scene_visual_model\n" +
+        `json.dumps(parse_scene_visual_model(json.loads(${JSON.stringify(JSON.stringify(source))}), json.loads(${JSON.stringify(JSON.stringify(sceneName))})))`
+      );
+      model = JSON.parse(String(raw));
+      if (selected.type === "object" && !model.objects.some(o => o.var === selected.id)) {
+        selected = model.objects.length
+          ? { type: "object", id: model.objects[0].var }
+          : { type: "camera", id: "self.frame" };
+      }
+      await refreshLiveLayout();
+      renderAll();
+    } catch (err) {
+      console.error("[visual editor]", err);
+      if (rightDockEl) rightDockEl.innerHTML = `<div class="vs-empty">Parse error: ${escHtml(err.message || err)}</div>`;
+    }
+  }
+
+  function getTargetCompatInfo(targetVar) {
+    const obj = (model?.objects || []).find(o => o.var === targetVar);
+    if (!obj) return {};
+    const customMob = (customClasses.mobjects || []).find(m => m.name === obj.class_name);
+    if (!customMob) return {};
+    return {
+      target_is_vmobject: customMob.is_vmobject,
+      target_bases: customMob.bases || [],
+    };
+  }
+
+  async function applyOp(op) {
+    const py = getPyodide();
+    if (!py) {
+      showToast?.("Wait for Pyodide to finish loading.", 2200);
+      return false;
+    }
+    const payload = {
+      ...op,
+      scene_name: getSelectedSceneName() || model?.active_scene || null,
+    };
+    if (payload.continuous === undefined) {
+      payload.continuous = continuousBg;
+    }
+    if (payload.after_lineno === undefined && payload.insert_at_time === undefined) {
+      if (insertMode === "line" && insertAfterLineno !== null) {
+        payload.after_lineno = insertAfterLineno;
+      } else if (insertMode === "playhead") {
+        payload.insert_at_time = Math.round(playheadTime * 100) / 100;
+      }
+    }
+    try {
+      const raw = await py.runPythonAsync(
+        "import json\n" +
+        "from manimlib.utils.visual_editor import apply_visual_operation\n" +
+        `json.dumps(apply_visual_operation(json.loads(${JSON.stringify(JSON.stringify(getSource()))}), json.loads(${JSON.stringify(JSON.stringify(payload))})))`
+      );
+      const res = JSON.parse(String(raw));
+      if (!res.ok) {
+        showToast?.(res.error || "Edit rejected.", 3500);
+        setStatus?.(res.error || "Edit rejected.");
+        return false;
+      }
+      const prevSource = getSource();
+      if (prevSource !== res.source) {
+        undoStack.push(prevSource);
+        if (undoStack.length > MAX_HISTORY) undoStack.shift();
+        redoStack.length = 0;
+      }
+      setSource(res.source);
+      model = res.model;
+      renderAll();
+      if (autoPreview && typeof runPreview === "function") {
+        const animOps = new Set(["add_object", "add_animation", "set_clip_start_time", "set_play_duration"]);
+        let previewOpts = {};
+        if (animOps.has(payload.op)) {
+          const fromT = typeof payload.insert_at_time === "number"
+            ? payload.insert_at_time
+            : (typeof payload.start_time === "number" ? payload.start_time : playheadTime);
+          previewOpts = { fromTime: Math.max(0, Number(fromT) || 0) };
+        }
+        Promise.resolve(runPreview(previewOpts)).then(() => refreshLiveLayout().then(() => renderCanvasOverlay()));
+      }
+      return true;
+    } catch (err) {
+      console.error("[visual editor op]", err);
+      showToast?.("Error: " + (err.message || err), 3500);
+      return false;
+    }
+  }
+
+  function clientToManimWorld(clientX, clientY) {
+    const rect = canvasEl.getBoundingClientRect();
+    const u = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(rect.width, 1)));
+    const v = Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(rect.height, 1)));
+    const fw = liveLayout.frame_width || 14.222;
+    const fh = liveLayout.frame_height || 8.0;
+    let x = (u - 0.5) * fw;
+    let y = (0.5 - v) * fh;
+    if (snapGrid) {
+      x = Math.round(x * 4) / 4;
+      y = Math.round(y * 4) / 4;
+    } else {
+      x = Math.round(x * 100) / 100;
+      y = Math.round(y * 100) / 100;
+    }
+    return { x, y, u, v };
+  }
+
+  function getSelectedObject() {
+    if (!model || selected.type !== "object") return null;
+    return model.objects.find(o => o.var === selected.id) || null;
+  }
+
+  function getSelectedStep() {
+    if (!model || selected.type !== "step") return null;
+    return model.steps.find(s => s.id === selected.id) || null;
+  }
+
+  function getSelectedVfx() {
+    if (!model || selected.type !== "vfx") return null;
+    return model.vfx.find(v => v.id === selected.id) || null;
+  }
+
+  // -------------------------------------------------------------------------
+  // 1. LEFT DOCK — Drag-and-Drop Asset Shelf
+  // -------------------------------------------------------------------------
+  const AXIS_CLASS_NAMES = new Set(["Axes", "ThreeDAxes", "NumberPlane", "ComplexPlane"]);
+  const GRAPH_CLASS_NAMES = new Set(["FunctionGraph", "ParametricCurve", "ImplicitFunction"]);
+
+  function getSceneAxesObjects() {
+    return (model?.objects || []).filter(o => !o.is_external && AXIS_CLASS_NAMES.has(o.class_name));
+  }
+
+  function resolveGraphAxisBinding(clsName, { dropTrackId = null, dropUV = null } = {}) {
+    if (!GRAPH_CLASS_NAMES.has(clsName)) return {};
+    const axesList = getSceneAxesObjects();
+    if (!axesList.length) return {};
+    let chosen = null;
+    if (dropTrackId) {
+      chosen = axesList.find(a => a.var === dropTrackId) || null;
+    }
+    if (!chosen && graphParentAxis && graphParentAxis !== "__auto__") {
+      chosen = axesList.find(a => a.var === graphParentAxis) || null;
+    }
+    if (!chosen && graphParentAxis === "__auto__" && dropUV) {
+      const [u, v] = dropUV;
+      let bestDist = Infinity;
+      for (const a of axesList) {
+        const m = findLiveMatchForObj(a);
+        if (m && !m.hidden && m.uv && u >= m.uv[0] && u <= m.uv[2] && v >= m.uv[1] && v <= m.uv[3]) {
+          const cx = (m.uv[0] + m.uv[2]) / 2;
+          const cy = (m.uv[1] + m.uv[3]) / 2;
+          const d = Math.hypot(u - cx, v - cy);
+          if (d < bestDist) {
+            bestDist = d;
+            chosen = a;
+          }
+        }
+      }
+    }
+    if (!chosen) return {};
+    return {
+      parent_axis: chosen.var,
+      parent_axis_class: chosen.class_name,
+      graph_expr: graphExprInput.trim() || undefined,
+    };
+  }
+
+  function renderLeftDock() {
+    if (!leftDockEl || !catalog) return;
+    const q = shelfSearch.trim().toLowerCase();
+    let content = "";
+
+    if (shelfTab === "objects") {
+      const customMobs = (customClasses.mobjects || []).filter(m => !q || m.name.toLowerCase().includes(q) || m.category.toLowerCase().includes(q));
+      const builtinList = q
+        ? catalog.mobjects.filter(m => m.name.toLowerCase().includes(q) || m.category.toLowerCase().includes(q))
+        : QUICK_PALETTE_NAMES.map(n => catalog.mobjects.find(m => m.name === n)).filter(Boolean);
+      const list = [...customMobs, ...builtinList];
+      const axesObjs = getSceneAxesObjects();
+      if (graphParentAxis && graphParentAxis !== "__auto__" && !axesObjs.some(a => a.var === graphParentAxis)) {
+        graphParentAxis = "__auto__";
+      }
+      const graphAxisBar = axesObjs.length ? `
+        <div class="vs-card" style="padding:6px 7px;margin-bottom:6px">
+          <div class="vs-field" style="margin-bottom:4px">
+            <label>Graph Axis Target</label>
+            <select id="vs-graph-axis-sel" class="vs-select" title="When dragging FunctionGraph / ParametricCurve / ImplicitFunction, bind to an axis (ax.get_graph / ax.get_parametric_curve) or place standalone">
+              <option value="__auto__"${graphParentAxis === "__auto__" ? " selected" : ""}>Auto (drop on axis)</option>
+              <option value=""${graphParentAxis === "" ? " selected" : ""}>Standalone</option>
+              ${axesObjs.map(a => `<option value="${escHtml(a.var)}"${graphParentAxis === a.var ? " selected" : ""}>On ${escHtml(a.var)} (${escHtml(a.class_name)})</option>`).join("")}
+            </select>
+          </div>
+          <div class="vs-field" style="margin:0">
+            <label>Graph Expr (optional)</label>
+            <input id="vs-graph-expr-inp" class="vs-input" value="${escHtml(graphExprInput)}" placeholder="np.sin(x) or [np.cos(t), np.sin(t), 0]">
+          </div>
+        </div>
+      ` : "";
+      content = `
+        <div class="vs-hint">Drag onto Canvas to place, or click to add</div>
+        ${graphAxisBar}
+        <div class="vs-tile-grid">
+          ${list.map(m => `
+            <div class="vs-tile" draggable="true" data-drag-kind="mobject" data-mob-name="${escHtml(m.name)}" title="Drag onto canvas: ${escHtml(m.name)} (${escHtml(m.category)})">
+              ${iconForMobject(m.name)}
+              <span>${escHtml(m.name)}</span>
+              ${m.is_custom ? `<small class="vs-tag" style="margin:0;font-size:8.5px">Custom</small>` : ""}
+            </div>`).join("")}
+        </div>
+        ${!q ? `<div class="vs-hint">Search above to browse all ${catalog.mobjects.length} ManimGL objects${customMobs.length ? ` + ${customMobs.length} custom` : ""}</div>` : ""}
+      `;
+    } else if (shelfTab === "anims") {
+      const customAnims = (customClasses.animations || [])
+        .filter(a => !q || a.name.toLowerCase().includes(q) || a.category.toLowerCase().includes(q))
+        .map(a => ({ name: a.name, label: `${a.name} (Custom)`, color: "#06b6d4", extra: [], import_from: a.import_from }));
+      const builtinAnims = q
+        ? catalog.animations.filter(a => a.name.toLowerCase().includes(q) || a.category.toLowerCase().includes(q))
+            .map(a => ({ name: a.name, label: a.name, color: "#8b5cf6", extra: a.extra_args || [] }))
+        : QUICK_ANIMS;
+      const list = [...customAnims, ...builtinAnims];
+      content = `
+        <div class="vs-hint">Drag onto any Timeline track or click to animate selected</div>
+        <div class="vs-chip-list">
+          ${list.map(a => `
+            <div class="vs-drag-chip" draggable="true" data-drag-kind="anim" data-anim-name="${escHtml(a.name)}" data-anim-extra="${escHtml(JSON.stringify(a.extra || []))}" style="--chip-color:${a.color}">
+              <span class="vs-chip-dot"></span>
+              <span>${escHtml(a.label)}</span>
+            </div>`).join("")}
+        </div>
+      `;
+    } else if (shelfTab === "vfx") {
+      const list = allVfx().filter(v => !q || v.name.toLowerCase().includes(q) || v.category.toLowerCase().includes(q));
+      content = `
+        <div class="vs-hint">Drag onto Canvas (Camera) or onto any Layer in Timeline</div>
+        <div class="vs-chip-list">
+          ${list.map(v => `
+            <div class="vs-drag-chip" draggable="true" data-drag-kind="vfx" data-vfx-name="${escHtml(v.name)}" style="--chip-color:${v.is_custom ? "#06b6d4" : "#ec4899"}">
+              <span class="vs-chip-dot"></span>
+              <span>${escHtml(v.name)}</span>
+              <small>${escHtml(v.category)}</small>
+            </div>`).join("")}
+        </div>
+      `;
+    } else {
+      const customTasks = customClasses.tasks || [];
+      content = `
+        <div class="vs-hint">External libs, custom SceneTasks, expressions &amp; scripting</div>
+        <div class="vs-chip-list">
+          <button type="button" class="vs-script-btn" data-quick-script="custom">+ Custom Python Block</button>
+          <button type="button" class="vs-script-btn" data-quick-script="state">+ Reactive State Signal</button>
+          <button type="button" class="vs-script-btn" data-quick-script="wait">+ Wait 1.0s</button>
+          <button type="button" class="vs-script-btn" data-quick-script="sound">+ Add Audio / SFX</button>
+          ${customTasks.map(t => `<button type="button" class="vs-script-btn" data-add-task="${escHtml(t.name)}" data-import-from="${escHtml(t.import_from || "")}">+ Task: ${escHtml(t.name)} <small>(Custom)</small></button>`).join("")}
+        </div>
+        <div class="vs-sublabel">External / Script Nodes (${(model?.objects || []).filter(o => o.is_external).length})</div>
+        <div class="vs-chip-list">
+          ${(model?.objects || []).filter(o => o.is_external).map(o => `
+            <button type="button" class="vs-script-btn" data-focus-obj="${escHtml(o.var)}">
+              <strong>${escHtml(o.var)}</strong> <small>L${o.lineno}</small>
+            </button>`).join("") || `<div class="vs-hint">No external script variables yet.</div>`}
+        </div>
+      `;
+    }
+
+    leftDockEl.innerHTML = `
+      <div class="vs-dock-tabs">
+        <button type="button" class="vs-dtab${shelfTab === "objects" ? " active" : ""}" data-shelf="objects">Shapes</button>
+        <button type="button" class="vs-dtab${shelfTab === "anims" ? " active" : ""}" data-shelf="anims">Anims</button>
+        <button type="button" class="vs-dtab${shelfTab === "vfx" ? " active" : ""}" data-shelf="vfx">VFX</button>
+        <button type="button" class="vs-dtab${shelfTab === "scripts" ? " active" : ""}" data-shelf="scripts">Script</button>
+      </div>
+      ${shelfTab !== "scripts" ? `<div class="vs-search-wrap"><input id="vs-shelf-search" class="vs-input" placeholder="Search ${shelfTab}…" value="${escHtml(shelfSearch)}"></div>` : ""}
+      <div class="vs-dock-scroll">${content}</div>
+    `;
+
+    // Wire shelf events
+    leftDockEl.querySelectorAll("[data-shelf]").forEach(btn => {
+      btn.addEventListener("click", () => { shelfTab = btn.dataset.shelf; shelfSearch = ""; renderLeftDock(); });
+    });
+    const searchEl = leftDockEl.querySelector("#vs-shelf-search");
+    if (searchEl) {
+      searchEl.addEventListener("input", (e) => {
+        shelfSearch = e.target.value;
+        renderLeftDock();
+        const next = leftDockEl.querySelector("#vs-shelf-search");
+        if (next) { next.focus(); next.setSelectionRange(next.value.length, next.value.length); }
+      });
+    }
+
+    leftDockEl.querySelector("#vs-graph-axis-sel")?.addEventListener("change", (e) => {
+      graphParentAxis = e.target.value;
+    });
+    leftDockEl.querySelector("#vs-graph-expr-inp")?.addEventListener("input", (e) => {
+      graphExprInput = e.target.value;
+    });
+
+    // Drag start & click-to-add on tiles/chips
+    leftDockEl.querySelectorAll("[draggable='true']").forEach(el => {
+      el.addEventListener("dragstart", (e) => {
+        const kind = el.dataset.dragKind;
+        if (kind === "mobject") dragPayload = { kind, name: el.dataset.mobName };
+        else if (kind === "anim") dragPayload = { kind, name: el.dataset.animName, extra: JSON.parse(el.dataset.animExtra || "[]") };
+        else if (kind === "vfx") dragPayload = { kind, name: el.dataset.vfxName };
+        e.dataTransfer.effectAllowed = "copy";
+        e.dataTransfer.setData("text/plain", JSON.stringify(dragPayload));
+        canvasOverlayEl?.classList.add("vs-drop-ready");
+      });
+      el.addEventListener("dragend", () => {
+        dragPayload = null;
+        canvasOverlayEl?.classList.remove("vs-drop-ready", "vs-drop-hover");
+      });
+      el.addEventListener("click", () => {
+        const kind = el.dataset.dragKind;
+        if (kind === "mobject") {
+          const spec = allMobjects().find(m => m.name === el.dataset.mobName);
+          if (spec) {
+            const axisBind = resolveGraphAxisBinding(spec.name);
+            applyOp({
+              op: "add_object",
+              class_name: spec.name,
+              args: spec.positional || [],
+              kwargs: spec.defaults || {},
+              add_mode: defaultAddMode,
+              background: continuousBg,
+              is_vmobject: spec.is_vmobject,
+              import_from: spec.import_from || null,
+              import_name: spec.import_from ? spec.name : null,
+              ...axisBind,
+            });
+          }
+        } else if (kind === "anim") {
+          const spec = allAnimations().find(a => a.name === el.dataset.animName);
+          const target = el.dataset.animName === "CameraShake" ? "self.frame" : (getSelectedObject()?.var || model?.objects?.[0]?.var || "self.frame");
+          applyOp({
+            op: "add_animation",
+            target,
+            animation: el.dataset.animName,
+            args: JSON.parse(el.dataset.animExtra || "[]"),
+            requires_type: spec?.requires_type || null,
+            ...getTargetCompatInfo(target),
+            import_from: spec?.import_from || null,
+            import_name: spec?.import_from ? spec.name : null,
+          });
+        } else if (kind === "vfx") {
+          const target = getSelectedObject()?.var || "self.frame";
+          const spec = allVfx().find(v => v.name === el.dataset.vfxName);
+          const kw = {};
+          (spec?.params || []).forEach(p => { if (p.default !== null && p.type !== "code") kw[p.name] = p.type === "enum" ? JSON.stringify(p.default) : (p.type === "bool" ? (p.default ? "True" : "False") : String(p.default)); });
+          applyOp({
+            op: "add_vfx",
+            target,
+            preset: el.dataset.vfxName,
+            kwargs: kw,
+            import_from: spec?.import_from || null,
+            import_name: spec?.import_from ? spec.name : null,
+          });
+        }
+      });
+    });
+
+    leftDockEl.querySelectorAll("[data-quick-script]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const t = btn.dataset.quickScript;
+        if (t === "wait") applyOp({ op: "add_wait", duration: "1.0" });
+        else if (t === "state") applyOp({ op: "add_reactive_state", class_name: "State", var: "val", initial: "0.0" });
+        else if (t === "sound") applyOp({ op: "add_audio", method: "self.add_sound", args: ['"sound.wav"'] });
+        else { selected = { type: "script", id: "new" }; inspectorSection = "script"; renderRightDock(); }
+      });
+    });
+    leftDockEl.querySelectorAll("[data-add-task]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const name = btn.dataset.addTask;
+        const impFrom = btn.dataset.importFrom || null;
+        applyOp({
+          op: "insert_custom_code",
+          code: `self.tasks.append(${name}(self, start=${playheadTime.toFixed(2)}))`,
+          import_from: impFrom,
+          import_name: impFrom ? name : null,
+        });
+      });
+    });
+    leftDockEl.querySelectorAll("[data-focus-obj]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        selected = { type: "object", id: btn.dataset.focusObj };
+        inspectorSection = "script";
+        renderAll();
+      });
+    });
+  }
+
+  function flushLiveMovePreview() {
+    if (livePreviewBusy || !pendingLiveMove) return;
+    const py = getPyodide();
+    if (!py) return;
+    const req = pendingLiveMove;
+    pendingLiveMove = null;
+    livePreviewBusy = true;
+    py.runPythonAsync(
+      "from manimlib.scene.timeline import active_timeline\n" +
+      "from manimlib.utils.visual_editor import preview_live_object_move\n" +
+      "_tl = active_timeline()\n" +
+      `if _tl is not None: preview_live_object_move(_tl.scene, ${JSON.stringify(req.ref)}, [${Number(req.pos[0])}, ${Number(req.pos[1])}, ${Number(req.pos[2] || 0)}])`
+    ).catch(() => {}).finally(() => {
+      livePreviewBusy = false;
+      if (pendingLiveMove) flushLiveMovePreview();
+    });
+  }
+
+  function flushLiveScalePreview(mobRef) {
+    if (livePreviewBusy || Math.abs(pendingLiveScale - 1.0) < 1e-4) return;
+    const py = getPyodide();
+    if (!py) return;
+    const step = pendingLiveScale;
+    pendingLiveScale = 1.0;
+    livePreviewBusy = true;
+    py.runPythonAsync(
+      "from manimlib.scene.timeline import active_timeline\n" +
+      "from manimlib.utils.visual_editor import preview_live_object_scale\n" +
+      "_tl = active_timeline()\n" +
+      `if _tl is not None: preview_live_object_scale(_tl.scene, ${JSON.stringify(mobRef)}, ${Number(step)})`
+    ).catch(() => {}).finally(() => {
+      livePreviewBusy = false;
+      if (Math.abs(pendingLiveScale - 1.0) >= 1e-4 && wheelScaleMobIdx !== null) {
+        flushLiveScalePreview(wheelScaleMobIdx);
+      }
+    });
+  }
+
+  function flushLiveRotatePreview(mobRef, axis = "Z") {
+    if (livePreviewBusy || Math.abs(pendingLiveRotRad) < 1e-4) return;
+    const py = getPyodide();
+    if (!py) return;
+    const rad = pendingLiveRotRad;
+    const ax = pendingLiveRotAxis || axis || "Z";
+    pendingLiveRotRad = 0.0;
+    livePreviewBusy = true;
+    py.runPythonAsync(
+      "from manimlib.scene.timeline import active_timeline\n" +
+      "from manimlib.utils.visual_editor import preview_live_object_rotate\n" +
+      "_tl = active_timeline()\n" +
+      `if _tl is not None: preview_live_object_rotate(_tl.scene, ${JSON.stringify(mobRef)}, ${Number(rad)}, ${JSON.stringify(ax)})`
+    ).catch(() => {}).finally(() => {
+      livePreviewBusy = false;
+      if (Math.abs(pendingLiveRotRad) >= 1e-4 && mobRef !== null) {
+        flushLiveRotatePreview(mobRef, pendingLiveRotAxis);
+      }
+    });
+  }
+
+  const NOTABLE_ANGLES = [0, 30, -30, 45, -45, 60, -60, 90, -90, 120, -120, 135, -135, 150, -150, 180, -180];
+  function snapAngleDeg(deg) {
+    const norm = ((deg + 180) % 360 + 360) % 360 - 180;
+    if (!snapGrid) return { deg: Math.round(norm * 2) / 2, snapped: false };
+    for (const a of NOTABLE_ANGLES) {
+      if (Math.abs(norm - a) <= 5.0) return { deg: a === -180 ? 180 : a, snapped: true };
+    }
+    return { deg: Math.round(norm * 2) / 2, snapped: false };
+  }
+
+  function getExistingObjectScale(varName) {
+    if (!model?.steps?.length) return 1.0;
+    for (let i = model.steps.length - 1; i >= 0; i--) {
+      const st = model.steps[i];
+      if (st.kind === "method_call" && st.target === varName && st.method === "scale" && st.args?.length === 1) {
+        const v = Number(st.args[0]);
+        if (Number.isFinite(v) && v > 0) return v;
+      }
+    }
+    return 1.0;
+  }
+
+  function getExistingObjectRotDeg(varName, axis = "Z") {
+    if (!model?.steps?.length) return 0.0;
+    const wantAx = String(axis || "Z").toUpperCase();
+    for (let i = model.steps.length - 1; i >= 0; i--) {
+      const st = model.steps[i];
+      if (st.kind === "method_call" && st.target === varName && st.method === "rotate" && st.args?.length >= 1) {
+        const src = String(st.source || "");
+        let stAx = "Z";
+        if (/axis\s*=\s*(RIGHT|X_AXIS)|,\s*(RIGHT|X_AXIS)\b/.test(src)) stAx = "X";
+        else if (/axis\s*=\s*(UP|Y_AXIS)|,\s*(UP|Y_AXIS)\b/.test(src)) stAx = "Y";
+        if (stAx !== wantAx) continue;
+        const s = String(st.args[0]).replace(/\s+/g, "");
+        const map = { "PI/6": 30, "-PI/6": -30, "PI/4": 45, "-PI/4": -45, "PI/3": 60, "-PI/3": -60, "PI/2": 90, "-PI/2": -90, "2*PI/3": 120, "-2*PI/3": -120, "3*PI/4": 135, "-3*PI/4": -135, "5*PI/6": 150, "-5*PI/6": -150, "PI": 180, "-PI": -180 };
+        if (s in map) return map[s];
+        const m = s.match(/^(-?\d+(?:\.\d+)?)\*DEGREES$/);
+        if (m) return Number(m[1]);
+        const n = Number(s);
+        if (Number.isFinite(n)) return (n * 180) / Math.PI;
+      }
+    }
+    return 0.0;
+  }
+
+  // -------------------------------------------------------------------------
+  // 2. CANVAS OVERLAY — Direct Drop Zone + Interactive Transform Gizmo
+  // -------------------------------------------------------------------------
+  function renderCanvasOverlay() {
+    if (!canvasOverlayEl) return;
+    const selObj = getSelectedObject();
+    const targetExpr = getSelectedTargetExpr();
+    let gizmoHtml = "";
+    const match = findLiveMatchForSelected();
+    if (selObj && match && !match.hidden) {
+      const [u0, v0, u1, v1] = match.uv;
+      const left = Math.max(0, Math.min(98, u0 * 100));
+      const top = Math.max(0, Math.min(98, v0 * 100));
+      const width = Math.max(2, Math.min(100 - left, (u1 - u0) * 100));
+      const height = Math.max(2, Math.min(100 - top, (v1 - v0) * 100));
+      gizmoHtml = `
+        <div class="vs-gizmo-box" id="vs-gizmo-box" style="left:${left}%;top:${top}%;width:${width}%;height:${height}%" data-mob="${escHtml(targetExpr)}">
+          <div class="vs-gizmo-rot-bar">
+            <div class="vs-gizmo-rot" id="vs-gizmo-rot" title="Drag to rotate around ${rotAxis} (Alt+X/Y/Z+Wheel also rotates)">${UI_ICONS.rotate}</div>
+            <div class="vs-axis-pills">
+              <button type="button" class="vs-axis-btn vs-ax-x${rotAxis === "X" ? " active" : ""}" data-rot-axis="X" title="Rotate around X axis (Alt+X+Wheel)">X</button>
+              <button type="button" class="vs-axis-btn vs-ax-y${rotAxis === "Y" ? " active" : ""}" data-rot-axis="Y" title="Rotate around Y axis (Alt+Y+Wheel)">Y</button>
+              <button type="button" class="vs-axis-btn vs-ax-z${rotAxis === "Z" ? " active" : ""}" data-rot-axis="Z" title="Rotate around Z axis (Alt+Z+Wheel / Alt+Wheel)">Z</button>
+            </div>
+          </div>
+          <div class="vs-gizmo-tag">${escHtml(targetExpr)} (${match.center[0]}, ${match.center[1]})</div>
+          <div class="vs-gizmo-move" id="vs-gizmo-move" title="Drag to move · Click to drill into submobjects · Shift+Wheel scale · Alt+(X/Y/Z)+Wheel rotate">${UI_ICONS.move}</div>
+        </div>`;
+    }
+
+    canvasOverlayEl.innerHTML = `
+      <div class="vs-drop-crosshair" id="vs-drop-crosshair" hidden></div>
+      <div class="vs-hover-box" id="vs-hover-box" hidden><div class="vs-hover-tag"></div></div>
+      ${gizmoHtml}
+    `;
+
+    // Interactive drag-to-move on the canvas gizmo
+    const moveHandle = canvasOverlayEl.querySelector("#vs-gizmo-move");
+    const gizmoBox = canvasOverlayEl.querySelector("#vs-gizmo-box");
+    if (moveHandle && gizmoBox && selObj) {
+      moveHandle.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
+      moveHandle.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        isDraggingGizmo = true;
+        if (canvasOverlayEl) canvasOverlayEl.style.pointerEvents = "auto";
+        const activeMatch = findLiveMatchForSelected();
+        const mobRef = activeMatch?.liveRef || null;
+        const origZ = activeMatch?.center?.[2] ?? 0;
+        const coordsEl = bottomDockEl?.querySelector("#vs-hud-coords");
+        const tagEl = gizmoBox.querySelector(".vs-gizmo-tag");
+        const startX = e.clientX, startY = e.clientY;
+        let didDrag = false;
+        let lastWorld = null;
+        const onMove = (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 4) didDrag = true;
+          if (!didDrag) return;
+          const w = clientToManimWorld(ev.clientX, ev.clientY);
+          lastWorld = w;
+          gizmoBox.style.left = `${(w.u * 100) - parseFloat(gizmoBox.style.width) / 2}%`;
+          gizmoBox.style.top = `${(w.v * 100) - parseFloat(gizmoBox.style.height) / 2}%`;
+          if (tagEl) tagEl.textContent = `${targetExpr} (${w.x.toFixed(2)}, ${w.y.toFixed(2)})`;
+          if (coordsEl) coordsEl.textContent = `Move ${targetExpr} → (${w.x.toFixed(2)}, ${w.y.toFixed(2)})`;
+          if (mobRef) {
+            pendingLiveMove = { ref: mobRef, pos: [w.x, w.y, origZ] };
+            flushLiveMovePreview();
+          }
+        };
+        const onUp = (ev) => {
+          isDraggingGizmo = false;
+          if (canvasOverlayEl) canvasOverlayEl.style.pointerEvents = "";
+          pendingLiveMove = null;
+          window.removeEventListener("pointermove", onMove, true);
+          window.removeEventListener("pointerup", onUp, true);
+          if (didDrag && lastWorld) {
+            applyOp({ op: "set_object_position", target: targetExpr, position: [lastWorld.x, lastWorld.y, origZ] });
+          } else {
+            // Simple click on selected gizmo -> select the deepest child/submobject under cursor!
+            const w = clientToManimWorld(ev.clientX, ev.clientY);
+            const hit = hitTestLiveAtUV(w.u, w.v);
+            if (hit) {
+              selected = { type: "object", id: hit.varName };
+              selectedSubPath = hit.subPath || [];
+              if (inspectorSection === "script") inspectorSection = "style";
+              renderAll();
+            }
+          }
+        };
+        window.addEventListener("pointermove", onMove, true);
+        window.addEventListener("pointerup", onUp, true);
+      });
+    }
+
+    // Axis selector buttons (X / Y / Z)
+    canvasOverlayEl.querySelectorAll("[data-rot-axis]").forEach(btn => {
+      btn.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
+      btn.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); });
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        rotAxis = btn.dataset.rotAxis;
+        renderCanvasOverlay();
+      });
+    });
+
+    // Interactive drag-to-rotate handle above the gizmo (with X/Y/Z axis, notable angle magnets + live WebGPU preview)
+    const rotHandle = canvasOverlayEl.querySelector("#vs-gizmo-rot");
+    if (rotHandle && gizmoBox && selObj) {
+      rotHandle.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
+      rotHandle.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        isDraggingGizmo = true;
+        if (canvasOverlayEl) canvasOverlayEl.style.pointerEvents = "auto";
+        const axis = rotAxis;
+        const activeMatch = findLiveMatchForSelected();
+        const mobRef = activeMatch?.liveRef || null;
+        const boxRect = gizmoBox.getBoundingClientRect();
+        const cx = boxRect.left + boxRect.width / 2;
+        const cy = boxRect.top + boxRect.height / 2;
+        const startPointerAngle = Math.atan2(e.clientY - cy, e.clientX - cx);
+        const baseDeg = getExistingObjectRotDeg(targetExpr, axis);
+        let appliedDeltaDeg = 0.0;
+        let finalDeltaDeg = 0.0;
+        const coordsEl = bottomDockEl?.querySelector("#vs-hud-coords");
+        const tagEl = gizmoBox.querySelector(".vs-gizmo-tag");
+
+        const onMove = (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const curAngle = Math.atan2(ev.clientY - cy, ev.clientX - cx);
+          const rawDeltaDeg = -((curAngle - startPointerAngle) * 180) / Math.PI;
+          const { deg: snappedTotal, snapped } = snapAngleDeg(baseDeg + rawDeltaDeg);
+          finalDeltaDeg = snappedTotal - baseDeg;
+          const stepDeg = finalDeltaDeg - appliedDeltaDeg;
+          appliedDeltaDeg = finalDeltaDeg;
+
+          if (mobRef && Math.abs(stepDeg) > 1e-3) {
+            pendingLiveRotAxis = axis;
+            pendingLiveRotRad += (stepDeg * Math.PI) / 180;
+            flushLiveRotatePreview(mobRef, axis);
+          }
+          const lbl = `${axis}: ${snappedTotal.toFixed(snapped ? 0 : 1)}°${snapped ? (Math.abs(snappedTotal) < 0.05 ? " [snap 0°]" : " [snap]") : ""}`;
+          if (tagEl) tagEl.textContent = `${targetExpr} · ${lbl}`;
+          if (coordsEl) coordsEl.textContent = `Rotate ${targetExpr} (${lbl})`;
+        };
+        const onUp = () => {
+          isDraggingGizmo = false;
+          if (canvasOverlayEl) canvasOverlayEl.style.pointerEvents = "";
+          pendingLiveRotRad = 0.0;
+          window.removeEventListener("pointermove", onMove, true);
+          window.removeEventListener("pointerup", onUp, true);
+          if (Math.abs(finalDeltaDeg) > 0.05) {
+            applyOp({ op: "set_object_rotation", target: targetExpr, delta_deg: finalDeltaDeg, axis });
+          }
+        };
+        window.addEventListener("pointermove", onMove, true);
+        window.addEventListener("pointerup", onUp, true);
+      });
+    }
+  }
+
+  // Install persistent Drag & Drop listeners on the canvas overlay
+  function installCanvasDropHandlers() {
+    if (!canvasOverlayEl || canvasOverlayEl.__vsDropInstalled) return;
+    canvasOverlayEl.__vsDropInstalled = true;
+
+    canvasOverlayEl.addEventListener("dragover", (e) => {
+      if (!dragPayload) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+      canvasOverlayEl.classList.add("vs-drop-hover");
+      const w = clientToManimWorld(e.clientX, e.clientY);
+      const cross = canvasOverlayEl.querySelector("#vs-drop-crosshair");
+      const coords = bottomDockEl?.querySelector("#vs-hud-coords");
+      if (cross) {
+        cross.hidden = false;
+        cross.style.left = `${w.u * 100}%`;
+        cross.style.top = `${w.v * 100}%`;
+      }
+      if (coords) {
+        const whenStr = insertMode === "playhead"
+          ? `@ ${playheadTime.toFixed(2)}s`
+          : (insertMode === "line" && insertAfterLineno !== null ? `@ L${insertAfterLineno}` : "@ End");
+        coords.textContent = dragPayload.kind === "mobject"
+          ? `Drop ${dragPayload.name} at (${w.x.toFixed(2)}, ${w.y.toFixed(2)}) ${whenStr}`
+          : `Apply ${dragPayload.name} ${whenStr}`;
+      }
+    });
+
+    canvasOverlayEl.addEventListener("dragleave", () => {
+      canvasOverlayEl.classList.remove("vs-drop-hover");
+      const cross = canvasOverlayEl.querySelector("#vs-drop-crosshair");
+      if (cross) cross.hidden = true;
+    });
+
+    canvasOverlayEl.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      canvasOverlayEl.classList.remove("vs-drop-ready", "vs-drop-hover");
+      const cross = canvasOverlayEl.querySelector("#vs-drop-crosshair");
+      if (cross) cross.hidden = true;
+      let payload = dragPayload;
+      if (!payload) {
+        try { payload = JSON.parse(e.dataTransfer.getData("text/plain") || "null"); } catch (_) {}
+      }
+      if (!payload || !catalog) return;
+      const w = clientToManimWorld(e.clientX, e.clientY);
+
+      if (payload.kind === "mobject") {
+        const spec = allMobjects().find(m => m.name === payload.name);
+        if (spec) {
+          const axisBind = resolveGraphAxisBinding(spec.name, { dropUV: [w.u, w.v] });
+          await applyOp({
+            op: "add_object",
+            class_name: spec.name,
+            args: spec.positional || [],
+            kwargs: spec.defaults || {},
+            position: axisBind.parent_axis ? undefined : [w.x, w.y, 0],
+            add_mode: defaultAddMode,
+            background: continuousBg,
+            is_vmobject: spec.is_vmobject,
+            import_from: spec.import_from || null,
+            import_name: spec.import_from ? spec.name : null,
+            ...axisBind,
+          });
+        }
+      } else if (payload.kind === "vfx") {
+        const target = getSelectedObject()?.var || "self.frame";
+        const spec = allVfx().find(v => v.name === payload.name);
+        const kw = {};
+        (spec?.params || []).forEach(p => { if (p.default !== null && p.type !== "code") kw[p.name] = p.type === "enum" ? JSON.stringify(p.default) : (p.type === "bool" ? (p.default ? "True" : "False") : String(p.default)); });
+        await applyOp({
+          op: "add_vfx",
+          target,
+          preset: payload.name,
+          kwargs: kw,
+          import_from: spec?.import_from || null,
+          import_name: spec?.import_from ? spec.name : null,
+        });
+      } else if (payload.kind === "anim") {
+        const spec = allAnimations().find(a => a.name === payload.name);
+        const target = payload.name === "CameraShake" ? "self.frame" : (getSelectedObject()?.var || model?.objects?.[0]?.var || "self.frame");
+        await applyOp({
+          op: "add_animation",
+          target,
+          animation: payload.name,
+          args: payload.extra || [],
+          requires_type: spec?.requires_type || null,
+          ...getTargetCompatInfo(target),
+          import_from: spec?.import_from || null,
+          import_name: spec?.import_from ? spec.name : null,
+        });
+      }
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // 3. RIGHT DOCK — Visual Properties Inspector (Sliders, Alignment, Color Picker)
+  // -------------------------------------------------------------------------
+  function renderPaletteHtml(inputId, quoteHex = true) {
+    if (!catalog) return "";
+    return `
+      <div class="vs-swatches">
+        <label class="vs-color-pick" title="Custom color">
+          <input type="color" data-pick-for="${escHtml(inputId)}" data-pick-quote="${quoteHex ? "1" : "0"}" value="#58c4dd">
+          <span>Custom</span>
+        </label>
+        ${catalog.colors.map(([name, hex]) =>
+          `<button type="button" class="vs-sw" data-sw-for="${escHtml(inputId)}" data-sw-val="${escHtml(name)}" title="${escHtml(name)}" style="background:${escHtml(hex)}"></button>`
+        ).join("")}
+      </div>`;
+  }
+
+  function renderRightDock() {
+    if (!rightDockEl) return;
+    if (!model || !model.ok) {
+      rightDockEl.innerHTML = `<div class="vs-empty">${model?.error ? escHtml(model.error) : "Loading…"}</div>`;
+      return;
+    }
+
+    const obj = getSelectedObject();
+    const step = getSelectedStep();
+    const selVfx = getSelectedVfx();
+    const isCam = selected.type === "camera";
+    const titleText = obj ? obj.var : (selVfx ? selVfx.preset : (step ? `Step L${step.lineno}` : "Camera & Scene"));
+    const subText = obj ? obj.class_name : (selVfx ? (selVfx.target || "self.frame") : (step ? step.kind : "self.frame"));
+
+    const secTabs = [
+      ["style", "Style"],
+      ["transform", "Morph"],
+      ["keyframe", "Key/Spline"],
+      ["vfx", "VFX"],
+      ["material", "3D/Mat"],
+      ["expr", "Expr"],
+      ["reactive", "State"],
+      ["script", "Script"],
+    ];
+
+    const allRateFuncs = [
+      ...(model.custom_rate_funcs || []),
+      ...((catalog?.rate_funcs || []).map(r => r.name)),
+    ];
+    const uniqueRateFuncs = Array.from(new Set(allRateFuncs.length ? allRateFuncs : ["smooth", "linear", "there_and_back", "bouncy_spring", "snappy_spring"]));
+    const rateFuncOptsHtml = (selRf = "smooth") => uniqueRateFuncs.map(rf => `<option value="${escHtml(rf)}"${rf === selRf ? " selected" : ""}>${escHtml(rf)}</option>`).join("");
+    const nonExtObjs = (model.objects || []).filter(o => !o.is_external);
+    const activeTargetExpr = obj ? getSelectedTargetExpr() : (nonExtObjs[0]?.var || "self.frame");
+
+    let body = "";
+    if (inspectorSection === "script" || step) {
+      if (step) {
+        body = `
+          <div class="vs-card">
+            <div class="vs-card-h">Edit Step Code (L${step.lineno}${step.end_lineno > step.lineno ? "-" + step.end_lineno : ""})</div>
+            ${step.kind === "play" || step.kind === "wait" ? `
+              <div class="vs-slider-row">
+                <span>Duration</span>
+                <input type="range" id="vs-step-dur-sl" min="0.1" max="6" step="0.1" value="${step.duration || 1}">
+                <strong id="vs-step-dur-val">${step.duration || 1}s</strong>
+              </div>` : ""}
+            <textarea id="vs-step-src" class="vs-code-box" rows="7">${escHtml(step.source)}</textarea>
+            <div class="vs-row">
+              <button type="button" class="vs-btn primary" id="vs-step-save">Apply</button>
+              <button type="button" class="vs-btn danger" id="vs-step-del">Delete</button>
+            </div>
+          </div>`;
+      } else {
+        body = `
+          <div class="vs-card">
+            <div class="vs-card-h">Script / External Dependencies</div>
+            <div class="vs-hint">Insert any Python (pandas, numpy, loops, custom helpers). Preserved 100% verbatim.</div>
+            <textarea id="vs-new-script" class="vs-code-box" rows="7" placeholder="import pandas as pd\ndf = pd.DataFrame({'x': [1, 2, 3]})"></textarea>
+            <button type="button" class="vs-btn primary" id="vs-insert-script-btn">+ Insert Script Block</button>
+          </div>`;
+      }
+    } else if (isCam && inspectorSection === "style") {
+      body = `
+        <div class="vs-card">
+          <div class="vs-card-h">3D Camera Orientation</div>
+          <div class="vs-slider-row"><span>Theta</span><input type="range" id="vs-cam-th" min="-180" max="180" step="5" value="0"><strong id="vs-cam-th-v">0°</strong></div>
+          <div class="vs-slider-row"><span>Phi</span><input type="range" id="vs-cam-ph" min="0" max="180" step="5" value="0"><strong id="vs-cam-ph-v">0°</strong></div>
+          <div class="vs-slider-row"><span>Zoom (H)</span><input type="range" id="vs-cam-h" min="2" max="18" step="0.5" value="8"><strong id="vs-cam-h-v">8.0</strong></div>
+          <div class="vs-row">
+            <button type="button" class="vs-btn primary" id="vs-cam-set">Set Camera</button>
+            <button type="button" class="vs-btn" id="vs-cam-anim">Animate Camera</button>
+          </div>
+          <div class="vs-row">
+            <button type="button" class="vs-btn" id="vs-cam-shake">CameraShake</button>
+            <button type="button" class="vs-btn" id="vs-cam-orbit">Orbit Spin</button>
+          </div>
+        </div>
+        <div class="vs-card">
+          <div class="vs-card-h">Background &amp; Environment</div>
+          <div class="vs-row">
+            <input id="vs-cam-bg" class="vs-input" value="#111827">
+            <button type="button" class="vs-btn primary" id="vs-cam-bg-apply">Set</button>
+          </div>
+          ${renderPaletteHtml("vs-cam-bg", false)}
+          <div class="vs-row">
+            <button type="button" class="vs-btn" id="vs-cam-env">+ Sky Env</button>
+            <button type="button" class="vs-btn" id="vs-cam-dof">+ DOF</button>
+            <button type="button" class="vs-btn" id="vs-cam-haze">+ Haze</button>
+          </div>
+        </div>
+      `;
+    } else if (inspectorSection === "transform") {
+      const objOpts = nonExtObjs.map(o => `<option value="${escHtml(o.var)}">${escHtml(o.var)} (${escHtml(o.class_name)})</option>`).join("");
+      const defaultSrc = activeTargetExpr !== "self.frame" ? activeTargetExpr : (nonExtObjs[0]?.var || "");
+      const defaultDst = (nonExtObjs.find(o => o.var !== obj?.var) || nonExtObjs[0])?.var || "";
+
+      const typstObjs = nonExtObjs.filter(o => ["Typst", "TypstText", "Tex", "TexText", "Text", "MarkupText"].includes(o.class_name));
+      const morphSrcObj = (morphSrcVar && nonExtObjs.find(o => o.var === morphSrcVar))
+        || typstObjs.find(o => o.var === obj?.var)
+        || typstObjs[0]
+        || nonExtObjs[0];
+      const morphDstObj = (morphDstVar && nonExtObjs.find(o => o.var === morphDstVar))
+        || typstObjs.find(o => o.var !== morphSrcObj?.var)
+        || nonExtObjs.find(o => o.var !== morphSrcObj?.var)
+        || morphSrcObj;
+      if (morphSrcObj) morphSrcVar = morphSrcObj.var;
+      if (morphDstObj) morphDstVar = morphDstObj.var;
+      const srcLive = morphSrcObj ? findLiveMatchForObj(morphSrcObj) : null;
+      const dstLive = morphDstObj ? findLiveMatchForObj(morphDstObj) : null;
+      const srcSubs = (srcLive?.submobjects || []).filter(s => s.depth === 1);
+      const dstSubs = (dstLive?.submobjects || []).filter(s => s.depth === 1);
+
+      const pairsHtml = morphPairs.map((p, idx) => `
+        <div class="vs-row" style="justify-content:space-between;font-size:10.5px;background:#070a11;padding:3px 6px;border-radius:4px">
+          <span><strong>[${p.src_idx}] → [${p.dst_idx}]</strong> · ${escHtml(morphFromCopy ? "TransformFromCopy" : p.transform)}${p.path_arc && p.path_arc !== "0" ? ` (arc ${escHtml(p.path_arc)})` : ""}${p.path_func && p.path_func !== "straight_path" ? ` (${escHtml(p.path_func)})` : ""}</span>
+          <button type="button" class="vs-mini danger" data-del-mpair="${idx}">×</button>
+        </div>`).join("") || `<div class="vs-hint">Click a source part [i], then a target part [j] to map them.</div>`;
+
+      body = `
+        <div class="vs-card">
+          <div class="vs-card-h">Two-Mobject Transform &amp; Path</div>
+          <div class="vs-row">
+            <div class="vs-field" style="flex:1"><label>Source (supports [i])</label><input id="vs-tr-src" class="vs-input" value="${escHtml(defaultSrc)}" list="vs-mob-datalist"></div>
+            <div class="vs-field" style="flex:1"><label>Target (supports [j])</label><input id="vs-tr-dst" class="vs-input" value="${escHtml(defaultDst)}" list="vs-mob-datalist"></div>
+          </div>
+          <datalist id="vs-mob-datalist">${objOpts}</datalist>
+          <div class="vs-row">
+            <select id="vs-tr-kind" class="vs-select">
+              <option value="Transform">Transform</option>
+              <option value="ReplacementTransform">ReplacementTransform</option>
+              <option value="TransformFromCopy">TransformFromCopy</option>
+              <option value="FadeTransform">FadeTransform</option>
+              <option value="FadeTransformPieces">FadeTransformPieces</option>
+              <option value="TransformMatchingShapes">TransformMatchingShapes</option>
+              <option value="TransformMatchingStrings">TransformMatchingStrings</option>
+              <option value="ClockwiseTransform">ClockwiseTransform</option>
+              <option value="CounterclockwiseTransform">CounterclockwiseTransform</option>
+            </select>
+          </div>
+          <div class="vs-slider-row">
+            <label>Path Arc</label>
+            <input type="range" id="vs-tr-arc" min="-180" max="180" step="15" value="0">
+            <span id="vs-tr-arc-v">0°</span>
+          </div>
+          <div class="vs-row">
+            <button type="button" class="vs-mini" data-tr-arc="-90">-90°</button>
+            <button type="button" class="vs-mini" data-tr-arc="0">0°</button>
+            <button type="button" class="vs-mini" data-tr-arc="90">+90°</button>
+            <button type="button" class="vs-mini" data-tr-arc="180">180°</button>
+            <select id="vs-tr-pfunc" class="vs-select" style="flex:1">
+              <option value="straight_path">straight_path</option>
+              <option value="clockwise_path">clockwise_path</option>
+              <option value="counterclockwise_path">counterclockwise_path</option>
+            </select>
+          </div>
+          <div class="vs-row">
+            <div class="vs-field" style="width:64px"><label>Run Time</label><input id="vs-tr-rt" class="vs-input" value="1.2"></div>
+            <div class="vs-field" style="flex:1"><label>Rate Func</label><select id="vs-tr-rf" class="vs-select">${rateFuncOptsHtml("smooth")}</select></div>
+          </div>
+          <button type="button" class="vs-btn primary" id="vs-tr-apply">+ Add Transform</button>
+        </div>
+
+        <div class="vs-card">
+          <div class="vs-card-h">Typst → Typst Equation Morph</div>
+          <div class="vs-row">
+            <div class="vs-field" style="flex:1"><label>Source Eq</label><select id="vs-mp-src" class="vs-select">${nonExtObjs.map(o => `<option value="${escHtml(o.var)}"${o.var === morphSrcObj?.var ? " selected" : ""}>${escHtml(o.var)} (${escHtml(o.class_name)})</option>`).join("")}</select></div>
+            <div class="vs-field" style="flex:1"><label>Target Eq</label><select id="vs-mp-dst" class="vs-select">${nonExtObjs.map(o => `<option value="${escHtml(o.var)}"${o.var === morphDstObj?.var ? " selected" : ""}>${escHtml(o.var)} (${escHtml(o.class_name)})</option>`).join("")}</select></div>
+          </div>
+          <div class="vs-field"><label>Morph Mode</label>
+            <select id="vs-mp-mode" class="vs-select">
+              <option value="manual"${morphMode === "manual" ? " selected" : ""}>Manual Part-by-Part (submobject [i] → [j])</option>
+              <option value="matching_strings"${morphMode === "matching_strings" ? " selected" : ""}>TransformMatchingStrings (key_map)</option>
+              <option value="matching_shapes"${morphMode === "matching_shapes" ? " selected" : ""}>TransformMatchingShapes (auto)</option>
+            </select>
+          </div>
+          <label class="vs-check" title="Keep the first object intact by transforming from a copy"><input type="checkbox" id="vs-mp-from-copy"${morphFromCopy ? " checked" : ""}> Transform from copy (keep source)</label>
+          <div class="vs-slider-row">
+            <label>Path Arc</label>
+            <input type="range" id="vs-mp-arc" min="-180" max="180" step="15" value="${morphPathArcDeg}">
+            <span id="vs-mp-arc-v">${morphPathArcDeg}°</span>
+          </div>
+          <div class="vs-row">
+            <button type="button" class="vs-mini" data-mp-arc="-90">-90°</button>
+            <button type="button" class="vs-mini" data-mp-arc="0">0°</button>
+            <button type="button" class="vs-mini" data-mp-arc="90">+90°</button>
+            <button type="button" class="vs-mini" data-mp-arc="180">180°</button>
+            <select id="vs-mp-pfunc" class="vs-select" style="flex:1">
+              <option value="straight_path"${morphPathFunc === "straight_path" ? " selected" : ""}>straight_path</option>
+              <option value="clockwise_path"${morphPathFunc === "clockwise_path" ? " selected" : ""}>clockwise_path</option>
+              <option value="counterclockwise_path"${morphPathFunc === "counterclockwise_path" ? " selected" : ""}>counterclockwise_path</option>
+            </select>
+          </div>
+          <div class="vs-row">
+            <div class="vs-field" style="flex:1"><label>Pair Transform</label>
+              <select id="vs-mp-pair-tr" class="vs-select"${morphFromCopy ? " disabled" : ""}>
+                <option value="ReplacementTransform"${morphPairTr === "ReplacementTransform" ? " selected" : ""}>ReplacementTransform</option>
+                <option value="Transform"${morphPairTr === "Transform" ? " selected" : ""}>Transform</option>
+                <option value="TransformFromCopy"${morphPairTr === "TransformFromCopy" ? " selected" : ""}>TransformFromCopy</option>
+                <option value="FadeTransform"${morphPairTr === "FadeTransform" ? " selected" : ""}>FadeTransform</option>
+              </select>
+            </div>
+            <div class="vs-field" style="width:58px"><label>Run Time</label><input id="vs-mp-rt" class="vs-input" value="${escHtml(morphRunTime)}"></div>
+          </div>
+          <div class="vs-field"><label>Rate Func</label><select id="vs-mp-rf" class="vs-select">${rateFuncOptsHtml(morphRateFunc)}</select></div>
+          <div class="vs-field">
+            <label>Source Parts (${srcSubs.length}) — click to pick${morphPendingSrc !== null ? ` · Selected [${morphPendingSrc}]` : ""}</label>
+            <div class="vs-morph-chips">
+              ${srcSubs.map((_, i) => `<button type="button" class="vs-morph-chip${morphPendingSrc === i ? " active" : ""}" data-mp-src-i="${i}" data-mp-hover="src:${i}">[${i}]</button>`).join("") || `<span class="vs-hint">Run scene to inspect equation parts</span>`}
+            </div>
+          </div>
+          <div class="vs-field">
+            <label>Target Parts (${dstSubs.length}) — click to pair</label>
+            <div class="vs-morph-chips">
+              ${dstSubs.map((_, j) => `<button type="button" class="vs-morph-chip" data-mp-dst-j="${j}" data-mp-hover="dst:${j}">[${j}]</button>`).join("") || `<span class="vs-hint">Select or create target Typst</span>`}
+            </div>
+          </div>
+          ${pairsHtml}
+          <div class="vs-field"><label>key_map (for MatchingStrings, e.g. +: -, x: y)</label><input id="vs-mp-keymap" class="vs-input" placeholder="+: -, 2: 2"></div>
+          <label class="vs-check"><input type="checkbox" id="vs-mp-fade"${morphFadeUnmatched ? " checked" : ""}> ${morphFromCopy ? "FadeIn unmatched target parts" : "FadeOut/FadeIn unmatched parts"}</label>
+          <div class="vs-row">
+            <button type="button" class="vs-btn primary" id="vs-mp-apply">Apply Equation Morph</button>
+            <button type="button" class="vs-btn" id="vs-mp-clear">Clear</button>
+          </div>
+        </div>
+      `;
+    } else if (inspectorSection === "keyframe") {
+      const matchNow = findLiveMatchForSelected();
+      const curX = matchNow?.center?.[0] ?? 0;
+      const curY = matchNow?.center?.[1] ?? 0;
+      const curZ = matchNow?.center?.[2] ?? 0;
+      const bx = (x) => 20 + x * 140;
+      const by = (y) => 110 - y * 80;
+      const p1x = bx(splinePts.x1), p1y = by(splinePts.y1);
+      const p2x = bx(splinePts.x2), p2y = by(splinePts.y2);
+
+      body = `
+        <div class="vs-card">
+          <div class="vs-card-h">Keyframe Animator · ${escHtml(activeTargetExpr)}</div>
+          <div class="vs-row">
+            <div class="vs-field" style="flex:1"><label>Start (s)</label><input id="vs-kf-start" class="vs-input" value="${playheadTime.toFixed(2)}"></div>
+            <div class="vs-field" style="flex:1"><label>Duration (s)</label><input id="vs-kf-dur" class="vs-input" value="1.0"></div>
+          </div>
+          <div class="vs-field"><label>Rate Func</label><select id="vs-kf-rf" class="vs-select">${rateFuncOptsHtml(splinePts.name && (model.custom_rate_funcs || []).includes(splinePts.name) ? splinePts.name : "smooth")}</select></div>
+          <div class="vs-row">
+            <label class="vs-check"><input type="checkbox" id="vs-kf-use-pos" checked> Pos</label>
+            <input id="vs-kf-px" class="vs-input" style="max-width:52px" value="${curX}">
+            <input id="vs-kf-py" class="vs-input" style="max-width:52px" value="${curY}">
+            <input id="vs-kf-pz" class="vs-input" style="max-width:52px" value="${curZ}">
+          </div>
+          <div class="vs-row">
+            <label class="vs-check"><input type="checkbox" id="vs-kf-use-sc"> Scale</label>
+            <input id="vs-kf-sc" class="vs-input" style="max-width:64px" value="1.5">
+            <label class="vs-check"><input type="checkbox" id="vs-kf-use-rot"> Rot°</label>
+            <input id="vs-kf-rot" class="vs-input" style="max-width:54px" value="90">
+            <select id="vs-kf-ax" class="vs-select" style="max-width:44px"><option value="Z">Z</option><option value="X">X</option><option value="Y">Y</option></select>
+          </div>
+          <div class="vs-row">
+            <label class="vs-check"><input type="checkbox" id="vs-kf-use-col"> Color</label>
+            <input id="vs-kf-col" class="vs-input" style="max-width:90px" value="YELLOW">
+            <label class="vs-check"><input type="checkbox" id="vs-kf-use-op"> Opac</label>
+            <input id="vs-kf-op" class="vs-input" style="max-width:52px" value="1.0">
+          </div>
+          <button type="button" class="vs-btn primary" id="vs-kf-add">+ Add Keyframe Interpolation</button>
+        </div>
+
+        <div class="vs-card">
+          <div class="vs-card-h">Custom Rate Func Spline Editor</div>
+          <div class="vs-row">
+            <input id="vs-sp-name" class="vs-input" value="${escHtml(splinePts.name)}" placeholder="custom_ease">
+            <button type="button" class="vs-btn primary" id="vs-sp-save">Save Func</button>
+          </div>
+          <div class="vs-row">
+            <button type="button" class="vs-mini" data-sp-pre="0.25,0.1,0.25,1">Ease</button>
+            <button type="button" class="vs-mini" data-sp-pre="0.42,0,1,1">In</button>
+            <button type="button" class="vs-mini" data-sp-pre="0,0,0.58,1">Out</button>
+            <button type="button" class="vs-mini" data-sp-pre="0.34,1.56,0.64,1">Overshoot</button>
+            <button type="button" class="vs-mini" data-sp-pre="0.85,0,0.15,1">Snap</button>
+            <button type="button" class="vs-mini" data-sp-pre="0,0,1,1">Linear</button>
+          </div>
+          <svg id="vs-spline-svg" class="vs-spline-svg" viewBox="0 0 180 140">
+            <rect x="20" y="30" width="140" height="80" fill="rgba(7,10,17,0.8)" stroke="rgba(148,163,184,0.25)" stroke-width="1"/>
+            <line x1="20" y1="110" x2="160" y2="30" stroke="rgba(148,163,184,0.2)" stroke-dasharray="3,3"/>
+            <line id="vs-sp-l1" x1="20" y1="110" x2="${p1x}" y2="${p1y}" stroke="#38bdf8" stroke-width="1.2"/>
+            <line id="vs-sp-l2" x1="160" y1="30" x2="${p2x}" y2="${p2y}" stroke="#a78bfa" stroke-width="1.2"/>
+            <path id="vs-sp-curve" d="M 20 110 C ${p1x} ${p1y}, ${p2x} ${p2y}, 160 30" fill="none" stroke="#f8fafc" stroke-width="2.2"/>
+            <circle cx="20" cy="110" r="3" fill="#94a3b8"/>
+            <circle cx="160" cy="30" r="3" fill="#94a3b8"/>
+            <circle id="vs-sp-h1" class="vs-sp-handle" cx="${p1x}" cy="${p1y}" r="6" fill="#38bdf8" stroke="#fff" stroke-width="1.5"/>
+            <circle id="vs-sp-h2" class="vs-sp-handle" cx="${p2x}" cy="${p2y}" r="6" fill="#a78bfa" stroke="#fff" stroke-width="1.5"/>
+          </svg>
+          <div id="vs-sp-readout" class="vs-hint" style="font-family:ui-monospace,monospace">cubic-bezier(${splinePts.x1}, ${splinePts.y1}, ${splinePts.x2}, ${splinePts.y2})</div>
+        </div>
+      `;
+    } else if (inspectorSection === "vfx" || selVfx) {
+      const target = selVfx ? (selVfx.target || "self.frame") : (obj?.var || "self.frame");
+      const applied = (model.vfx || []).filter(v => (v.target || "self.frame") === target);
+      const activeVfx = selVfx || applied[0] || null;
+      const spec = activeVfx ? catalog.vfx.find(v => v.name === activeVfx.preset.split(".")[0]) : null;
+      body = `
+        <div class="vs-card">
+          <div class="vs-card-h">VFX Stack on ${escHtml(target)}</div>
+          <div class="vs-hint">Drag any VFX from the left shelf onto a layer or canvas.</div>
+          ${applied.length ? applied.map(v => `
+            <div class="vs-vfx-item${activeVfx?.id === v.id ? " active" : ""}">
+              <span data-pick-vfx="${escHtml(v.id)}"><strong>${escHtml(v.preset)}</strong> <small>L${v.lineno}</small></span>
+              <div>
+                <button type="button" class="vs-mini" data-vfx-rem-t="${escHtml(v.id)}" title="Remove at playhead (remove_vfx)">Remove @t</button>
+                <button type="button" class="vs-mini danger" data-vfx-del="${escHtml(v.id)}" title="Destroy VFX">×</button>
+              </div>
+            </div>`).join("") : `<div class="vs-hint">No VFX on ${escHtml(target)}.</div>`}
+        </div>
+        ${activeVfx && spec ? `
+          <div class="vs-card">
+            <div class="vs-card-h">${escHtml(spec.name)} Parameters</div>
+            ${spec.params.map(p => {
+              const cur = activeVfx.kwargs?.[p.name] ?? (p.default === null ? "" : String(p.default));
+              if (p.type === "float" || p.type === "int") {
+                return `<div class="vs-slider-row"><span>${escHtml(p.name)}</span><input type="range" data-vfx-sl="${escHtml(p.name)}" min="${p.min}" max="${p.max}" step="${p.step}" value="${escHtml(cur)}"><strong data-vfx-sv="${escHtml(p.name)}">${escHtml(cur)}</strong></div>`;
+              }
+              if (p.type === "bool") {
+                return `<label class="vs-check"><input type="checkbox" data-vfx-cb="${escHtml(p.name)}"${String(cur).toLowerCase() === "true" ? " checked" : ""}> ${escHtml(p.name)}</label>`;
+              }
+              return `<div class="vs-field"><label>${escHtml(p.name)}</label><input class="vs-input" data-vfx-tx="${escHtml(p.name)}" value="${escHtml(cur)}"></div>`;
+            }).join("")}
+            <button type="button" class="vs-btn primary" id="vs-vfx-apply-edit">Update ${escHtml(spec.name)}</button>
+          </div>` : ""}
+      `;
+    } else if (inspectorSection === "material") {
+      const target = obj?.var || model.objects?.[0]?.var || "mesh";
+      body = `
+        <div class="vs-card">
+          <div class="vs-card-h">PBR Material (${escHtml(target)})</div>
+          <div class="vs-field"><label>Albedo Color</label><input id="vs-mat-col" class="vs-input" value="BLUE"></div>
+          ${renderPaletteHtml("vs-mat-col", true)}
+          <div class="vs-slider-row"><span>Roughness</span><input type="range" id="vs-mat-rough" min="0" max="1" step="0.02" value="0.35"><strong id="vs-mat-rough-v">0.35</strong></div>
+          <div class="vs-slider-row"><span>Metallic</span><input type="range" id="vs-mat-metal" min="0" max="1" step="0.02" value="0.5"><strong id="vs-mat-metal-v">0.50</strong></div>
+          <div class="vs-slider-row"><span>Opacity</span><input type="range" id="vs-mat-op" min="0" max="1" step="0.02" value="1.0"><strong id="vs-mat-op-v">1.00</strong></div>
+          <div class="vs-slider-row"><span>Emissive</span><input type="range" id="vs-mat-em" min="0" max="6" step="0.1" value="0.0"><strong id="vs-mat-em-v">0.0</strong></div>
+          <button type="button" class="vs-btn primary" id="vs-mat-apply">Apply PBRMaterial</button>
+        </div>
+        <div class="vs-card">
+          <div class="vs-card-h">3D Modifiers</div>
+          <div class="vs-row">
+            ${(catalog.modifiers || []).map(m => `<button type="button" class="vs-btn" data-add-mod="${escHtml(m.name)}">+ ${escHtml(m.name)}</button>`).join("")}
+          </div>
+        </div>
+      `;
+    } else if (inspectorSection === "expr") {
+      const target = obj?.var || model.objects?.[0]?.var || "mob";
+      body = `
+        <div class="vs-card">
+          <div class="vs-card-h">Expression &amp; Updater Engine (${escHtml(target)})</div>
+          <div class="vs-row">
+            ${(catalog.updaters || []).map(u => `<button type="button" class="vs-btn" data-expr-preset="${escHtml(u.id)}" title="${escHtml(u.desc)}">${escHtml(u.label)}</button>`).join("")}
+          </div>
+          <textarea id="vs-expr-code" class="vs-code-box" rows="3">${escHtml(`always_rotate(${target}, rate=45 * DEG)`)}</textarea>
+          <div class="vs-row">
+            <button type="button" class="vs-btn primary" id="vs-expr-apply">+ Attach Expression</button>
+            <button type="button" class="vs-btn" id="vs-expr-clear">Clear</button>
+          </div>
+        </div>
+      `;
+    } else if (inspectorSection === "reactive") {
+      const target = obj?.var || model.objects?.[0]?.var || "mob";
+      const states = (model.reactive || []).filter(r => r.kind !== "bind");
+      body = `
+        <div class="vs-card">
+          <div class="vs-card-h">Reactive State &amp; Bindings</div>
+          <div class="vs-row">
+            <input id="vs-st-var" class="vs-input" value="progress" placeholder="name">
+            <input id="vs-st-init" class="vs-input" value="0.0" placeholder="initial">
+            <button type="button" class="vs-btn primary" id="vs-st-add">+ State</button>
+          </div>
+          <div class="vs-row">
+            <select id="vs-bd-prop" class="vs-select">${["x", "y", "z", "scale", "opacity", "color", "width", "height"].map(p => `<option>${p}</option>`).join("")}</select>
+            <input id="vs-bd-expr" class="vs-input" value="${escHtml(states[0]?.var || "progress")}">
+            <button type="button" class="vs-btn" id="vs-bd-add">Bind</button>
+          </div>
+          <div class="vs-row">
+            <input id="vs-sa-target" class="vs-input" value="1.0" placeholder="target">
+            <button type="button" class="vs-btn primary" id="vs-sa-play">Animate State</button>
+          </div>
+        </div>
+      `;
+    } else if (obj) {
+      // Visual Object Style & Transform Inspector!
+      const isTextLike = ["Text", "MarkupText", "Code", "Title", "BulletedList", "Typst", "TypstText", "Tex", "TexText"].includes(obj.class_name);
+      const isFontEditable = ["Text", "MarkupText", "Code", "Title", "BulletedList", "Typst", "TypstText"].includes(obj.class_name);
+      function unquotePyString(raw) {
+        if (typeof raw !== "string") return "";
+        let s = raw.trim();
+        let isRaw = false;
+        if (/^[rRbBuUfF]+['"]/.test(s)) {
+          isRaw = /[rR]/.test(s.match(/^([rRbBuUfF]+)/)[1]);
+          s = s.replace(/^[rRbBuUfF]+/, "");
+        }
+        for (const q of ['"""', "'''", '"', "'"]) {
+          if (s.startsWith(q) && s.endsWith(q) && s.length >= q.length * 2) {
+            let inner = s.slice(q.length, -q.length);
+            if (!isRaw) {
+              inner = inner.replace(/\\n/g, "\n").replace(/\\t/g, "\t").replace(/\\"/g, '"').replace(/\\'/g, "'").replace(/\\\\/g, "\\");
+            }
+            return inner;
+          }
+        }
+        return s;
+      }
+      function formatPyStringLiteral(text, preferRaw = false) {
+        if (preferRaw && !text.includes('"""') && !text.endsWith("\\") && text.includes("\\") && !text.includes("\n")) {
+          if (!text.includes('"')) return `r"${text}"`;
+          if (!text.includes("'")) return `r'${text}'`;
+        }
+        return JSON.stringify(text);
+      }
+
+      let textCardHtml = "";
+      let initialTextVal = "";
+      let textKwKey = null;
+      if (isTextLike) {
+        if (obj.class_name === "BulletedList") {
+          initialTextVal = (obj.args || []).map(unquotePyString).join("\n");
+        } else if (obj.args?.length) {
+          initialTextVal = unquotePyString(obj.args[0]);
+        } else {
+          for (const k of ["text", "code", "tex_string", "content"]) {
+            if (obj.kwargs && k in obj.kwargs) {
+              textKwKey = k;
+              initialTextVal = unquotePyString(obj.kwargs[k]);
+              break;
+            }
+          }
+        }
+        const hintLabel = obj.class_name === "BulletedList"
+          ? "One bullet item per line"
+          : (obj.class_name === "MarkupText" ? "Pango markup (e.g. <b>bold</b>, <span color='yellow'>hi</span>)"
+          : (obj.class_name.startsWith("Typst") ? "Typst source (validated live before applying)"
+          : (obj.class_name.startsWith("Tex") ? "LaTeX / TeX expression (validated live)"
+          : (obj.class_name === "Code" ? "Source code snippet" : "Text content"))));
+        textCardHtml = `
+          <div class="vs-card">
+            <div class="vs-card-h">${escHtml(obj.class_name)} Content</div>
+            <div class="vs-hint">${escHtml(hintLabel)}</div>
+            <textarea id="vs-text-content" class="vs-code-box" rows="${obj.class_name === "Code" || obj.class_name === "BulletedList" ? 4 : 3}">${escHtml(initialTextVal)}</textarea>
+            <div class="vs-row" style="justify-content:space-between">
+              <span id="vs-text-status" class="vs-text-status">Edit text to validate</span>
+              <button type="button" class="vs-mini primary" id="vs-text-apply" disabled>Apply Text</button>
+            </div>
+          </div>`;
+      }
+
+      let fontCardHtml = "";
+      if (isFontEditable) {
+        const fontsInfo = typeof getAvailableFonts === "function" ? getAvailableFonts() : { loaded: ["Inter", "Consolas"], catalog: [] };
+        const rawFont = (obj.kwargs?.font || "").replace(/^['"]|['"]$/g, "");
+        const defaultFont = obj.class_name === "Code" ? "Consolas" : "Inter";
+        const curFont = rawFont || defaultFont;
+        const curSize = Number(obj.kwargs?.font_size || (obj.class_name === "Code" ? 24 : 48)) || 36;
+        const loadedOpts = fontsInfo.loaded.map(f => `<option value="${escHtml(f)}"${f === curFont ? " selected" : ""}>${escHtml(f)}</option>`).join("");
+        const catalogOpts = fontsInfo.catalog.map(f => `<option value="${escHtml(f)}"${f === curFont ? " selected" : ""}>${escHtml(f)}</option>`).join("");
+        const needsCustomOpt = curFont && !fontsInfo.loaded.includes(curFont) && !fontsInfo.catalog.includes(curFont);
+        fontCardHtml = `
+          <div class="vs-card">
+            <div class="vs-card-h">Typography &amp; Available Fonts</div>
+            <div class="vs-field">
+              <label>Font Family (${fontsInfo.loaded.length} loaded · ${fontsInfo.catalog.length} in catalog)</label>
+              <select class="vs-select" id="vs-font-family">
+                ${needsCustomOpt ? `<option value="${escHtml(curFont)}" selected>${escHtml(curFont)}</option>` : ""}
+                <optgroup label="Loaded Fonts">${loadedOpts || `<option value="${escHtml(defaultFont)}">${escHtml(defaultFont)}</option>`}</optgroup>
+                ${catalogOpts ? `<optgroup label="Catalog Fonts (auto-load)">${catalogOpts}</optgroup>` : ""}
+              </select>
+            </div>
+            <div class="vs-slider-row">
+              <label>Size</label>
+              <input type="range" id="vs-font-size" min="10" max="120" step="1" value="${curSize}">
+              <span id="vs-font-size-v">${curSize}</span>
+              <button type="button" class="vs-mini primary" id="vs-font-apply">Apply</button>
+            </div>
+          </div>`;
+      }
+      body = `
+        <div class="vs-card">
+          <div class="vs-card-h">Visibility &amp; Lifecycle</div>
+          <div class="vs-row">
+            <button type="button" class="vs-btn${!obj.hidden ? " primary" : ""}" id="vs-vis-show">${UI_ICONS.eye} Visible</button>
+            <button type="button" class="vs-btn${obj.hidden ? " primary" : ""}" id="vs-vis-hide">${UI_ICONS.eyeOff} Hidden</button>
+            <button type="button" class="vs-btn" id="vs-obj-rem">Remove @t</button>
+            <button type="button" class="vs-btn danger" id="vs-obj-del">Destroy</button>
+          </div>
+        </div>
+        ${textCardHtml}
+        ${fontCardHtml}
+
+        <div class="vs-card">
+          <div class="vs-card-h">Align &amp; Position (or drag on Canvas)</div>
+          <div class="vs-align-pad">
+            ${["UL", "UP", "UR", "LEFT", "ORIGIN", "RIGHT", "DL", "DOWN", "DR"].map(dir =>
+              `<button type="button" class="vs-align-btn" data-align-dir="${dir}" title="Align to ${dir}">${dir === "ORIGIN" ? "●" : dir}</button>`
+            ).join("")}
+          </div>
+          <div class="vs-slider-row"><span>Scale</span><input type="range" id="vs-sl-scale" min="0.2" max="3.0" step="0.1" value="1.0"><strong id="vs-sl-scale-v">1.0×</strong><button type="button" class="vs-mini" id="vs-ap-scale">Set</button></div>
+          <div class="vs-slider-row"><span>Rotate</span><input type="range" id="vs-sl-rot" min="-180" max="180" step="5" value="0"><strong id="vs-sl-rot-v">0°</strong><button type="button" class="vs-mini" id="vs-ap-rot">Set</button></div>
+          <div class="vs-slider-row"><span>Opacity</span><input type="range" id="vs-sl-op" min="0" max="1" step="0.05" value="1.0"><strong id="vs-sl-op-v">100%</strong><button type="button" class="vs-mini" id="vs-ap-op">Set</button></div>
+        </div>
+
+        <div class="vs-card">
+          <div class="vs-card-h">Color &amp; Fill</div>
+          <div class="vs-row">
+            <input id="vs-obj-col" class="vs-input" value="${escHtml(obj.kwargs?.color || "BLUE")}">
+            <button type="button" class="vs-btn primary" id="vs-ap-col">Apply</button>
+          </div>
+          ${renderPaletteHtml("vs-obj-col", true)}
+        </div>
+        ${GRAPH_CLASS_NAMES.has(obj.class_name) ? (() => {
+          const axesObjs = getSceneAxesObjects();
+          const curAxis = obj.parent_axis || "";
+          const curFn = (obj.args && obj.args[0]) || "";
+          return `
+            <div class="vs-card">
+              <div class="vs-card-h">Graph Axis &amp; Function</div>
+              <div class="vs-field">
+                <label>Coordinate System</label>
+                <select id="vs-g-axis" class="vs-select">
+                  <option value=""${!curAxis ? " selected" : ""}>Standalone (${escHtml(obj.class_name)})</option>
+                  ${axesObjs.map(a => `<option value="${escHtml(a.var)}" data-ax-cls="${escHtml(a.class_name)}"${curAxis === a.var ? " selected" : ""}>On ${escHtml(a.var)} (${escHtml(a.class_name)})</option>`).join("")}
+                </select>
+              </div>
+              <div class="vs-field">
+                <label>Function</label>
+                <input id="vs-g-fn" class="vs-input" value="${escHtml(curFn)}" placeholder="${obj.class_name === "ParametricCurve" ? "lambda t: [np.cos(t), np.sin(t), 0]" : "lambda x: np.sin(x)"}">
+              </div>
+              <button type="button" class="vs-btn primary" id="vs-g-axis-apply">Apply Graph Axis</button>
+            </div>
+          `;
+        })() : ""}
+        ${(AXIS_CLASS_NAMES.has(obj.class_name) || obj.class_name === "NumberLine") ? `
+          <div class="vs-card">
+            <div class="vs-card-h">${obj.class_name === "NumberLine" ? "NumberLine Numbers" : "Axis Coordinate Numbers"}</div>
+            <div class="vs-row">
+              <div class="vs-field" style="flex:1"><label>${obj.class_name === "ComplexPlane" ? "Numbers (list)" : "X Values (list/range)"}</label><input id="vs-ax-xvals" class="vs-input" placeholder="${obj.class_name === "NumberLine" ? "[-4, -2, 0, 2, 4]" : "range(-4, 5, 2)"}"></div>
+              ${obj.class_name !== "NumberLine" && obj.class_name !== "ComplexPlane" ? `<div class="vs-field" style="flex:1"><label>Y Values</label><input id="vs-ax-yvals" class="vs-input" placeholder="range(-3, 4, 1)"></div>` : ""}
+            </div>
+            <div class="vs-row">
+              ${obj.class_name !== "ComplexPlane" ? `<div class="vs-field" style="flex:1"><label>Exclude</label><input id="vs-ax-excl" class="vs-input" value="${obj.class_name === "NumberLine" ? "" : "[0]"}" placeholder="[0]"></div>` : ""}
+              <div class="vs-field" style="width:54px"><label>Size</label><input id="vs-ax-fsize" class="vs-input" value="${obj.class_name === "ComplexPlane" ? "36" : "24"}"></div>
+              ${obj.class_name !== "ComplexPlane" ? `<div class="vs-field" style="width:54px"><label>Dec</label><input id="vs-ax-dec" class="vs-input" value="0"></div>` : ""}
+            </div>
+            <button type="button" class="vs-btn primary" id="vs-ax-nums-apply">Apply Numbers</button>
+          </div>
+          <div class="vs-card">
+            <div class="vs-card-h">Custom Positioned Numbers</div>
+            <div class="vs-row">
+              <div class="vs-field" style="flex:1"><label>Placement</label>
+                <select id="vs-ax-ckind" class="vs-select">
+                  ${obj.class_name === "NumberLine"
+                    ? `<option value="number_line">NumberLine (n2p)</option>`
+                    : `<option value="x_axis">X Axis (x_axis.n2p)</option><option value="y_axis">Y Axis (y_axis.n2p)</option><option value="point">2D Point (c2p(x, y))</option>`}
+                </select>
+              </div>
+              <div class="vs-field" style="width:68px"><label>Type</label>
+                <select id="vs-ax-ccls" class="vs-select">
+                  <option value="Typst">Typst</option>
+                  <option value="Tex">Tex</option>
+                  <option value="Text">Text</option>
+                </select>
+              </div>
+            </div>
+            <div class="vs-row">
+              <div class="vs-field" style="flex:1"><label>Direction</label>
+                <select id="vs-ax-cdir" class="vs-select">
+                  <option value="DOWN">DOWN</option>
+                  <option value="UP">UP</option>
+                  <option value="LEFT">LEFT</option>
+                  <option value="RIGHT">RIGHT</option>
+                  <option value="UR">UR</option>
+                </select>
+              </div>
+              <div class="vs-field" style="width:58px"><label>Size</label><input id="vs-ax-cfsize" class="vs-input" value="28"></div>
+            </div>
+            <div class="vs-field">
+              <label>Positions &amp; Labels (one <code>pos: label</code> per line)</label>
+              <textarea id="vs-ax-centries" class="vs-textarea" rows="3" placeholder="${obj.class_name === "NumberLine" ? "PI: pi\n-PI/2: -pi/2\n1.5: 3/2" : "PI: pi\n-PI: -pi\n2: a"}"></textarea>
+            </div>
+            <button type="button" class="vs-btn primary" id="vs-ax-custom-apply">+ Add Custom Numbers</button>
+          </div>
+        ` : ""}
+      `;
+    }
+
+    const breadcrumbHtml = obj && selectedSubPath.length
+      ? `<div class="vs-breadcrumb">
+           <button type="button" class="vs-crumb" data-crumb-depth="0">${escHtml(obj.var)}</button>
+           ${selectedSubPath.map((idx, d) => `<span>›</span><button type="button" class="vs-crumb${d === selectedSubPath.length - 1 ? " active" : ""}" data-crumb-depth="${d + 1}">[${idx}]</button>`).join("")}
+         </div>`
+      : "";
+
+    rightDockEl.innerHTML = `
+      <div class="vs-insp-head">
+        <div><strong>${escHtml(obj ? activeTargetExpr : titleText)}</strong> <span class="vs-tag">${escHtml(subText)}</span></div>
+      </div>
+      ${breadcrumbHtml}
+      <div class="vs-dock-tabs">
+        ${secTabs.map(([id, lbl]) => `<button type="button" class="vs-dtab${inspectorSection === id ? " active" : ""}" data-isec="${id}">${lbl}</button>`).join("")}
+      </div>
+      <div class="vs-dock-scroll">${body}</div>
+    `;
+
+    // Submobject breadcrumb navigation (step back up to parent mobject/submobject)
+    rightDockEl.querySelectorAll("[data-crumb-depth]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const d = Number(btn.dataset.crumbDepth);
+        selectedSubPath = selectedSubPath.slice(0, d);
+        renderAll();
+      });
+    });
+
+    // Wire Inspector events
+    rightDockEl.querySelectorAll("[data-isec]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        if (selected.type === "step") selected = { type: "camera", id: "self.frame" };
+        inspectorSection = btn.dataset.isec;
+        renderRightDock();
+      });
+    });
+
+    // Swatches & Custom Color Picker
+    rightDockEl.querySelectorAll("[data-sw-for]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const inp = rightDockEl.querySelector("#" + btn.dataset.swFor);
+        if (inp) inp.value = btn.dataset.swVal;
+      });
+    });
+    rightDockEl.querySelectorAll("[data-pick-for]").forEach(picker => {
+      picker.addEventListener("input", () => {
+        const inp = rightDockEl.querySelector("#" + picker.dataset.pickFor);
+        if (!inp) return;
+        const hex = picker.value.toUpperCase();
+        inp.value = picker.dataset.pickQuote === "1" ? `"${hex}"` : hex;
+      });
+    });
+
+    // Live slider value labels
+    const bindSlider = (slId, lblId, fmt) => {
+      const sl = rightDockEl.querySelector("#" + slId);
+      const lb = rightDockEl.querySelector("#" + lblId);
+      if (sl && lb) sl.addEventListener("input", () => { lb.textContent = fmt(sl.value); });
+    };
+    bindSlider("vs-sl-scale", "vs-sl-scale-v", v => `${Number(v).toFixed(1)}×`);
+    bindSlider("vs-sl-rot", "vs-sl-rot-v", v => `${v}°`);
+    bindSlider("vs-sl-op", "vs-sl-op-v", v => `${Math.round(Number(v) * 100)}%`);
+    bindSlider("vs-cam-th", "vs-cam-th-v", v => `${v}°`);
+    bindSlider("vs-cam-ph", "vs-cam-ph-v", v => `${v}°`);
+    bindSlider("vs-cam-h", "vs-cam-h-v", v => Number(v).toFixed(1));
+    bindSlider("vs-mat-rough", "vs-mat-rough-v", v => Number(v).toFixed(2));
+    bindSlider("vs-mat-metal", "vs-mat-metal-v", v => Number(v).toFixed(2));
+    bindSlider("vs-mat-op", "vs-mat-op-v", v => Number(v).toFixed(2));
+    bindSlider("vs-mat-em", "vs-mat-em-v", v => Number(v).toFixed(1));
+    bindSlider("vs-step-dur-sl", "vs-step-dur-val", v => `${Number(v).toFixed(1)}s`);
+
+    // Object Style actions
+    if (obj) {
+      rightDockEl.querySelector("#vs-vis-show")?.addEventListener("click", () => applyOp({ op: "set_visibility", target: obj.var, hidden: false }));
+      rightDockEl.querySelector("#vs-vis-hide")?.addEventListener("click", () => applyOp({ op: "set_visibility", target: obj.var, hidden: true }));
+      rightDockEl.querySelector("#vs-obj-rem")?.addEventListener("click", () => applyOp({ op: "remove_from_scene", target: obj.var }));
+      rightDockEl.querySelector("#vs-obj-del")?.addEventListener("click", () => applyOp({ op: "destroy_object", target: obj.var, remove_references: true }));
+
+      // Live compile-validated text content editor (Text, MarkupText, Typst, Tex, Code, etc.)
+      const textArea = rightDockEl.querySelector("#vs-text-content");
+      const textApplyBtn = rightDockEl.querySelector("#vs-text-apply");
+      const textStatusEl = rightDockEl.querySelector("#vs-text-status");
+      if (textArea && textApplyBtn && textStatusEl) {
+        let valTimer = 0;
+        let valSeq = 0;
+        let lastValidatedText = null;
+        let lastValidOk = false;
+
+        const runTextValidation = async () => {
+          const py = getPyodide();
+          const curText = textArea.value;
+          const mySeq = ++valSeq;
+          if (!py) {
+            textApplyBtn.disabled = true;
+            return;
+          }
+          textApplyBtn.disabled = true;
+          textStatusEl.className = "vs-text-status";
+          textStatusEl.textContent = "Validating…";
+          try {
+            const raw = await py.runPythonAsync(
+              "import json\n" +
+              "from manimlib.utils.visual_editor import validate_text_mobject_async\n" +
+              `json.dumps(await validate_text_mobject_async(json.loads(${JSON.stringify(JSON.stringify(obj.class_name))}), json.loads(${JSON.stringify(JSON.stringify(curText))}), json.loads(${JSON.stringify(JSON.stringify(obj.kwargs || {}))})))`
+            );
+            if (mySeq !== valSeq) return; // Stale response
+            const res = JSON.parse(String(raw));
+            if (res.ok) {
+              lastValidOk = true;
+              lastValidatedText = curText;
+              textArea.classList.remove("vs-input-error");
+              textStatusEl.className = "vs-text-status ok";
+              textStatusEl.textContent = "Compiles cleanly";
+              textApplyBtn.disabled = false;
+            } else {
+              lastValidOk = false;
+              textArea.classList.add("vs-input-error");
+              textStatusEl.className = "vs-text-status err";
+              textStatusEl.textContent = res.error || "Compilation error";
+              textApplyBtn.disabled = true;
+            }
+          } catch (err) {
+            if (mySeq !== valSeq) return;
+            lastValidOk = false;
+            textArea.classList.add("vs-input-error");
+            textStatusEl.className = "vs-text-status err";
+            textStatusEl.textContent = String(err?.message || err).slice(0, 180);
+            textApplyBtn.disabled = true;
+          }
+        };
+
+        textArea.addEventListener("input", () => {
+          lastValidOk = false;
+          textApplyBtn.disabled = true;
+          textStatusEl.className = "vs-text-status";
+          textStatusEl.textContent = "Validating…";
+          if (valTimer) clearTimeout(valTimer);
+          valTimer = setTimeout(runTextValidation, 350);
+        });
+
+        textApplyBtn.addEventListener("click", async () => {
+          if (!lastValidOk || lastValidatedText !== textArea.value) return;
+          const newText = textArea.value;
+          const preferRaw = obj.class_name === "Tex" || obj.class_name === "TexText";
+          const nextArgs = [...(obj.args || [])];
+          const nextKw = { ...(obj.kwargs || {}) };
+          if (obj.class_name === "BulletedList") {
+            const items = newText.split(/\r?\n/).filter(l => l.trim().length > 0);
+            nextArgs.length = 0;
+            (items.length ? items : [""]).forEach(it => nextArgs.push(JSON.stringify(it)));
+          } else if (nextArgs.length > 0) {
+            nextArgs[0] = (preferRaw && !newText.includes('"""') && !newText.endsWith("\\") && newText.includes("\\") && !newText.includes("\n") && !newText.includes('"'))
+              ? `r"${newText}"`
+              : JSON.stringify(newText);
+          } else {
+            const k = (obj.kwargs && "text" in obj.kwargs) ? "text" : ((obj.kwargs && "code" in obj.kwargs) ? "code" : null);
+            const lit = (preferRaw && !newText.includes('"""') && !newText.endsWith("\\") && newText.includes("\\") && !newText.includes("\n") && !newText.includes('"'))
+              ? `r"${newText}"`
+              : JSON.stringify(newText);
+            if (k) nextKw[k] = lit;
+            else nextArgs.push(lit);
+          }
+          await applyOp({
+            op: "update_object_args",
+            lineno: obj.lineno,
+            end_lineno: obj.end_lineno,
+            var: obj.var,
+            class_name: obj.class_name,
+            args: nextArgs,
+            kwargs: nextKw,
+          });
+        });
+      }
+
+      const fontSelect = rightDockEl.querySelector("#vs-font-family");
+      const fontSizeSlider = rightDockEl.querySelector("#vs-font-size");
+      const fontSizeVal = rightDockEl.querySelector("#vs-font-size-v");
+      fontSizeSlider?.addEventListener("input", () => { if (fontSizeVal) fontSizeVal.textContent = fontSizeSlider.value; });
+      const applyTypography = async () => {
+        const fam = fontSelect?.value;
+        const fz = fontSizeSlider?.value;
+        if (fam && typeof ensureFontLoaded === "function") {
+          setStatus?.(`Loading font ${fam}…`);
+          await ensureFontLoaded(fam);
+        }
+        const nextKw = { ...(obj.kwargs || {}) };
+        if (fam) nextKw.font = JSON.stringify(fam);
+        if (fz) nextKw.font_size = String(Number(fz));
+        await applyOp({
+          op: "update_object_args",
+          lineno: obj.lineno,
+          end_lineno: obj.end_lineno,
+          var: obj.var,
+          class_name: obj.class_name,
+          args: obj.args || [],
+          kwargs: nextKw,
+        });
+      };
+      fontSelect?.addEventListener("change", applyTypography);
+      rightDockEl.querySelector("#vs-font-apply")?.addEventListener("click", applyTypography);
+      rightDockEl.querySelectorAll("[data-align-dir]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const d = btn.dataset.alignDir;
+          if (d === "ORIGIN") applyOp({ op: "object_method", target: obj.var, method: "move_to", args: ["ORIGIN"] });
+          else if (["UL", "UR", "DL", "DR"].includes(d)) applyOp({ op: "object_method", target: obj.var, method: "to_corner", args: [d] });
+          else applyOp({ op: "object_method", target: obj.var, method: "to_edge", args: [d] });
+        });
+      });
+      rightDockEl.querySelector("#vs-ap-scale")?.addEventListener("click", () => applyOp({ op: "object_method", target: obj.var, method: "scale", args: [rightDockEl.querySelector("#vs-sl-scale").value] }));
+      rightDockEl.querySelector("#vs-ap-rot")?.addEventListener("click", () => applyOp({ op: "object_method", target: obj.var, method: "rotate", args: [`${rightDockEl.querySelector("#vs-sl-rot").value} * DEG`] }));
+      rightDockEl.querySelector("#vs-ap-op")?.addEventListener("click", () => applyOp({ op: "object_method", target: obj.var, method: "set_opacity", args: [rightDockEl.querySelector("#vs-sl-op").value] }));
+      rightDockEl.querySelector("#vs-ap-col")?.addEventListener("click", () => applyOp({ op: "object_method", target: activeTargetExpr, method: "set_color", args: [rightDockEl.querySelector("#vs-obj-col").value.trim()] }));
+      rightDockEl.querySelector("#vs-g-axis-apply")?.addEventListener("click", () => {
+        const selEl = rightDockEl.querySelector("#vs-g-axis");
+        const pAxis = selEl?.value || "";
+        const pCls = selEl?.selectedOptions?.[0]?.dataset?.axCls || "";
+        const gFn = rightDockEl.querySelector("#vs-g-fn")?.value.trim() || "";
+        applyOp({
+          op: "set_graph_axis",
+          lineno: obj.lineno,
+          end_lineno: obj.end_lineno,
+          var: obj.var,
+          class_name: obj.class_name,
+          parent_axis: pAxis,
+          parent_axis_class: pCls,
+          graph_expr: gFn,
+          kwargs: obj.kwargs || {},
+        });
+      });
+      rightDockEl.querySelector("#vs-ax-nums-apply")?.addEventListener("click", () => {
+        applyOp({
+          op: "configure_axis_numbers",
+          target: obj.var,
+          class_name: obj.class_name,
+          x_values: rightDockEl.querySelector("#vs-ax-xvals")?.value.trim() || "",
+          y_values: rightDockEl.querySelector("#vs-ax-yvals")?.value.trim() || "",
+          excluding: rightDockEl.querySelector("#vs-ax-excl")?.value.trim() || "",
+          font_size: rightDockEl.querySelector("#vs-ax-fsize")?.value.trim() || "",
+          num_decimal_places: rightDockEl.querySelector("#vs-ax-dec")?.value.trim() || "",
+        });
+      });
+      rightDockEl.querySelector("#vs-ax-custom-apply")?.addEventListener("click", () => {
+        const raw = rightDockEl.querySelector("#vs-ax-centries")?.value || "";
+        const entries = raw.split(/\r?\n/).map(line => {
+          const idx = line.indexOf(":");
+          if (idx === -1) return null;
+          const pos = line.slice(0, idx).trim();
+          const label = line.slice(idx + 1).trim();
+          return pos && label ? { pos, label } : null;
+        }).filter(Boolean);
+        if (!entries.length) {
+          showToast?.("Add at least one `position: label` line.", 1800);
+          return;
+        }
+        applyOp({
+          op: "add_axis_custom_numbers",
+          target: obj.var,
+          axis_kind: rightDockEl.querySelector("#vs-ax-ckind")?.value || (obj.class_name === "NumberLine" ? "number_line" : "x_axis"),
+          label_cls: rightDockEl.querySelector("#vs-ax-ccls")?.value || "Typst",
+          direction: rightDockEl.querySelector("#vs-ax-cdir")?.value || "DOWN",
+          font_size: rightDockEl.querySelector("#vs-ax-cfsize")?.value.trim() || "28",
+          entries,
+        });
+      });
+    }
+
+    // Camera actions
+    const camArgs = () => `${rightDockEl.querySelector("#vs-cam-th")?.value || 0}, ${rightDockEl.querySelector("#vs-cam-ph")?.value || 0}, 0, (0, 0, 0), ${rightDockEl.querySelector("#vs-cam-h")?.value || 8}`;
+    rightDockEl.querySelector("#vs-cam-set")?.addEventListener("click", () => applyOp({ op: "camera_action", code: `self.frame.reorient(${camArgs()})` }));
+    rightDockEl.querySelector("#vs-cam-anim")?.addEventListener("click", () => applyOp({ op: "camera_action", code: `self.play(self.frame.animate.reorient(${camArgs()}), run_time=1.5)` }));
+    rightDockEl.querySelector("#vs-cam-shake")?.addEventListener("click", () => applyOp({ op: "camera_action", code: "self.play(CameraShake(self.frame, intensity=0.25, run_time=0.6))" }));
+    rightDockEl.querySelector("#vs-cam-orbit")?.addEventListener("click", () => applyOp({ op: "camera_action", code: "self.frame.add_ambient_rotation(15 * DEG)" }));
+    rightDockEl.querySelector("#vs-cam-bg-apply")?.addEventListener("click", () => applyOp({ op: "camera_action", code: `self.set_background_color(${JSON.stringify(rightDockEl.querySelector("#vs-cam-bg").value.trim())})` }));
+    rightDockEl.querySelector("#vs-cam-env")?.addEventListener("click", () => applyOp({ op: "camera_action", code: "self.set_environment(gradient_environment())" }));
+    rightDockEl.querySelector("#vs-cam-dof")?.addEventListener("click", () => applyOp({ op: "add_vfx", target: "self.frame", preset: "DepthOfField", kwargs: { aperture: "1.2" } }));
+    rightDockEl.querySelector("#vs-cam-haze")?.addEventListener("click", () => applyOp({ op: "add_vfx", target: "self.frame", preset: "Haze", kwargs: { density: "0.002" } }));
+
+    // VFX actions
+    rightDockEl.querySelectorAll("[data-pick-vfx]").forEach(el => el.addEventListener("click", () => { selected = { type: "vfx", id: el.dataset.pickVfx }; renderRightDock(); }));
+    rightDockEl.querySelectorAll("[data-vfx-rem-t]").forEach(btn => btn.addEventListener("click", () => {
+      const v = (model.vfx || []).find(x => x.id === btn.dataset.vfxRemT);
+      if (v) applyOp({ op: "remove_vfx_at_step", target: v.target || "self.frame", preset: v.preset.split(".")[0] });
+    }));
+    rightDockEl.querySelectorAll("[data-vfx-del]").forEach(btn => btn.addEventListener("click", () => {
+      const v = (model.vfx || []).find(x => x.id === btn.dataset.vfxDel);
+      if (v) applyOp({ op: "destroy_vfx", lineno: v.lineno, end_lineno: v.end_lineno });
+    }));
+    rightDockEl.querySelectorAll("[data-vfx-sl]").forEach(sl => {
+      const lbl = rightDockEl.querySelector(`[data-vfx-sv="${sl.dataset.vfxSl}"]`);
+      if (lbl) sl.addEventListener("input", () => { lbl.textContent = sl.value; });
+    });
+    rightDockEl.querySelector("#vs-vfx-apply-edit")?.addEventListener("click", () => {
+      const target = selVfx ? (selVfx.target || "self.frame") : (obj?.var || "self.frame");
+      const applied = (model.vfx || []).filter(v => (v.target || "self.frame") === target);
+      const activeVfx = selVfx || applied[0];
+      if (!activeVfx) return;
+      const kw = {};
+      rightDockEl.querySelectorAll("[data-vfx-sl]").forEach(sl => { kw[sl.dataset.vfxSl] = sl.value; });
+      rightDockEl.querySelectorAll("[data-vfx-cb]").forEach(cb => { kw[cb.dataset.vfxCb] = cb.checked ? "True" : "False"; });
+      rightDockEl.querySelectorAll("[data-vfx-tx]").forEach(tx => { if (tx.value.trim()) kw[tx.dataset.vfxTx] = tx.value.trim(); });
+      applyOp({ op: "update_vfx", lineno: activeVfx.lineno, end_lineno: activeVfx.end_lineno, var: activeVfx.var, target, preset: activeVfx.preset.split(".")[0], kwargs: kw });
+    });
+
+    // Material & Modifiers
+    rightDockEl.querySelector("#vs-mat-apply")?.addEventListener("click", () => {
+      const target = obj?.var || model.objects?.[0]?.var;
+      if (!target) return;
+      applyOp({
+        op: "set_material",
+        target,
+        kwargs: {
+          color: rightDockEl.querySelector("#vs-mat-col").value.trim(),
+          roughness: rightDockEl.querySelector("#vs-mat-rough").value,
+          metallic: rightDockEl.querySelector("#vs-mat-metal").value,
+          opacity: rightDockEl.querySelector("#vs-mat-op").value,
+          emissive_strength: rightDockEl.querySelector("#vs-mat-em").value,
+        },
+      });
+    });
+    rightDockEl.querySelectorAll("[data-add-mod]").forEach(btn => btn.addEventListener("click", () => {
+      const target = obj?.var || model.objects?.[0]?.var;
+      const spec = catalog.modifiers.find(m => m.name === btn.dataset.addMod);
+      if (target && spec) applyOp({ op: "add_modifier", target, modifier: spec.name, kwargs: spec.params });
+    }));
+
+    // Expressions
+    rightDockEl.querySelectorAll("[data-expr-preset]").forEach(btn => btn.addEventListener("click", () => {
+      const target = obj?.var || model.objects?.[0]?.var || "mob";
+      const preset = catalog.updaters.find(u => u.id === btn.dataset.exprPreset);
+      const box = rightDockEl.querySelector("#vs-expr-code");
+      if (preset && box) {
+        let code = preset.template.replaceAll("{mob}", target);
+        (preset.params || []).forEach(p => { code = code.replaceAll(`{${p.name}}`, p.default); });
+        box.value = code;
+      }
+    }));
+    rightDockEl.querySelector("#vs-expr-apply")?.addEventListener("click", () => {
+      const code = rightDockEl.querySelector("#vs-expr-code")?.value.trim();
+      if (code) applyOp({ op: "add_updater", code });
+    });
+    rightDockEl.querySelector("#vs-expr-clear")?.addEventListener("click", () => {
+      const target = obj?.var || model.objects?.[0]?.var;
+      if (target) applyOp({ op: "clear_updaters", target, action: "clear" });
+    });
+
+    // Reactive
+    rightDockEl.querySelector("#vs-st-add")?.addEventListener("click", () => applyOp({
+      op: "add_reactive_state", class_name: "State",
+      var: rightDockEl.querySelector("#vs-st-var").value.trim(),
+      initial: rightDockEl.querySelector("#vs-st-init").value.trim() || "0.0",
+    }));
+    rightDockEl.querySelector("#vs-bd-add")?.addEventListener("click", () => applyOp({
+      op: "add_reactive_bind",
+      target: obj?.var || model.objects?.[0]?.var,
+      prop: rightDockEl.querySelector("#vs-bd-prop").value,
+      expr: rightDockEl.querySelector("#vs-bd-expr").value.trim(),
+    }));
+    rightDockEl.querySelector("#vs-sa-play")?.addEventListener("click", () => applyOp({
+      op: "add_animation",
+      target: rightDockEl.querySelector("#vs-bd-expr").value.trim(),
+      animation: "animate_to",
+      args: [rightDockEl.querySelector("#vs-sa-target").value.trim() || "1.0"],
+      anim_kwargs: { run_time: "1.0", rate_func: "bouncy_spring" },
+    }));
+
+    // Step / Script editing
+    rightDockEl.querySelector("#vs-insert-script-btn")?.addEventListener("click", () => {
+      const code = rightDockEl.querySelector("#vs-new-script")?.value;
+      if (code?.trim()) applyOp({ op: "insert_custom_code", code });
+    });
+
+    // Two-Mobject Transform & Path Controls
+    const trArcSl = rightDockEl.querySelector("#vs-tr-arc");
+    const trArcVal = rightDockEl.querySelector("#vs-tr-arc-v");
+    trArcSl?.addEventListener("input", () => { if (trArcVal) trArcVal.textContent = `${trArcSl.value}°`; });
+    rightDockEl.querySelectorAll("[data-tr-arc]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        if (trArcSl) trArcSl.value = btn.dataset.trArc;
+        if (trArcVal) trArcVal.textContent = `${btn.dataset.trArc}°`;
+      });
+    });
+    rightDockEl.querySelector("#vs-tr-apply")?.addEventListener("click", () => {
+      const src = rightDockEl.querySelector("#vs-tr-src")?.value.trim();
+      const dst = rightDockEl.querySelector("#vs-tr-dst")?.value.trim();
+      if (!src || !dst) { showToast?.("Specify both Source and Target mobjects.", 2000); return; }
+      const deg = Number(trArcSl?.value || 0);
+      const arcMap = { 90: "PI / 2", "-90": "-PI / 2", 180: "PI", "-180": "-PI", 45: "PI / 4", "-45": "-PI / 4" };
+      const arcExpr = deg === 0 ? "0" : (arcMap[deg] || `${deg} * DEGREES`);
+      applyOp({
+        op: "add_transform",
+        animation: rightDockEl.querySelector("#vs-tr-kind")?.value || "Transform",
+        source: src,
+        target_mob: dst,
+        path_arc: arcExpr,
+        path_func: rightDockEl.querySelector("#vs-tr-pfunc")?.value || "straight_path",
+        run_time: rightDockEl.querySelector("#vs-tr-rt")?.value.trim() || "1.2",
+        rate_func: rightDockEl.querySelector("#vs-tr-rf")?.value || "smooth",
+      });
+    });
+
+    // Typst -> Typst Equation Morph Studio
+    const degToArcExpr = (deg) => {
+      const n = Number(deg || 0);
+      if (n === 0) return "0";
+      if (n === 90) return "PI / 2";
+      if (n === -90) return "-PI / 2";
+      if (n === 180) return "PI";
+      if (n === -180) return "-PI";
+      return `${n} * DEGREES`;
+    };
+    rightDockEl.querySelector("#vs-mp-src")?.addEventListener("change", (e) => {
+      morphSrcVar = e.target.value;
+      morphPairs = [];
+      morphPendingSrc = null;
+      renderRightDock();
+    });
+    rightDockEl.querySelector("#vs-mp-dst")?.addEventListener("change", (e) => {
+      morphDstVar = e.target.value;
+      morphPairs = [];
+      morphPendingSrc = null;
+      renderRightDock();
+    });
+    rightDockEl.querySelector("#vs-mp-mode")?.addEventListener("change", (e) => {
+      morphMode = e.target.value;
+    });
+    rightDockEl.querySelector("#vs-mp-from-copy")?.addEventListener("change", (e) => {
+      morphFromCopy = e.target.checked;
+      renderRightDock();
+    });
+    const mpArcSlider = rightDockEl.querySelector("#vs-mp-arc");
+    const mpArcLabel = rightDockEl.querySelector("#vs-mp-arc-v");
+    mpArcSlider?.addEventListener("input", () => {
+      morphPathArcDeg = Number(mpArcSlider.value || 0);
+      if (mpArcLabel) mpArcLabel.textContent = `${morphPathArcDeg}°`;
+    });
+    rightDockEl.querySelectorAll("[data-mp-arc]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        morphPathArcDeg = Number(btn.dataset.mpArc || 0);
+        if (mpArcSlider) mpArcSlider.value = String(morphPathArcDeg);
+        if (mpArcLabel) mpArcLabel.textContent = `${morphPathArcDeg}°`;
+      });
+    });
+    rightDockEl.querySelector("#vs-mp-pfunc")?.addEventListener("change", (e) => {
+      morphPathFunc = e.target.value;
+    });
+    rightDockEl.querySelector("#vs-mp-pair-tr")?.addEventListener("change", (e) => {
+      morphPairTr = e.target.value;
+    });
+    rightDockEl.querySelector("#vs-mp-rt")?.addEventListener("change", (e) => {
+      morphRunTime = e.target.value.trim() || "1.2";
+    });
+    rightDockEl.querySelector("#vs-mp-rf")?.addEventListener("change", (e) => {
+      morphRateFunc = e.target.value;
+    });
+    rightDockEl.querySelector("#vs-mp-fade")?.addEventListener("change", (e) => {
+      morphFadeUnmatched = e.target.checked;
+    });
+    rightDockEl.querySelectorAll("[data-mp-src-i]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        morphPendingSrc = Number(btn.dataset.mpSrcI);
+        renderRightDock();
+      });
+    });
+    rightDockEl.querySelectorAll("[data-mp-dst-j]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        if (morphPendingSrc === null) { showToast?.("Pick a Source part [i] first.", 1600); return; }
+        const tr = morphFromCopy ? "TransformFromCopy" : (rightDockEl.querySelector("#vs-mp-pair-tr")?.value || morphPairTr || "ReplacementTransform");
+        const pa = degToArcExpr(morphPathArcDeg);
+        const pf = rightDockEl.querySelector("#vs-mp-pfunc")?.value || morphPathFunc || "straight_path";
+        morphPairs.push({ src_idx: morphPendingSrc, dst_idx: Number(btn.dataset.mpDstJ), transform: tr, path_arc: pa, path_func: pf });
+        morphPendingSrc = null;
+        renderRightDock();
+      });
+    });
+    rightDockEl.querySelectorAll("[data-mp-hover]").forEach(btn => {
+      btn.addEventListener("pointerenter", () => {
+        const [which, idxStr] = btn.dataset.mpHover.split(":");
+        const varName = rightDockEl.querySelector(which === "src" ? "#vs-mp-src" : "#vs-mp-dst")?.value;
+        const mObj = (model.objects || []).find(o => o.var === varName);
+        const liveM = mObj ? findLiveMatchForObj(mObj) : null;
+        const sub = (liveM?.submobjects || []).find(s => s.depth === 1 && s.sub_path?.[0] === Number(idxStr));
+        if (sub) updateHoverBox({ varName, subPath: [Number(idxStr)], label: `${varName}[${idxStr}]`, uv: sub.uv });
+      });
+      btn.addEventListener("pointerleave", () => updateHoverBox(null));
+    });
+    rightDockEl.querySelectorAll("[data-del-mpair]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        morphPairs.splice(Number(btn.dataset.delMpair), 1);
+        renderRightDock();
+      });
+    });
+    rightDockEl.querySelector("#vs-mp-clear")?.addEventListener("click", () => {
+      morphPairs = [];
+      morphPendingSrc = null;
+      renderRightDock();
+    });
+    rightDockEl.querySelector("#vs-mp-apply")?.addEventListener("click", () => {
+      const srcVar = rightDockEl.querySelector("#vs-mp-src")?.value || morphSrcVar;
+      const dstVar = rightDockEl.querySelector("#vs-mp-dst")?.value || morphDstVar;
+      const mode = rightDockEl.querySelector("#vs-mp-mode")?.value || morphMode || "manual";
+      if (!srcVar || !dstVar) return;
+      const kmRaw = rightDockEl.querySelector("#vs-mp-keymap")?.value.trim() || "";
+      const keyMap = {};
+      if (kmRaw) {
+        kmRaw.split(",").forEach(pair => {
+          const [k, v] = pair.split(":").map(s => s.trim());
+          if (k && v !== undefined) keyMap[k] = v;
+        });
+      }
+      const srcObjM = (model.objects || []).find(o => o.var === srcVar);
+      const dstObjM = (model.objects || []).find(o => o.var === dstVar);
+      const srcCnt = ((srcObjM ? findLiveMatchForObj(srcObjM)?.submobjects : []) || []).filter(s => s.depth === 1).length;
+      const dstCnt = ((dstObjM ? findLiveMatchForObj(dstObjM)?.submobjects : []) || []).filter(s => s.depth === 1).length;
+      applyOp({
+        op: "add_typst_morph",
+        source_var: srcVar,
+        target_var: dstVar,
+        mode,
+        from_copy: Boolean(rightDockEl.querySelector("#vs-mp-from-copy")?.checked),
+        pairs: morphPairs,
+        key_map: keyMap,
+        src_count: srcCnt,
+        dst_count: dstCnt,
+        fade_unmatched: Boolean(rightDockEl.querySelector("#vs-mp-fade")?.checked),
+        path_arc: degToArcExpr(morphPathArcDeg),
+        path_func: rightDockEl.querySelector("#vs-mp-pfunc")?.value || morphPathFunc || "straight_path",
+        run_time: rightDockEl.querySelector("#vs-mp-rt")?.value.trim() || morphRunTime || "1.2",
+        rate_func: rightDockEl.querySelector("#vs-mp-rf")?.value || morphRateFunc || "smooth",
+      });
+    });
+
+    // Keyframe Interpolator
+    rightDockEl.querySelector("#vs-kf-add")?.addEventListener("click", () => {
+      const props = {};
+      if (rightDockEl.querySelector("#vs-kf-use-pos")?.checked) {
+        props.position = [
+          Number(rightDockEl.querySelector("#vs-kf-px")?.value || 0),
+          Number(rightDockEl.querySelector("#vs-kf-py")?.value || 0),
+          Number(rightDockEl.querySelector("#vs-kf-pz")?.value || 0),
+        ];
+      }
+      if (rightDockEl.querySelector("#vs-kf-use-sc")?.checked) props.scale = Number(rightDockEl.querySelector("#vs-kf-sc")?.value || 1);
+      if (rightDockEl.querySelector("#vs-kf-use-rot")?.checked) {
+        props.rotate_deg = Number(rightDockEl.querySelector("#vs-kf-rot")?.value || 0);
+        props.rotate_axis = rightDockEl.querySelector("#vs-kf-ax")?.value || "Z";
+      }
+      if (rightDockEl.querySelector("#vs-kf-use-col")?.checked) props.color = rightDockEl.querySelector("#vs-kf-col")?.value.trim();
+      if (rightDockEl.querySelector("#vs-kf-use-op")?.checked) props.opacity = Number(rightDockEl.querySelector("#vs-kf-op")?.value || 1);
+      applyOp({
+        op: "add_keyframe",
+        target: activeTargetExpr,
+        start_time: Number(rightDockEl.querySelector("#vs-kf-start")?.value || playheadTime),
+        duration: Number(rightDockEl.querySelector("#vs-kf-dur")?.value || 1.0),
+        rate_func: rightDockEl.querySelector("#vs-kf-rf")?.value || "smooth",
+        props,
+      });
+    });
+
+    // Interactive Cubic-Bezier Spline Editor for Custom Rate Funcs
+    const splineSvg = rightDockEl.querySelector("#vs-spline-svg");
+    if (splineSvg) {
+      const updateSplineSvg = () => {
+        const bx = (x) => 20 + x * 140;
+        const by = (y) => 110 - y * 80;
+        const p1x = bx(splinePts.x1), p1y = by(splinePts.y1);
+        const p2x = bx(splinePts.x2), p2y = by(splinePts.y2);
+        splineSvg.querySelector("#vs-sp-h1")?.setAttribute("cx", p1x);
+        splineSvg.querySelector("#vs-sp-h1")?.setAttribute("cy", p1y);
+        splineSvg.querySelector("#vs-sp-h2")?.setAttribute("cx", p2x);
+        splineSvg.querySelector("#vs-sp-h2")?.setAttribute("cy", p2y);
+        splineSvg.querySelector("#vs-sp-l1")?.setAttribute("x2", p1x);
+        splineSvg.querySelector("#vs-sp-l1")?.setAttribute("y2", p1y);
+        splineSvg.querySelector("#vs-sp-l2")?.setAttribute("x2", p2x);
+        splineSvg.querySelector("#vs-sp-l2")?.setAttribute("y2", p2y);
+        splineSvg.querySelector("#vs-sp-curve")?.setAttribute("d", `M 20 110 C ${p1x} ${p1y}, ${p2x} ${p2y}, 160 30`);
+        const rd = rightDockEl.querySelector("#vs-sp-readout");
+        if (rd) rd.textContent = `cubic-bezier(${splinePts.x1}, ${splinePts.y1}, ${splinePts.x2}, ${splinePts.y2})`;
+      };
+      const bindHandle = (id, which) => {
+        const h = splineSvg.querySelector("#" + id);
+        if (!h) return;
+        h.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          const onMove = (ev) => {
+            const r = splineSvg.getBoundingClientRect();
+            const sx = ((ev.clientX - r.left) / Math.max(r.width, 1)) * 180;
+            const sy = ((ev.clientY - r.top) / Math.max(r.height, 1)) * 140;
+            const nx = Math.round(Math.max(0, Math.min(1, (sx - 20) / 140)) * 100) / 100;
+            const ny = Math.round(Math.max(-0.5, Math.min(1.6, (110 - sy) / 80)) * 100) / 100;
+            if (which === 1) { splinePts.x1 = nx; splinePts.y1 = ny; }
+            else { splinePts.x2 = nx; splinePts.y2 = ny; }
+            updateSplineSvg();
+          };
+          const onUp = () => { window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); };
+          window.addEventListener("pointermove", onMove);
+          window.addEventListener("pointerup", onUp);
+        });
+      };
+      bindHandle("vs-sp-h1", 1);
+      bindHandle("vs-sp-h2", 2);
+      rightDockEl.querySelectorAll("[data-sp-pre]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const [x1, y1, x2, y2] = btn.dataset.spPre.split(",").map(Number);
+          splinePts.x1 = x1; splinePts.y1 = y1; splinePts.x2 = x2; splinePts.y2 = y2;
+          updateSplineSvg();
+        });
+      });
+      rightDockEl.querySelector("#vs-sp-save")?.addEventListener("click", () => {
+        splinePts.name = rightDockEl.querySelector("#vs-sp-name")?.value.trim() || "custom_ease";
+        applyOp({ op: "add_custom_rate_func", ...splinePts });
+      });
+    }
+    if (step) {
+      rightDockEl.querySelector("#vs-step-dur-sl")?.addEventListener("change", (e) => {
+        applyOp({ op: "set_play_duration", lineno: step.lineno, end_lineno: step.end_lineno, duration: Number(e.target.value) });
+      });
+      rightDockEl.querySelector("#vs-step-save")?.addEventListener("click", () => {
+        const code = rightDockEl.querySelector("#vs-step-src")?.value;
+        if (code?.trim()) applyOp({ op: "edit_step_code", lineno: step.lineno, end_lineno: step.end_lineno, code });
+      });
+      rightDockEl.querySelector("#vs-step-del")?.addEventListener("click", () => {
+        applyOp({ op: "delete_step", lineno: step.lineno, end_lineno: step.end_lineno });
+      });
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 4. BOTTOM DOCK — Horizontal Multi-Track Timeline (After Effects Style!)
+  // -------------------------------------------------------------------------
+  function renderBottomDock() {
+    if (!bottomDockEl || !model || !model.ok) return;
+    const totalDur = Math.max(model.total_duration || 2.0, 4.0);
+    const laneWidth = Math.max(640, Math.ceil((totalDur + 1.5) * pxPerSec));
+
+    // Build tracks: Camera + each object + Scripts/Global
+    const tracks = [{ id: "self.frame", label: "Camera", sub: "frame", kind: "camera", hidden: false }];
+    for (const o of model.objects || []) {
+      tracks.push({ id: o.var, label: o.var, sub: o.class_name, kind: o.is_external ? "script" : "object", hidden: o.hidden });
+    }
+    tracks.push({ id: "__scene__", label: "Scene / Scripts", sub: "global", kind: "script", hidden: false });
+
+    const stepsByTrack = new Map(tracks.map(t => [t.id, []]));
+    for (const st of model.steps || []) {
+      let targetTrack = "__scene__";
+      if (st.kind === "camera" || st.target === "self.frame") targetTrack = "self.frame";
+      else if (st.target && stepsByTrack.has(st.target)) targetTrack = st.target;
+      else if (st.targets?.length === 1 && stepsByTrack.has(st.targets[0])) targetTrack = st.targets[0];
+      else if ((st.kind === "play" || st.kind === "play_bg") && st.animations?.length) {
+        const firstT = st.animations[0].target;
+        if (firstT && stepsByTrack.has(firstT)) targetTrack = firstT;
+      }
+      stepsByTrack.get(targetTrack).push(st);
+    }
+
+    // Time ruler ticks every 0.5s
+    let rulerTicks = "";
+    for (let t = 0; t <= totalDur + 1.0; t += 0.5) {
+      const left = Math.round(t * pxPerSec);
+      const isWhole = Math.abs(t - Math.round(t)) < 1e-3;
+      rulerTicks += `<span class="vs-tick${isWhole ? " major" : ""}" style="left:${left}px">${isWhole ? `${Math.round(t)}s` : ""}</span>`;
+    }
+
+    // Non-overlapping sub-lane packing per track!
+    function assignSubLanes(clips) {
+      const sorted = [...clips].sort((a, b) => (a.start_time || 0) - (b.start_time || 0));
+      const laneEnds = [];
+      const placed = sorted.map(st => {
+        const left = Math.round((st.start_time || 0) * pxPerSec);
+        const dur = st.duration || 0;
+        const width = dur > 0 ? Math.max(44, Math.round(dur * pxPerSec)) : 72;
+        const right = left + width + 4;
+        let laneIdx = laneEnds.findIndex(endPx => endPx <= left);
+        if (laneIdx === -1) {
+          laneIdx = laneEnds.length;
+          laneEnds.push(right);
+        } else {
+          laneEnds[laneIdx] = right;
+        }
+        return { st, left, width, laneIdx };
+      });
+      return { placed, numLanes: Math.max(1, laneEnds.length) };
+    }
+
+    const trackRowsHtml = tracks.map(tr => {
+      const isSel = (selected.type === "object" && selected.id === tr.id) || (selected.type === "camera" && tr.id === "self.frame");
+      const clips = stepsByTrack.get(tr.id) || [];
+      const { placed, numLanes } = assignSubLanes(clips);
+      const rowHeight = Math.max(30, numLanes * 26 + 4);
+      const clipsHtml = placed.map(({ st, left, width, laneIdx }) => {
+        const top = 4 + laneIdx * 26;
+        const isClipSel = selected.type === "step" && selected.id === st.id;
+        const resizable = st.kind === "play" || st.kind === "play_bg" || st.kind === "wait";
+        const draggableTime = (
+          st.kind === "play_bg" ||
+          st.kind === "schedule" ||
+          st.kind === "create" ||
+          st.kind === "add" ||
+          st.kind === "remove" ||
+          st.kind === "play" ||
+          st.kind === "reactive" ||
+          (st.kind === "custom_code" && Boolean(st.target || st.assign_var))
+        );
+        return `
+          <div class="vs-clip vs-clip-${escHtml(st.kind)}${isClipSel ? " selected" : ""}${draggableTime ? " vs-clip-movable" : ""}" style="left:${left}px;top:${top}px;width:${width}px" data-clip-id="${escHtml(st.id)}" data-clip-line="${st.lineno}" data-clip-end="${st.end_lineno}"${draggableTime ? ' data-move-clip="1"' : ""} title="${escHtml(st.source)}${draggableTime ? " (Drag horizontally to retime)" : ""}">
+            <span class="vs-clip-text">${escHtml(st.label)}</span>
+            ${resizable ? `<span class="vs-clip-resize" data-resize-clip="${escHtml(st.id)}" title="Drag to resize duration"></span>` : ""}
+          </div>`;
+      }).join("");
+
+      return `
+        <div class="vs-track-row${isSel ? " selected" : ""}" style="height:${rowHeight}px" data-track-id="${escHtml(tr.id)}" data-track-kind="${tr.kind}">
+          <div class="vs-track-head" data-select-track="${escHtml(tr.id)}" data-track-kind="${tr.kind}">
+            ${tr.kind === "object" ? `<button type="button" class="vs-eye-btn" data-track-eye="${escHtml(tr.id)}" data-next-h="${tr.hidden ? "0" : "1"}" title="Toggle hidden">${tr.hidden ? UI_ICONS.eyeOff : UI_ICONS.eye}</button>` : `<span class="vs-eye-pad"></span>`}
+            <span class="vs-track-name">${escHtml(tr.label)}</span>
+            <span class="vs-track-sub">${escHtml(tr.sub)}</span>
+          </div>
+          <div class="vs-track-lane" style="width:${laneWidth}px" data-drop-track="${escHtml(tr.id)}">
+            ${clipsHtml}
+          </div>
+        </div>`;
+    }).join("");
+
+    const insertBadge = insertMode === "playhead"
+      ? `Insert @ ${playheadTime.toFixed(2)}s`
+      : (insertMode === "line" && insertAfterLineno !== null ? `Insert @ L${insertAfterLineno}` : "Insert @ End");
+
+    const isBusyRun = Boolean(isSceneRunning?.());
+    bottomDockEl.innerHTML = `
+      <div class="vs-tl-bar">
+        <div class="vs-tl-controls">
+          <button type="button" class="vs-mini primary" id="vs-tl-play-btn"${isBusyRun ? ' disabled style="opacity:0.45;cursor:not-allowed"' : ""} title="${isBusyRun ? "Running scene… Wait until it finishes to play/pause" : (isTimelinePlaying ? "Pause scene timeline" : "Play scene timeline")}" aria-label="${isBusyRun ? "Running scene" : (isTimelinePlaying ? "Pause" : "Play")}">${isTimelinePlaying ? UI_ICONS.pause : UI_ICONS.play}</button>
+          <span class="vs-tl-title">TIMELINE</span>
+          <span class="vs-tl-time">${playheadTime.toFixed(2)}s / ${totalDur.toFixed(1)}s</span>
+          <span class="vs-tl-cursor" id="vs-tl-insert-badge">${insertBadge}</span>
+          <button type="button" class="vs-mini${insertMode === "playhead" && playheadTime <= 0.01 ? " primary" : ""}" id="vs-ins-start" title="Insert at 0.00s (beginning of scene)">0.0s</button>
+          <button type="button" class="vs-mini${insertMode === "playhead" && playheadTime > 0.01 ? " primary" : ""}" id="vs-ins-playhead" title="Insert at current playhead time">Playhead</button>
+          <button type="button" class="vs-mini${insertMode === "end" ? " primary" : ""}" id="vs-ins-end" title="Insert at end of scene">End</button>
+        </div>
+        <div class="vs-tl-controls">
+          <span class="vs-hud-coords" id="vs-hud-coords">Drag shapes to canvas or timeline</span>
+          <select class="vs-select" id="vs-add-mode" style="width:auto;height:21px;padding:0 5px;font-size:10px" title="Entry mode for dropped objects">
+            <option value="add"${defaultAddMode === "add" ? " selected" : ""}>Instant</option>
+            <option value="fade_in"${defaultAddMode === "fade_in" ? " selected" : ""}>FadeIn</option>
+            <option value="show_creation"${defaultAddMode === "show_creation" ? " selected" : ""}>Draw</option>
+            <option value="write"${defaultAddMode === "write" ? " selected" : ""}>Write</option>
+          </select>
+          <label class="vs-check" title="Use Scene.play_background & Scene.schedule for continuous non-blocking timeline"><input type="checkbox" id="vs-bg-toggle"${continuousBg ? " checked" : ""}> Continuous</label>
+          <button type="button" class="vs-mini${snapGrid ? " primary" : ""}" id="vs-magnet-btn" title="Toggle magnets (timeline clip alignment, scale 1×, notable angles, 0.25u grid)">${UI_ICONS.magnet} Magnet ${snapGrid ? "ON" : "OFF"}</button>
+          <label class="vs-check"><input type="checkbox" id="vs-auto-toggle"${autoPreview ? " checked" : ""}> Auto-Preview</label>
+        </div>
+      </div>
+      <div class="vs-tl-scroll">
+        <div class="vs-ruler-row">
+          <div class="vs-ruler-corner">LAYERS</div>
+          <div class="vs-ruler-lane" id="vs-ruler-lane" style="width:${laneWidth}px">
+            ${rulerTicks}
+            <div class="vs-playhead" id="vs-playhead" style="left:${Math.round(playheadTime * pxPerSec)}px"></div>
+            <div class="vs-snap-guide" id="vs-snap-guide" hidden></div>
+          </div>
+        </div>
+        <div class="vs-tracks-body">${trackRowsHtml}</div>
+      </div>
+    `;
+
+    bottomDockEl.querySelector("#vs-tl-play-btn")?.addEventListener("click", async () => {
+      if (isSceneRunning?.()) return;
+      if (typeof toggleTimelinePlayback === "function") {
+        const nextPlaying = await toggleTimelinePlayback();
+        if (typeof nextPlaying === "boolean") setPlayingState(nextPlaying, Boolean(isSceneRunning?.()));
+      }
+    });
+    bottomDockEl.querySelector("#vs-add-mode")?.addEventListener("change", e => { defaultAddMode = e.target.value; });
+    bottomDockEl.querySelector("#vs-bg-toggle")?.addEventListener("change", e => { continuousBg = e.target.checked; });
+    bottomDockEl.querySelector("#vs-magnet-btn")?.addEventListener("click", () => {
+      snapGrid = !snapGrid;
+      renderBottomDock();
+      showToast?.(`Magnets ${snapGrid ? "ON" : "OFF"}`, 1200);
+    });
+    bottomDockEl.querySelector("#vs-auto-toggle")?.addEventListener("change", e => { autoPreview = e.target.checked; });
+    bottomDockEl.querySelector("#vs-ins-start")?.addEventListener("click", () => {
+      playheadTime = 0;
+      insertMode = "playhead";
+      insertAfterLineno = null;
+      if (typeof seekTimelineToTime === "function") seekTimelineToTime(0);
+      renderBottomDock();
+    });
+    bottomDockEl.querySelector("#vs-ins-playhead")?.addEventListener("click", () => {
+      insertMode = "playhead";
+      insertAfterLineno = null;
+      renderBottomDock();
+    });
+    bottomDockEl.querySelector("#vs-ins-end")?.addEventListener("click", () => {
+      insertMode = "end";
+      insertAfterLineno = null;
+      renderBottomDock();
+    });
+
+    // Ruler scrub -> seek live ManimGL timeline AND set insertion time!
+    const rulerLane = bottomDockEl.querySelector("#vs-ruler-lane");
+    if (rulerLane) {
+      const seekAtClientX = (clientX) => {
+        const r = rulerLane.getBoundingClientRect();
+        const t = Math.max(0, Math.min(totalDur + 1.0, (clientX - r.left) / pxPerSec));
+        playheadTime = t;
+        insertMode = "playhead";
+        insertAfterLineno = null;
+        const ph = bottomDockEl.querySelector("#vs-playhead");
+        if (ph) ph.style.left = `${Math.round(t * pxPerSec)}px`;
+        const tm = bottomDockEl.querySelector(".vs-tl-time");
+        if (tm) tm.textContent = `${t.toFixed(2)}s / ${totalDur.toFixed(1)}s`;
+        const badge = bottomDockEl.querySelector("#vs-tl-insert-badge");
+        if (badge) badge.textContent = `Insert @ ${t.toFixed(2)}s`;
+        if (typeof seekTimelineToTime === "function") seekTimelineToTime(t);
+      };
+      rulerLane.addEventListener("pointerdown", (e) => {
+        isScrubbingRuler = true;
+        seekAtClientX(e.clientX);
+        const onMove = (ev) => seekAtClientX(ev.clientX);
+        const onUp = () => {
+          isScrubbingRuler = false;
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", onUp);
+          renderBottomDock();
+          refreshLiveLayout().then(() => updateGizmoInPlace());
+        };
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+      });
+    }
+
+    // Track head select & eye toggle
+    bottomDockEl.querySelectorAll("[data-select-track]").forEach(el => {
+      el.addEventListener("click", (e) => {
+        if (e.target.closest("button")) return;
+        const id = el.dataset.selectTrack;
+        const kind = el.dataset.trackKind;
+        selectedSubPath = [];
+        if (kind === "camera") { selected = { type: "camera", id: "self.frame" }; inspectorSection = "style"; }
+        else if (id === "__scene__") { selected = { type: "script", id: "new" }; inspectorSection = "script"; }
+        else { selected = { type: "object", id }; inspectorSection = kind === "script" ? "script" : "style"; }
+        renderAll();
+      });
+    });
+    bottomDockEl.querySelectorAll("[data-track-eye]").forEach(btn => {
+      btn.addEventListener("click", () => applyOp({ op: "set_visibility", target: btn.dataset.trackEye, hidden: btn.dataset.nextH === "1" }));
+    });
+
+    // Timeline alignment magnet helpers
+    const snapGuideEl = bottomDockEl.querySelector("#vs-snap-guide");
+    function getTimelineSnapAnchors(excludeStepId) {
+      const anchors = new Set([0, Math.round(playheadTime * 100) / 100]);
+      for (const s of model.steps || []) {
+        if (s.id === excludeStepId) continue;
+        if (typeof s.start_time === "number") anchors.add(Math.round(s.start_time * 100) / 100);
+        if (typeof s.end_time === "number") anchors.add(Math.round(s.end_time * 100) / 100);
+      }
+      return Array.from(anchors);
+    }
+    function showSnapGuide(tSec) {
+      if (!snapGuideEl) return;
+      if (tSec === null || tSec === undefined) { snapGuideEl.hidden = true; return; }
+      snapGuideEl.hidden = false;
+      snapGuideEl.style.left = `${Math.round(tSec * pxPerSec)}px`;
+    }
+
+    // Clip click, drag-to-retime (play_background / schedule) with alignment magnets, & drag-to-resize duration
+    bottomDockEl.querySelectorAll("[data-clip-id]").forEach(el => {
+      el.addEventListener("click", (e) => {
+        if (e.target.closest("[data-resize-clip]") || el.__vsJustDragged) {
+          el.__vsJustDragged = false;
+          return;
+        }
+        selected = { type: "step", id: el.dataset.clipId };
+        insertMode = "line";
+        insertAfterLineno = Number(el.dataset.clipEnd);
+        inspectorSection = "script";
+        if (typeof jumpTimelineToLine === "function") jumpTimelineToLine(Number(el.dataset.clipLine));
+        renderRightDock();
+        renderBottomDock();
+      });
+
+      if (el.dataset.moveClip === "1") {
+        el.addEventListener("pointerdown", (e) => {
+          if (e.button !== 0 || e.target.closest("[data-resize-clip]")) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const st = (model.steps || []).find(s => s.id === el.dataset.clipId);
+          if (!st) return;
+          const startX = e.clientX;
+          const startT = st.start_time || 0;
+          const clipDur = st.duration || 0;
+          const anchors = getTimelineSnapAnchors(st.id);
+          let finalT = startT;
+          let moved = false;
+          const coords = bottomDockEl.querySelector("#vs-hud-coords");
+          const onMove = (ev) => {
+            if (Math.abs(ev.clientX - startX) > 4) moved = true;
+            if (!moved) return;
+            const deltaSec = (ev.clientX - startX) / pxPerSec;
+            let candT = Math.max(0, startT + deltaSec);
+            let snappedAt = null;
+            if (snapGrid) {
+              const thresh = 0.14;
+              let bestDist = thresh;
+              for (const a of anchors) {
+                const dStart = Math.abs(candT - a);
+                if (dStart < bestDist) {
+                  bestDist = dStart;
+                  candT = a;
+                  snappedAt = a;
+                }
+                if (clipDur > 0) {
+                  const dEnd = Math.abs((candT + clipDur) - a);
+                  if (dEnd < bestDist && a - clipDur >= 0) {
+                    bestDist = dEnd;
+                    candT = Math.max(0, a - clipDur);
+                    snappedAt = a;
+                  }
+                }
+              }
+            }
+            finalT = Math.max(0, Math.round(candT * 100) / 100);
+            el.style.left = `${Math.round(finalT * pxPerSec)}px`;
+            showSnapGuide(snappedAt);
+            if (coords) coords.textContent = `Retime ${st.label} → @ ${finalT.toFixed(2)}s${snappedAt !== null ? " [snap]" : ""}`;
+          };
+          const cleanup = () => {
+            showSnapGuide(null);
+            window.removeEventListener("pointermove", onMove);
+            window.removeEventListener("pointerup", onUp);
+            window.removeEventListener("pointercancel", cleanup);
+          };
+          const onUp = () => {
+            cleanup();
+            if (moved && Math.abs(finalT - startT) > 0.02) {
+              el.__vsJustDragged = true;
+              applyOp({ op: "set_clip_start_time", lineno: st.lineno, end_lineno: st.end_lineno, start_time: finalT });
+            }
+          };
+          window.addEventListener("pointermove", onMove);
+          window.addEventListener("pointerup", onUp);
+          window.addEventListener("pointercancel", cleanup);
+        });
+      }
+    });
+    bottomDockEl.querySelectorAll("[data-resize-clip]").forEach(handle => {
+      handle.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const st = (model.steps || []).find(s => s.id === handle.dataset.resizeClip);
+        if (!st) return;
+        const clipEl = handle.closest(".vs-clip");
+        const startX = e.clientX;
+        const startT = st.start_time || 0;
+        const startDur = st.duration || 1.0;
+        const anchors = getTimelineSnapAnchors(st.id);
+        let finalDur = startDur;
+        const coords = bottomDockEl.querySelector("#vs-hud-coords");
+        const onMove = (ev) => {
+          const deltaSec = (ev.clientX - startX) / pxPerSec;
+          let candEnd = Math.max(startT + 0.1, startT + startDur + deltaSec);
+          let snappedAt = null;
+          if (snapGrid) {
+            let bestDist = 0.14;
+            for (const a of anchors) {
+              if (a <= startT + 0.05) continue;
+              const d = Math.abs(candEnd - a);
+              if (d < bestDist) {
+                bestDist = d;
+                candEnd = a;
+                snappedAt = a;
+              }
+            }
+          }
+          finalDur = Math.max(0.1, Math.round((candEnd - startT) * 100) / 100);
+          if (clipEl) clipEl.style.width = `${Math.max(44, Math.round(finalDur * pxPerSec))}px`;
+          showSnapGuide(snappedAt);
+          if (coords) coords.textContent = `Duration ${st.label} → ${finalDur.toFixed(2)}s${snappedAt !== null ? " [snap]" : ""}`;
+        };
+        const onUp = () => {
+          showSnapGuide(null);
+          window.removeEventListener("pointermove", onMove);
+          window.removeEventListener("pointerup", onUp);
+          if (Math.abs(finalDur - startDur) > 0.04) {
+            applyOp({ op: "set_play_duration", lineno: st.lineno, end_lineno: st.end_lineno, duration: finalDur });
+          }
+        };
+        window.addEventListener("pointermove", onMove);
+        window.addEventListener("pointerup", onUp);
+      });
+    });
+
+    // Drag-and-drop Mobject / Animation / VFX chips directly onto any Track Lane at exact time!
+    bottomDockEl.querySelectorAll("[data-drop-track]").forEach(lane => {
+      lane.addEventListener("dragover", (e) => {
+        if (!dragPayload || (dragPayload.kind !== "mobject" && dragPayload.kind !== "anim" && dragPayload.kind !== "vfx")) return;
+        e.preventDefault();
+        lane.classList.add("vs-lane-hover");
+        const r = lane.getBoundingClientRect();
+        const dropT = Math.max(0, Math.round(((e.clientX - r.left) / pxPerSec) * 100) / 100);
+        const coords = bottomDockEl?.querySelector("#vs-hud-coords");
+        if (coords) coords.textContent = `Drop ${dragPayload.name} @ ${dropT.toFixed(2)}s`;
+      });
+      lane.addEventListener("dragleave", () => lane.classList.remove("vs-lane-hover"));
+      lane.addEventListener("drop", async (e) => {
+        e.preventDefault();
+        lane.classList.remove("vs-lane-hover");
+        let payload = dragPayload;
+        if (!payload) { try { payload = JSON.parse(e.dataTransfer.getData("text/plain") || "null"); } catch (_) {} }
+        if (!payload || !catalog) return;
+        const r = lane.getBoundingClientRect();
+        const dropT = Math.max(0, Math.round(((e.clientX - r.left) / pxPerSec) * 100) / 100);
+        playheadTime = dropT;
+        insertMode = "playhead";
+        insertAfterLineno = null;
+        const trackId = lane.dataset.dropTrack;
+        const target = trackId === "__scene__" ? "self.frame" : trackId;
+        if (payload.kind === "mobject") {
+          const spec = allMobjects().find(m => m.name === payload.name);
+          if (spec) {
+            const axisBind = resolveGraphAxisBinding(spec.name, { dropTrackId: trackId });
+            await applyOp({
+              op: "add_object",
+              class_name: spec.name,
+              args: spec.positional || [],
+              kwargs: spec.defaults || {},
+              add_mode: defaultAddMode,
+              background: continuousBg,
+              insert_at_time: dropT,
+              is_vmobject: spec.is_vmobject,
+              import_from: spec.import_from || null,
+              import_name: spec.import_from ? spec.name : null,
+              ...axisBind,
+            });
+          }
+        } else if (payload.kind === "anim") {
+          const spec = allAnimations().find(a => a.name === payload.name);
+          await applyOp({
+            op: "add_animation",
+            target,
+            animation: payload.name,
+            args: payload.extra || [],
+            insert_at_time: dropT,
+            requires_type: spec?.requires_type || null,
+            ...getTargetCompatInfo(target),
+            import_from: spec?.import_from || null,
+            import_name: spec?.import_from ? spec.name : null,
+          });
+        } else if (payload.kind === "vfx") {
+          const spec = allVfx().find(v => v.name === payload.name);
+          const kw = {};
+          (spec?.params || []).forEach(p => { if (p.default !== null && p.type !== "code") kw[p.name] = p.type === "enum" ? JSON.stringify(p.default) : (p.type === "bool" ? (p.default ? "True" : "False") : String(p.default)); });
+          await applyOp({
+            op: "add_vfx",
+            target,
+            preset: payload.name,
+            kwargs: kw,
+            insert_at_time: dropT,
+            import_from: spec?.import_from || null,
+            import_name: spec?.import_from ? spec.name : null,
+          });
+        }
+      });
+    });
+  }
+
+  async function performUndo() {
+    if (!undoStack.length) {
+      showToast?.("Nothing to undo.", 1400);
+      return;
+    }
+    const cur = getSource();
+    const prev = undoStack.pop();
+    if (prev === cur) return;
+    redoStack.push(cur);
+    if (redoStack.length > MAX_HISTORY) redoStack.shift();
+    setSource(prev);
+    await refreshModel();
+    showToast?.("Undo", 1200);
+    if (autoPreview && typeof runPreview === "function") {
+      Promise.resolve(runPreview()).then(() => refreshLiveLayout().then(() => renderCanvasOverlay()));
+    }
+  }
+
+  async function performRedo() {
+    if (!redoStack.length) {
+      showToast?.("Nothing to redo.", 1400);
+      return;
+    }
+    const cur = getSource();
+    const next = redoStack.pop();
+    if (next === cur) return;
+    undoStack.push(cur);
+    if (undoStack.length > MAX_HISTORY) undoStack.shift();
+    setSource(next);
+    await refreshModel();
+    showToast?.("Redo", 1200);
+    if (autoPreview && typeof runPreview === "function") {
+      Promise.resolve(runPreview()).then(() => refreshLiveLayout().then(() => renderCanvasOverlay()));
+    }
+  }
+
+  function onStudioWheel(e) {
+    if (!isActive || (!e.shiftKey && !e.altKey)) return;
+    const selObj = getSelectedObject();
+    const match = findLiveMatchForSelected();
+    if (!selObj || !match || match.hidden) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const delta = e.deltaY || e.deltaX || 0;
+    if (delta === 0) return;
+
+    // Alt + (X/Y/Z) + Wheel -> Continuous Rotation around X, Y, or Z with notable angle magnets
+    const targetExpr = getSelectedTargetExpr();
+    const liveRef = match.liveRef || [match.index];
+    if (e.altKey) {
+      const axis = heldAxisKeys.has("x") ? "X" : (heldAxisKeys.has("y") ? "Y" : (heldAxisKeys.has("z") ? "Z" : rotAxis));
+      const stepDeg = delta < 0 ? 5.0 : -5.0;
+      if (wheelRotTarget !== targetExpr || wheelRotAxis !== axis) {
+        if (wheelRotTimer) { clearTimeout(wheelRotTimer); wheelRotTimer = 0; }
+        if (wheelRotTarget && Math.abs(wheelRotAccumDeg) > 0.05) {
+          applyOp({ op: "set_object_rotation", target: wheelRotTarget, delta_deg: wheelRotAccumDeg, axis: wheelRotAxis });
+        }
+        wheelRotTarget = targetExpr;
+        wheelRotMobIdx = liveRef;
+        wheelRotAxis = axis;
+        wheelRotBaseDeg = getExistingObjectRotDeg(targetExpr, axis);
+        wheelRotAccumDeg = 0.0;
+        pendingLiveRotRad = 0.0;
+      }
+      const prevApplied = wheelRotAccumDeg;
+      const rawTotal = wheelRotBaseDeg + wheelRotAccumDeg + stepDeg;
+      const { deg: snappedTotal, snapped } = snapAngleDeg(rawTotal);
+      wheelRotAccumDeg = snappedTotal - wheelRotBaseDeg;
+      const appliedStepDeg = wheelRotAccumDeg - prevApplied;
+
+      if (wheelRotMobIdx !== null && Math.abs(appliedStepDeg) > 1e-3) {
+        pendingLiveRotAxis = axis;
+        pendingLiveRotRad += (appliedStepDeg * Math.PI) / 180;
+        flushLiveRotatePreview(wheelRotMobIdx, axis);
+      }
+      const coordsEl = bottomDockEl?.querySelector("#vs-hud-coords");
+      if (coordsEl) {
+        coordsEl.textContent = `Rotate ${targetExpr} (${axis}: ${snappedTotal.toFixed(snapped ? 0 : 1)}°${snapped ? (Math.abs(snappedTotal) < 0.05 ? " [snap 0°]" : " [snap]") : ""})`;
+      }
+      if (wheelRotTimer) clearTimeout(wheelRotTimer);
+      wheelRotTimer = setTimeout(() => {
+        const target = wheelRotTarget;
+        const deltaDeg = wheelRotAccumDeg;
+        const commitAxis = wheelRotAxis;
+        wheelRotTarget = null;
+        wheelRotMobIdx = null;
+        wheelRotAccumDeg = 0.0;
+        pendingLiveRotRad = 0.0;
+        wheelRotTimer = 0;
+        if (target && Math.abs(deltaDeg) > 0.05) {
+          applyOp({ op: "set_object_rotation", target, delta_deg: deltaDeg, axis: commitAxis });
+        }
+      }, 420);
+      return;
+    }
+
+    // Shift + Wheel -> Continuous Scaling with magnet at 1.0 (which cancels .scale())
+    const step = delta < 0 ? 1.06 : 1 / 1.06;
+    if (wheelScaleTarget !== targetExpr) {
+      wheelScaleTarget = targetExpr;
+      wheelScaleMobIdx = liveRef;
+      wheelScaleBase = getExistingObjectScale(targetExpr);
+      wheelScaleAccum = 1.0;
+      pendingLiveScale = 1.0;
+    }
+    let nextAccum = Math.max(0.1, Math.min(10.0, wheelScaleAccum * step));
+    let totalScale = wheelScaleBase * nextAccum;
+    let snappedOne = false;
+    if (snapGrid && Math.abs(totalScale - 1.0) <= 0.06) {
+      totalScale = 1.0;
+      nextAccum = 1.0 / wheelScaleBase;
+      snappedOne = true;
+    }
+    const appliedStep = nextAccum / wheelScaleAccum;
+    wheelScaleAccum = nextAccum;
+
+    if (wheelScaleMobIdx !== null && Math.abs(appliedStep - 1.0) > 1e-4) {
+      pendingLiveScale *= appliedStep;
+      flushLiveScalePreview(wheelScaleMobIdx);
+    }
+
+    const gizmoBox = canvasOverlayEl?.querySelector("#vs-gizmo-box");
+    if (gizmoBox) {
+      gizmoBox.style.transform = `scale(${wheelScaleAccum.toFixed(3)})`;
+    }
+    const coordsEl = bottomDockEl?.querySelector("#vs-hud-coords");
+    if (coordsEl) {
+      coordsEl.textContent = `Scale ${targetExpr} ×${totalScale.toFixed(2)}${snappedOne ? " [snap 1×]" : ""}`;
+    }
+
+    if (wheelScaleTimer) clearTimeout(wheelScaleTimer);
+    wheelScaleTimer = setTimeout(() => {
+      const target = wheelScaleTarget;
+      const factor = wheelScaleAccum;
+      wheelScaleTarget = null;
+      wheelScaleMobIdx = null;
+      wheelScaleAccum = 1.0;
+      pendingLiveScale = 1.0;
+      wheelScaleTimer = 0;
+      if (gizmoBox) gizmoBox.style.transform = "";
+      if (target && Math.abs(factor - 1.0) > 0.005) {
+        applyOp({ op: "set_object_scale", target, factor });
+      }
+    }, 420);
+  }
+
+  function onStudioKeyUp(e) {
+    const k = (e.key || "").toLowerCase();
+    if (k === "x" || k === "y" || k === "z") heldAxisKeys.delete(k);
+    if (k === "alt") heldAxisKeys.clear();
+  }
+
+  function onStudioBlur() {
+    heldAxisKeys.clear();
+  }
+
+  function onStudioKeyDown(e) {
+    if (!isActive) return;
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : "";
+    const inEditable = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(e.target?.isContentEditable);
+    if (inEditable) return;
+
+    const mod = e.ctrlKey || e.metaKey;
+    const key = e.key;
+    const lowerKey = key.toLowerCase();
+
+    if (e.altKey && (lowerKey === "x" || lowerKey === "y" || lowerKey === "z")) {
+      heldAxisKeys.add(lowerKey);
+      e.preventDefault();
+      return;
+    }
+
+    if (mod && !e.altKey) {
+      const lower = key.toLowerCase();
+      if (lower === "z" && !e.shiftKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        performUndo();
+        return;
+      }
+      if (lower === "y" || (lower === "z" && e.shiftKey)) {
+        e.preventDefault();
+        e.stopPropagation();
+        performRedo();
+        return;
+      }
+    }
+
+    if (!mod && !e.altKey && (key === "Delete" || key === "Backspace")) {
+      if (selected.type === "object" && selected.id) {
+        e.preventDefault();
+        e.stopPropagation();
+        const target = selected.id;
+        applyOp({ op: "destroy_object", target, remove_references: true }).then((ok) => {
+          if (ok) showToast?.(`Destroyed ${target} (Ctrl+Z to undo)`, 1800);
+        });
+      } else if (selected.type === "step" && selected.id && model?.steps) {
+        const st = model.steps.find(s => s.id === selected.id);
+        if (st) {
+          e.preventDefault();
+          e.stopPropagation();
+          applyOp({ op: "delete_step", lineno: st.lineno, end_lineno: st.end_lineno }).then((ok) => {
+            if (ok) showToast?.("Deleted timeline clip (Ctrl+Z to undo)", 1800);
+          });
+        }
+      }
+    }
+  }
+
+  function renderAll() {
+    if (!isActive) return;
+    renderLeftDock();
+    renderCanvasOverlay();
+    renderRightDock();
+    renderBottomDock();
+  }
+
+  function onCanvasHoverMove(e) {
+    if (!isActive || isDraggingGizmo || dragPayload) {
+      updateHoverBox(null);
+      return;
+    }
+    const rect = canvasEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const u = (e.clientX - rect.left) / rect.width;
+    const v = (e.clientY - rect.top) / rect.height;
+    if (u < 0 || u > 1 || v < 0 || v > 1) {
+      updateHoverBox(null);
+      return;
+    }
+    const hit = hitTestLiveAtUV(u, v);
+    updateHoverBox(hit);
+  }
+
+  function onCanvasClickSelect(e) {
+    if (!isActive || isDraggingGizmo || dragPayload || e.button !== 0) return;
+    if (e.target && e.target.closest && e.target.closest("#vs-gizmo-box")) return;
+    const rect = canvasEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const u = (e.clientX - rect.left) / rect.width;
+    const v = (e.clientY - rect.top) / rect.height;
+    const hit = hitTestLiveAtUV(u, v);
+    if (hit) {
+      selected = { type: "object", id: hit.varName };
+      selectedSubPath = hit.subPath || [];
+      if (inspectorSection === "script") inspectorSection = "style";
+      renderAll();
+    }
+  }
+
+  function onCanvasLeave() {
+    updateHoverBox(null);
+  }
+
+  return {
+    async activate() {
+      isActive = true;
+      installCanvasDropHandlers();
+      syncOverlayRect();
+      if (canvasEl && typeof ResizeObserver !== "undefined" && !canvasResizeObs) {
+        canvasResizeObs = new ResizeObserver(() => {
+          syncOverlayRect();
+          if (isActive) updateGizmoInPlace();
+        });
+        canvasResizeObs.observe(canvasEl);
+      }
+      window.addEventListener("resize", syncOverlayRect);
+      window.addEventListener("keydown", onStudioKeyDown, true);
+      window.addEventListener("keyup", onStudioKeyUp, true);
+      window.addEventListener("blur", onStudioBlur);
+      canvasEl?.addEventListener("pointermove", onCanvasHoverMove);
+      canvasOverlayEl?.addEventListener("pointermove", onCanvasHoverMove);
+      canvasEl?.addEventListener("pointerleave", onCanvasLeave);
+      canvasEl?.addEventListener("click", onCanvasClickSelect);
+      canvasEl?.addEventListener("wheel", onStudioWheel, { passive: false, capture: true });
+      canvasOverlayEl?.addEventListener("wheel", onStudioWheel, { passive: false, capture: true });
+      await refreshModel();
+      startLiveTracking();
+    },
+    deactivate() {
+      isActive = false;
+      dragPayload = null;
+      heldAxisKeys.clear();
+      stopLiveTracking();
+      if (wheelScaleTimer) { clearTimeout(wheelScaleTimer); wheelScaleTimer = 0; }
+      if (wheelRotTimer) { clearTimeout(wheelRotTimer); wheelRotTimer = 0; }
+      wheelScaleTarget = null;
+      wheelScaleAccum = 1.0;
+      wheelRotTarget = null;
+      wheelRotAccumDeg = 0.0;
+      if (canvasResizeObs) {
+        canvasResizeObs.disconnect();
+        canvasResizeObs = null;
+      }
+      window.removeEventListener("resize", syncOverlayRect);
+      window.removeEventListener("keydown", onStudioKeyDown, true);
+      window.removeEventListener("keyup", onStudioKeyUp, true);
+      window.removeEventListener("blur", onStudioBlur);
+      canvasEl?.removeEventListener("pointermove", onCanvasHoverMove);
+      canvasOverlayEl?.removeEventListener("pointermove", onCanvasHoverMove);
+      canvasEl?.removeEventListener("pointerleave", onCanvasLeave);
+      canvasEl?.removeEventListener("click", onCanvasClickSelect);
+      canvasEl?.removeEventListener("wheel", onStudioWheel, { capture: true });
+      canvasOverlayEl?.removeEventListener("wheel", onStudioWheel, { capture: true });
+      if (canvasOverlayEl) canvasOverlayEl.innerHTML = "";
+    },
+    async refresh() {
+      if (isActive) await refreshModel();
+    },
+    async syncAfterRun() {
+      if (!isActive) return;
+      await refreshLiveLayout();
+      renderCanvasOverlay();
+    },
+    setPlayingState,
+    isActive: () => isActive,
+  };
+}

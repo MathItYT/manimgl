@@ -102,6 +102,61 @@ class BrowserWheelTrackingTests(unittest.TestCase):
         self.assertAlmostEqual(args[2], 0.0)
         self.assertAlmostEqual(args[3], -1.0)
 
+    def test_emscripten_dispatch_awaits_result_without_create_task(self):
+        import inspect
+        from collections import deque
+
+        log = []
+
+        class _YieldOnce:
+            def __await__(self):
+                yield
+
+        def _drive(coro):
+            try:
+                while True:
+                    coro.send(None)
+            except StopIteration as stop:
+                return stop.value
+
+        class FakeScene:
+            def __init__(self, win):
+                self.window = win
+                self.timeline = None
+                self.recorder = None
+
+            async def on_key_press(self, key, mods):
+                log.append(("start", key))
+                await _YieldOnce()
+                log.append(("end", key))
+                return key
+
+        win = Window.__new__(Window)
+        win.scene = FakeScene(win)
+        win.pressed_keys = set()
+        win._pending_browser_events = deque()
+        win._draining_browser_events = False
+        win.undrawn_event = False
+
+        with patch("sys.platform", "emscripten"), patch(
+            "asyncio.create_task",
+            side_effect=AssertionError("create_task must not be called"),
+        ):
+            coro = win._dispatch_scene_event("on_key_press", 115, 0)
+            self.assertTrue(inspect.isawaitable(coro))
+            res = _drive(coro)
+            self.assertEqual(res, 115)
+            self.assertEqual(log, [("start", 115), ("end", 115)])
+
+            log.clear()
+            win.on_key_down({"key": "a", "modifiers": ()})
+            win.on_key_down({"key": "b", "modifiers": ()})
+            _drive(win.drain_events_async())
+            self.assertEqual(
+                log,
+                [("start", ord("a")), ("end", ord("a")), ("start", ord("b")), ("end", ord("b"))],
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
