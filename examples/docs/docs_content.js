@@ -24,7 +24,7 @@ export const QUICKSTART_STEPS = [
       <p>Use the left bar to switch between workspace views:</p>
       <ul>
         <li><strong>Files:</strong> the full tree of the project's files and folders.</li>
-        <li><strong>Projects:</strong> create, rename or switch between multiple independent projects.</li>
+        <li><strong>Projects:</strong> create, rename or switch between multiple independent projects, and share them by exporting or importing a <code>.zip</code>.</li>
         <li><strong>Fonts:</strong> built-in font catalog.</li>
         <li><strong>Packages:</strong> install PyPI packages with <code>micropip</code>.</li>
       </ul>
@@ -76,6 +76,7 @@ export const QUICKSTART_STEPS = [
       <p>Control execution from the center group:</p>
       <ul>
         <li><strong>Run:</strong> runs the scene, keeping the current timeline position when you re-run the same scene.</li>
+        <li><strong>Plain scripts:</strong> code with no <code>Scene</code> class also runs, as an ordinary Python script; what it prints appears in the <strong>Output</strong> panel under the canvas.</li>
         <li><strong>Restart:</strong> restarts the scene from second 0.</li>
         <li><strong>Stop:</strong> stops the current playback.</li>
         <li><strong>Scene selector:</strong> if your file defines several classes that inherit from <code>Scene</code>, a dropdown menu appears automatically so you can choose which one to render.</li>
@@ -201,6 +202,13 @@ export const DOCS_SECTIONS = [
         <li><strong>Automatic font registration:</strong> when you upload a <code>.ttf</code>, <code>.otf</code>, <code>.woff</code> or <code>.woff2</code>, the font is registered automatically in Pango/Typst and a notification shows its family name. <strong>Important:</strong> only <strong>static fonts</strong> are supported (separate files for Regular, Bold, Italic, etc.); <strong>variable fonts cannot be loaded</strong> (<code>VariableFont</code> / axes like <code>[wght]</code>, <code>[opsz,wght]</code>).</li>
       </ul>
 
+      <h3>Sharing projects (<code>.zip</code>)</h3>
+      <ul>
+        <li><strong>Export:</strong> in the <strong>Projects</strong> panel, the export button downloads the current project (every file and folder) as a <code>.zip</code>, ready to send to someone else.</li>
+        <li><strong>Import:</strong> the import button opens a <code>.zip</code> and adds its contents as a <strong>new</strong> project, so none of your projects is ever overwritten. It accepts zips exported from the editor and any ordinary <code>.zip</code> of a folder (a single top-level folder is unwrapped automatically).</li>
+        <li>Installed packages are not part of the <code>.zip</code>: they are shared by all projects in your browser, so install them again from the <strong>Packages</strong> panel if needed.</li>
+      </ul>
+
       <h2>2. Smart Assistance in Monaco</h2>
       <ul>
         <li><strong>Dynamic <code>import *</code> autocompletion:</strong> works with any library (ManimGL, the stdlib, packages installed with <code>micropip</code> and your own <code>.py</code> files).</li>
@@ -212,6 +220,14 @@ export const DOCS_SECTIONS = [
       <h2>3. Multiple Scenes in One File</h2>
       <p>When a <code>.py</code> file defines more than one class inheriting from <code>Scene</code>, a dropdown selector appears next to <strong>Run</strong> (ignoring the library's own scenes such as <code>ThreeDScene</code>). Try adding this example:</p>
       <div class="doc-example" data-example-id="example:scenes-multiple"></div>
+
+      <h3>Python scripts without scenes</h3>
+      <p>A file doesn't need a <code>Scene</code> to run. If it defines none, <strong>Run</strong> executes it as a plain Python script: nothing is drawn on the canvas, and everything it prints (<code>print()</code>, <code>sys.stderr</code>) appears in the <strong>Output</strong> panel below the canvas. Scripts can import your project's modules, read and write project files, and use ManimGL objects (for example to measure a <code>Text</code>). <code>if __name__ == "__main__":</code> blocks run as usual, and <code>sys.exit(0)</code> ends the script cleanly.</p>
+      <pre><code class="lang-python">import numpy as np
+
+data = np.random.default_rng(0).normal(size=1000)
+print(f"mean = {data.mean():.3f}, std = {data.std():.3f}")</code></pre>
+      <p>The <strong>Output</strong> panel also shows what scenes print while they play; it is cleared on every run.</p>
 
       <h2>4. Keyboard Shortcuts</h2>
       <table>

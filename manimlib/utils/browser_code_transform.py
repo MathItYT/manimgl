@@ -1182,23 +1182,28 @@ def transform_browser_source(source: str) -> str:
     return ast.unparse(tree)
 
 
-def compile_browser_source(source: str, filename: str = "<editor>"):
+def compile_browser_source(source: str, filename: str = "<editor>", top_level_await: bool = False):
     """
     The same transform, compiled straight from the tree rather than from the code written back
     out of it, so that every line keeps its number in `source`: an error says where it is in
     what was written, and the scene's timeline knows which line each play was called from, see
     manimlib.scene.timeline. The source is kept where tracebacks look for lines.
+
+    With `top_level_await`, module-level code may await (the transform makes `Text(...)` and
+    the like awaited wherever they are, so a plain script outside any Scene needs it). Running
+    such code with `eval(code, namespace)` then gives a coroutine to await.
     """
     import linecache
     tree = ast.parse(source, filename)
     tree = _BrowserTransformer().transform(tree)
     ast.fix_missing_locations(tree)
+    flags = ast.PyCF_ALLOW_TOP_LEVEL_AWAIT if top_level_await else 0
     try:
-        code = compile(tree, filename, "exec")
+        code = compile(tree, filename, "exec", flags=flags)
     except (SyntaxError, TypeError, ValueError):
         # A tree the transform left unfit to compile as it stands: through its text, the
         # lines' numbers being lost
-        code = compile(ast.unparse(tree), filename, "exec")
+        code = compile(ast.unparse(tree), filename, "exec", flags=flags)
     linecache.cache[filename] = (len(source), None, source.splitlines(True), filename)
     return code
 

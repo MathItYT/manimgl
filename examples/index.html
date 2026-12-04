@@ -548,6 +548,83 @@
       box-shadow: none;
     }
 
+    /* --- SCRIPT NOTE (code without a Scene) --- */
+    #canvas-stage { position: relative; }
+    #script-note {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 24px;
+      text-align: center;
+      color: var(--muted);
+      font: 13px/1.5 Inter, system-ui, sans-serif;
+      background: rgba(5, 7, 11, 0.88);
+      border-radius: 8px;
+      pointer-events: none;
+    }
+    #script-note[hidden] { display: none; }
+    #script-note strong { color: var(--text); font-size: 15px; }
+    #script-note span { max-width: 420px; }
+
+    /* --- OUTPUT DRAWER (stdout / stderr) --- */
+    #output-drawer {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      border-top: 1px solid var(--line);
+      background: var(--bg-elevated);
+    }
+    #output-drawer-bar {
+      height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      cursor: pointer;
+      user-select: none;
+      color: var(--muted);
+      font: 600 11px/1 Inter, system-ui, sans-serif;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    #output-drawer-bar:hover { color: var(--text); background: rgba(255, 255, 255, 0.02); }
+    #output-count { color: var(--accent); margin-left: 4px; }
+    .output-drawer-actions { display: flex; align-items: center; gap: 8px; }
+    #output-clear {
+      height: 20px;
+      padding: 0 8px;
+      font: 600 10px/1 Inter, system-ui, sans-serif;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    #output-drawer-body {
+      display: none;
+      flex-direction: column;
+      max-height: 240px;
+      padding: 0 10px 10px;
+    }
+    #output-drawer.open #output-drawer-body { display: flex; }
+    #output-log {
+      margin: 0;
+      min-height: 60px;
+      max-height: 220px;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #080b11;
+      color: #d6deeb;
+      font: 12px/1.5 ui-monospace, monospace;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow: auto;
+    }
+    #output-log:empty::before { content: "Nothing printed yet."; color: var(--muted); }
+    #output-log .stderr { color: #fda4af; }
+
     /* --- COLLAPSIBLE BOTTOM DRAWER (WEB CODE & ERRORS) --- */
     #preview-drawer {
       flex-shrink: 0;
@@ -1680,6 +1757,13 @@
           <button id="project-rename" class="icon-only" title="Rename project">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="11.5,2.5 13.5,4.5 5.5,12.5 3,13 3.5,10.5"/></svg>
           </button>
+          <button id="project-import" class="icon-only" title="Import project from .zip">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10.5V2.5"/><polyline points="5,7.5 8,10.5 11,7.5"/><path d="M2.5 10.5v2.5h11v-2.5"/></svg>
+          </button>
+          <button id="project-export" class="icon-only" title="Export project as .zip">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v8"/><polyline points="5,5.5 8,2.5 11,5.5"/><path d="M2.5 10.5v2.5h11v-2.5"/></svg>
+          </button>
+          <input id="project-import-input" type="file" accept=".zip,application/zip,application/x-zip-compressed" hidden>
           <button id="project-delete" class="icon-only danger" title="Delete project">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="4.5" x2="13" y2="4.5"/><path d="M5.5 4.5V3h5v1.5"/><path d="M4.5 4.5l.7 8.5h5.6l.7-8.5"/></svg>
           </button>
@@ -1755,8 +1839,20 @@
             </button>
           </div>
         </div>
-        <div id="preview"><div id="canvas-stage"><canvas id="manim-canvas" width="1920" height="1080" tabindex="0"></canvas></div></div>
+        <div id="preview"><div id="canvas-stage"><canvas id="manim-canvas" width="1920" height="1080" tabindex="0"></canvas><div id="script-note" hidden><strong>Script finished</strong><span>This code defines no Scene, so it ran as a plain Python script. Its printed output is in the Output panel below.</span></div></div></div>
         <pre id="errors"></pre>
+        <div id="output-drawer">
+          <div id="output-drawer-bar" title="Toggle the output of print() and errors">
+            <span>Output <span id="output-count"></span></span>
+            <span class="output-drawer-actions">
+              <button id="output-clear" class="ghost" type="button" title="Clear output">Clear</button>
+              <span id="output-drawer-chevron">▸</span>
+            </span>
+          </div>
+          <div id="output-drawer-body">
+            <pre id="output-log"></pre>
+          </div>
+        </div>
         <div id="preview-drawer">
           <div id="preview-drawer-bar" title="Toggle generated web code">
             <span>Generated Web Code</span>
@@ -4128,6 +4224,313 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
       setStatus("Project deleted. Opened: " + activeProject.name);
     }
 
+    // ---- Project sharing: .zip export / import (no external dependencies) ----
+    const PROJECT_MANIFEST_NAME = "manimgl-project.json";
+    const ZIP_IGNORED_NAMES = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);
+
+    const CRC32_TABLE = (() => {
+      const table = new Uint32Array(256);
+      for (let n = 0; n < 256; n++) {
+        let c = n;
+        for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+        table[n] = c >>> 0;
+      }
+      return table;
+    })();
+
+    function crc32(bytes) {
+      let crc = 0xFFFFFFFF;
+      for (let i = 0; i < bytes.length; i++) crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+      return (crc ^ 0xFFFFFFFF) >>> 0;
+    }
+
+    async function transformBytes(bytes, stream) {
+      const out = new Response(new Blob([bytes]).stream().pipeThrough(stream));
+      return new Uint8Array(await out.arrayBuffer());
+    }
+
+    function canDeflateRaw() {
+      try {
+        new CompressionStream("deflate-raw");
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function dosDateTime(ms) {
+      const d = new Date(ms || Date.now());
+      const year = Math.max(1980, d.getFullYear());
+      return {
+        time: (d.getHours() << 11) | (d.getMinutes() << 5) | Math.floor(d.getSeconds() / 2),
+        date: ((year - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(),
+      };
+    }
+
+    // entries: [{ path, dir?: boolean, bytes?: Uint8Array, mtime?: number }]
+    async function buildZip(entries) {
+      const encoder = new TextEncoder();
+      const useDeflate = canDeflateRaw();
+      const chunks = [];
+      const central = [];
+      let offset = 0;
+      for (const entry of entries) {
+        const name = entry.dir ? entry.path.replace(/\/?$/, "/") : entry.path;
+        const nameBytes = encoder.encode(name);
+        const raw = entry.dir ? new Uint8Array(0) : entry.bytes;
+        const crc = entry.dir ? 0 : crc32(raw);
+        let method = 0;
+        let data = raw;
+        if (!entry.dir && useDeflate && raw.length > 0) {
+          const compressed = await transformBytes(raw, new CompressionStream("deflate-raw"));
+          if (compressed.length < raw.length) {
+            method = 8;
+            data = compressed;
+          }
+        }
+        if (data.length >= 0xFFFFFFFF || offset >= 0xFFFFFFFF) {
+          throw new Error("The project is too large to export as a .zip (4 GiB limit).");
+        }
+        const { time, date } = dosDateTime(entry.mtime);
+        const local = new DataView(new ArrayBuffer(30));
+        local.setUint32(0, 0x04034B50, true);
+        local.setUint16(4, 20, true);
+        local.setUint16(6, 0x0800, true); // UTF-8 names
+        local.setUint16(8, method, true);
+        local.setUint16(10, time, true);
+        local.setUint16(12, date, true);
+        local.setUint32(14, crc, true);
+        local.setUint32(18, data.length, true);
+        local.setUint32(22, raw.length, true);
+        local.setUint16(26, nameBytes.length, true);
+        local.setUint16(28, 0, true);
+        chunks.push(new Uint8Array(local.buffer), nameBytes, data);
+
+        const cd = new DataView(new ArrayBuffer(46));
+        cd.setUint32(0, 0x02014B50, true);
+        cd.setUint16(4, 0x0314, true); // made by: UNIX, spec 2.0
+        cd.setUint16(6, 20, true);
+        cd.setUint16(8, 0x0800, true);
+        cd.setUint16(10, method, true);
+        cd.setUint16(12, time, true);
+        cd.setUint16(14, date, true);
+        cd.setUint32(16, crc, true);
+        cd.setUint32(20, data.length, true);
+        cd.setUint32(24, raw.length, true);
+        cd.setUint16(28, nameBytes.length, true);
+        cd.setUint32(38, ((entry.dir ? 0o40755 : 0o100644) << 16 | (entry.dir ? 0x10 : 0)) >>> 0, true);
+        cd.setUint32(42, offset, true);
+        central.push(new Uint8Array(cd.buffer), nameBytes);
+        offset += 30 + nameBytes.length + data.length;
+      }
+      const cdSize = central.reduce((n, c) => n + c.length, 0);
+      if (entries.length >= 0xFFFF) throw new Error("The project has too many files to export as a .zip.");
+      const end = new DataView(new ArrayBuffer(22));
+      end.setUint32(0, 0x06054B50, true);
+      end.setUint16(8, entries.length, true);
+      end.setUint16(10, entries.length, true);
+      end.setUint32(12, cdSize, true);
+      end.setUint32(16, offset, true);
+      return new Blob([...chunks, ...central, new Uint8Array(end.buffer)], { type: "application/zip" });
+    }
+
+    // Returns [{ path, dir, bytes }] with normalized, safe relative paths.
+    async function readZip(buffer) {
+      const bytes = new Uint8Array(buffer);
+      const view = new DataView(buffer);
+      let eocd = -1;
+      for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 22 - 0xFFFF); i--) {
+        if (view.getUint32(i, true) === 0x06054B50) { eocd = i; break; }
+      }
+      if (eocd < 0) throw new Error("This file is not a valid .zip archive.");
+      const count = view.getUint16(eocd + 10, true);
+      let ptr = view.getUint32(eocd + 16, true);
+      if (count === 0xFFFF || ptr === 0xFFFFFFFF) throw new Error("ZIP64 archives are not supported.");
+      const utf8 = new TextDecoder("utf-8");
+      const latin = new TextDecoder("latin1");
+      const result = [];
+      for (let i = 0; i < count; i++) {
+        if (ptr + 46 > bytes.length || view.getUint32(ptr, true) !== 0x02014B50) {
+          throw new Error("The .zip archive is corrupt (bad central directory).");
+        }
+        const flags = view.getUint16(ptr + 8, true);
+        const method = view.getUint16(ptr + 10, true);
+        const crc = view.getUint32(ptr + 16, true);
+        const compSize = view.getUint32(ptr + 20, true);
+        const size = view.getUint32(ptr + 24, true);
+        const nameLen = view.getUint16(ptr + 28, true);
+        const extraLen = view.getUint16(ptr + 30, true);
+        const commentLen = view.getUint16(ptr + 32, true);
+        const localOffset = view.getUint32(ptr + 42, true);
+        const nameRaw = bytes.subarray(ptr + 46, ptr + 46 + nameLen);
+        const rawName = (flags & 0x0800 ? utf8 : latin).decode(nameRaw);
+        ptr += 46 + nameLen + extraLen + commentLen;
+
+        if (flags & 0x1) throw new Error("Encrypted .zip archives are not supported.");
+        const isDir = rawName.endsWith("/") || rawName.endsWith("\\");
+        const segments = rawName.replace(/\\/g, "/").split("/").filter(seg => seg && seg !== ".");
+        if (segments.some(seg => seg === "..")) continue; // never write outside the project
+        if (!segments.length) continue;
+        if (segments[0] === "__MACOSX" || ZIP_IGNORED_NAMES.has(segments[segments.length - 1])) continue;
+        const path = segments.join("/");
+        if (isDir) {
+          result.push({ path, dir: true });
+          continue;
+        }
+
+        if (view.getUint32(localOffset, true) !== 0x04034B50) {
+          throw new Error("The .zip archive is corrupt (bad local header).");
+        }
+        const dataStart = localOffset + 30 + view.getUint16(localOffset + 26, true) + view.getUint16(localOffset + 28, true);
+        const data = bytes.subarray(dataStart, dataStart + compSize);
+        let content;
+        if (method === 0) {
+          content = data.slice();
+        } else if (method === 8) {
+          content = await transformBytes(data, new DecompressionStream("deflate-raw"));
+        } else {
+          throw new Error(`"${path}" uses an unsupported compression method (${method}).`);
+        }
+        if (content.length !== size || crc32(content) !== crc) {
+          throw new Error(`"${path}" is corrupt inside the .zip archive.`);
+        }
+        result.push({ path, dir: false, bytes: content });
+      }
+      return result;
+    }
+
+    function safeDownloadName(name) {
+      const clean = String(name || "project")
+        .replace(/[\\/:*?"<>|\u0000-\u001F]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 120);
+      return (clean || "project") + ".zip";
+    }
+
+    async function exportActiveProject() {
+      if (!activeProject) return;
+      await persistActiveProject();
+      const records = await getProjectFiles(activeProject.id);
+      const entries = records
+        .filter(rec => rec && rec.path)
+        .map(rec => ({
+          path: normalizeRelPath(rec.path),
+          dir: rec.kind === "dir",
+          bytes: rec.kind === "dir" ? null : new Uint8Array(rec.bytes || 0),
+          mtime: rec.updatedAt,
+        }))
+        .filter(entry => entry.path && entry.path !== PROJECT_MANIFEST_NAME)
+        .sort((a, b) => a.path.localeCompare(b.path));
+      const manifest = {
+        format: "manimgl-project",
+        version: 1,
+        name: activeProject.name,
+        activeFile: activeProject.activeFile || "main.py",
+        exportedAt: new Date().toISOString(),
+      };
+      entries.unshift({
+        path: PROJECT_MANIFEST_NAME,
+        bytes: new TextEncoder().encode(JSON.stringify(manifest, null, 2) + "\n"),
+      });
+      const blob = await buildZip(entries);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = safeDownloadName(activeProject.name);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      const fileCount = entries.filter(e => !e.dir).length - 1;
+      setStatus(`Project exported: “${activeProject.name}” (${fileCount} file${fileCount === 1 ? "" : "s"}).`);
+    }
+
+    async function importProjectFromZip(file) {
+      if (!file) return;
+      let entries = await readZip(await file.arrayBuffer());
+
+      // Archives made by zipping a folder wrap everything in one top-level directory: strip it.
+      const tops = new Set(entries.map(e => e.path.split("/")[0]));
+      if (tops.size === 1 && !entries.some(e => !e.dir && !e.path.includes("/"))) {
+        const prefix = [...tops][0] + "/";
+        entries = entries
+          .filter(e => e.path !== prefix.slice(0, -1))
+          .map(e => ({ ...e, path: e.path.slice(prefix.length) }))
+          .filter(e => e.path);
+      }
+
+      let manifest = {};
+      const manifestEntry = entries.find(e => !e.dir && e.path === PROJECT_MANIFEST_NAME);
+      if (manifestEntry) {
+        try {
+          manifest = JSON.parse(new TextDecoder().decode(manifestEntry.bytes)) || {};
+        } catch (_) {
+          manifest = {};
+        }
+        entries = entries.filter(e => e !== manifestEntry);
+      }
+
+      const files = entries.filter(e => !e.dir);
+      if (!files.length) throw new Error("The .zip archive contains no files.");
+
+      const defaultName = String(file.name || "").replace(/\.zip$/i, "") || "Imported project";
+      const name = await uiPrompt(
+        "Import project",
+        String(manifest.name || defaultName),
+        `Import ${files.length} file${files.length === 1 ? "" : "s"} as a new project named:`,
+        { confirmText: "Import" }
+      );
+      if (name === null) return;
+
+      if (activeProject) await persistActiveProject();
+      const existingIds = new Set((await getProjects()).map(p => p.id));
+      const id = generateUniqueUserProjectId(existingIds);
+      const filePaths = new Set(files.map(e => e.path));
+      // The file tree shows only folders that have their own record, so create one for
+      // every parent folder too (many .zip tools store files without folder entries).
+      const dirPaths = new Set(entries.filter(e => e.dir).map(e => e.path));
+      for (const entry of files) {
+        for (let dir = parentDir(entry.path); dir; dir = parentDir(dir)) dirPaths.add(dir);
+      }
+      for (const dir of [...dirPaths].sort()) {
+        if (!filePaths.has(dir)) await putProjectFile(id, dir, "dir");
+      }
+      for (const entry of files) {
+        if (!dirPaths.has(entry.path)) await putProjectFile(id, entry.path, "file", entry.bytes);
+      }
+
+      const manifestActive = normalizeRelPath(manifest.activeFile || "");
+      const activeFile = filePaths.has(manifestActive)
+        ? manifestActive
+        : (filePaths.has("main.py")
+          ? "main.py"
+          : (files.find(e => e.path.toLowerCase().endsWith(".py"))?.path || files[0].path));
+      const pyPath = activeFile.toLowerCase().endsWith(".py")
+        ? activeFile
+        : (files.find(e => e.path.toLowerCase().endsWith(".py"))?.path || null);
+      const source = pyPath
+        ? new TextDecoder().decode(files.find(e => e.path === pyPath).bytes)
+        : DEFAULT_SOURCE;
+
+      const project = {
+        id,
+        name: name.trim() || defaultName,
+        source,
+        activeFile,
+        updatedAt: Date.now(),
+      };
+      await saveProject(project);
+      activeProject = project;
+      localStorage.setItem(ACTIVE_PROJECT_KEY, project.id);
+      await loadProjectFiles(project);
+      saveSource(getRunnablePythonInfo().source);
+      await refreshProjects();
+      const msg = `Project imported: “${project.name}” (${files.length} file${files.length === 1 ? "" : "s"}).`;
+      showToast(msg, 4500);
+      setStatus(msg);
+    }
+
     async function initializeProjects() {
       let projects = await getProjects();
       // Ensure every legacy project has a valid non-example ID
@@ -4167,6 +4570,53 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
       loading.style.display = value ? "flex" : "none";
       if (message) loadingBox.textContent = message;
     }
+    // ---- Output panel: what Python prints (stdout / stderr) ----
+    const OUTPUT_MAX_LINES = 5000;
+    const outputDrawer = document.getElementById("output-drawer");
+    const outputLog = document.getElementById("output-log");
+    const outputCount = document.getElementById("output-count");
+    const outputChevron = document.getElementById("output-drawer-chevron");
+    const scriptNote = document.getElementById("script-note");
+    let outputLineCount = 0;
+
+    function setOutputDrawerOpen(open) {
+      outputDrawer.classList.toggle("open", open);
+      outputChevron.textContent = open ? "▾" : "▸";
+      requestAnimationFrame(() => fitCanvas());
+    }
+
+    function openOutputDrawer() {
+      if (!outputDrawer.classList.contains("open")) setOutputDrawerOpen(true);
+    }
+
+    function appendOutput(text, isError = false) {
+      const stick = outputLog.scrollTop + outputLog.clientHeight >= outputLog.scrollHeight - 4;
+      const line = document.createElement("span");
+      if (isError) line.className = "stderr";
+      line.textContent = text + "\n";
+      outputLog.appendChild(line);
+      outputLineCount++;
+      while (outputLog.childNodes.length > OUTPUT_MAX_LINES) outputLog.firstChild.remove();
+      outputCount.textContent = "(" + outputLineCount + ")";
+      if (stick) outputLog.scrollTop = outputLog.scrollHeight;
+    }
+
+    function clearOutput() {
+      outputLog.replaceChildren();
+      outputLineCount = 0;
+      outputCount.textContent = "";
+    }
+
+    function setScriptNote(visible) {
+      scriptNote.hidden = !visible;
+    }
+
+    document.getElementById("output-drawer-bar").addEventListener("click", event => {
+      if (event.target.closest("#output-clear")) return;
+      setOutputDrawerOpen(!outputDrawer.classList.contains("open"));
+    });
+    document.getElementById("output-clear").addEventListener("click", () => clearOutput());
+
     function showError(error) {
       errors.style.display = "block";
       errors.textContent = String(error?.stack || error);
@@ -5099,15 +5549,36 @@ for _mod_name, _mod_obj in list(sys.modules.items()):
         sys.modules.pop(_mod_name, None)
 importlib.invalidate_caches()
 
+import ast as _ast, inspect as _inspect
 try:
     # Compiled from the transformed tree, so that lines keep their numbers in what was
     # written: errors point at the editor's lines, and the timeline at the line of each play
     from manimlib.utils.browser_code_transform import compile_browser_source, install_browser_import_hook
     install_browser_import_hook(${JSON.stringify(ASSET_DIR)})
-    _editor_code = compile_browser_source(${JSON.stringify(source)}, "<editor>")
+    try:
+        # Module-level code may await (the transform awaits Text(...) and the like wherever
+        # they are), which a plain script outside any Scene needs
+        _editor_code = compile_browser_source(${JSON.stringify(source)}, "<editor>", top_level_await=True)
+    except TypeError:
+        # A manimlib from before top_level_await
+        _editor_code = compile_browser_source(${JSON.stringify(source)}, "<editor>")
 except ImportError:
-    _editor_code = ${JSON.stringify(transformed)}
-exec(_editor_code, globals(), globals())
+    _editor_code = compile(${JSON.stringify(transformed)}, "<editor>", "exec", flags=_ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
+
+globals()["__name__"] = "__main__"
+_editor_mode = "scene"
+try:
+    _editor_result = eval(_editor_code, globals(), globals())
+    if _inspect.isawaitable(_editor_result):
+        await _editor_result
+except SystemExit as _exit:
+    # sys.exit() in a script: a clean exit ends the run, any other code is an error
+    if _exit.code not in (None, 0):
+        raise RuntimeError(f"The script exited with status {_exit.code!r}.") from None
+    _editor_mode = "script"
+finally:
+    sys.stdout.flush()
+    sys.stderr.flush()
 
 _candidates = [
     value
@@ -5120,29 +5591,32 @@ _candidates = [
 ]
 
 if not _candidates:
-    raise RuntimeError("The code does not define a class that inherits from Scene.")
+    # No Scene: a plain Python script, which has already run above; nothing to render
+    _editor_mode = "script"
 
-_requested_scene = ${JSON.stringify(targetSceneName)}
-_scene_class = next(
-    (cls for cls in _candidates if cls.__name__ == _requested_scene),
-    _candidates[-1],
-)
+if _editor_mode == "scene":
+    _requested_scene = ${JSON.stringify(targetSceneName)}
+    _scene_class = next(
+        (cls for cls in _candidates if cls.__name__ == _requested_scene),
+        _candidates[-1],
+    )
 
-from js import window
-_canvas_target = window.__manimCanvasElement
-if _canvas_target is None:
-    raise RuntimeError("The canvas element is missing from the page.")
+    from js import window
+    _canvas_target = window.__manimCanvasElement
+    if _canvas_target is None:
+        raise RuntimeError("The canvas element is missing from the page.")
 
-_editor_scene = await run_scene_from_class(
-    _scene_class,
-    _canvas_target,
-    # The page sizes the canvas through its attributes, see fitCanvas
-    size=None,
-    window=_reusable_window,
-    # Only for the same scene as before
-    **(_resume if _resume_from == _scene_class.__name__ else {}),
-)
-_editor_scene_token = ${token}`;
+    _editor_scene = await run_scene_from_class(
+        _scene_class,
+        _canvas_target,
+        # The page sizes the canvas through its attributes, see fitCanvas
+        size=None,
+        window=_reusable_window,
+        # Only for the same scene as before
+        **(_resume if _resume_from == _scene_class.__name__ else {}),
+    )
+    _editor_scene_token = ${token}
+_editor_mode`;
     }
 
     // A run asked for while one is under way, done once it is: the latest asked for only
@@ -5170,13 +5644,22 @@ _editor_scene_token = ${token}`;
         webCode.textContent = transformed;
 
         refreshSceneSelector();
-        setStatus("Preparando renderizado (" + (selectedSceneName || runPath) + ")…");
+        setStatus("Running " + (selectedSceneName || runPath) + "…");
+        clearOutput();
+        setScriptNote(false);
         const runnerCode = buildRunner(transformed, token, source, keepTime, selectedSceneName);
-        await pyodide.runPythonAsync(runnerCode);
-        setStatus("Scene finished.");
+        const mode = String(await pyodide.runPythonAsync(runnerCode));
+        if (mode === "script") {
+          setScriptNote(true);
+          openOutputDrawer();
+          setStatus("Script finished: " + runPath + ".");
+        } else {
+          setStatus("Scene finished.");
+        }
       } catch (error) {
         showError(error);
-        setStatus("Error running the scene.");
+        if (outputLineCount) openOutputDrawer();
+        setStatus("Error running the code.");
       } finally {
         try {
           await syncPyodideFilesBackToProject();
@@ -5464,7 +5947,7 @@ _editor_scene_token = ${token}`;
         const ok = await uiConfirm(
           "Overwrite example project",
           `The example “${example.title}” already exists in your projects. Do you want to overwrite it with the example's original files?`,
-          { confirmText: "Sobrescribir", danger: true }
+          { confirmText: "Overwrite", danger: true }
         );
         if (!ok) return;
       }
@@ -5860,6 +6343,24 @@ _editor_scene_token = ${token}`;
       renameProject().catch(error => {
         console.error("[projects]", error);
         setStatus("Could not rename the project.");
+      });
+    });
+    document.getElementById("project-export").addEventListener("click", () => {
+      exportActiveProject().catch(error => {
+        console.error("[projects]", error);
+        setStatus("Could not export the project: " + String(error?.message || error));
+      });
+    });
+    const projectImportInput = document.getElementById("project-import-input");
+    document.getElementById("project-import").addEventListener("click", () => projectImportInput.click());
+    projectImportInput.addEventListener("change", () => {
+      const file = projectImportInput.files?.[0];
+      projectImportInput.value = "";
+      importProjectFromZip(file).catch(error => {
+        console.error("[projects]", error);
+        const msg = "Could not import the project: " + String(error?.message || error);
+        uiAlert("Import failed", msg);
+        setStatus(msg);
       });
     });
     document.getElementById("project-delete").addEventListener("click", () => {
@@ -6465,6 +6966,8 @@ _editor_scene_token = ${token}`;
         const { loadPyodide } = await import(PYODIDE_URL);
         pyodide = await loadPyodide();
         window.pyodide = pyodide;
+        pyodide.setStdout({ batched: text => { console.log(text); appendOutput(text); } });
+        pyodide.setStderr({ batched: text => { console.warn(text); appendOutput(text, true); } });
         window.transformSource = transformSource;
 
         setStatus("Installing Python dependencies…");
