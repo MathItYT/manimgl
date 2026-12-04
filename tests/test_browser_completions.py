@@ -1,0 +1,299 @@
+import json
+import unittest
+
+from manimlib.utils.browser_completions import (
+    complete_python_source,
+    hover_python_source,
+    signature_help_python_source,
+)
+
+
+def _complete(source: str, line: int | None = None, column: int | None = None) -> dict:
+    lines = source.splitlines()
+    if line is None:
+        line = len(lines)
+    if column is None:
+        column = len(lines[line - 1]) + 1
+    return json.loads(complete_python_source(source, line, column))
+
+
+def _labels(result: dict) -> set[str]:
+    return {item["label"] for item in result["items"]}
+
+
+class BrowserCompletionsTests(unittest.TestCase):
+    def test_star_import_manimlib_exposes_all_symbols(self):
+        source = "from manimlib import *\n"
+        result = _complete(source, line=2, column=1)
+        self.assertEqual(result["mode"], "global")
+        names = _labels(result)
+        # Previously missing from the hardcoded list
+        for expected in ("Typst", "TypstText", "StringMobject", "VideoMobject", "Sprite", "Mesh3D", "CameraPath"):
+            self.assertIn(expected, names)
+        self.assertGreater(len(names), 500)
+
+    def test_star_import_any_library(self):
+        source = "from math import *\nhyp"
+        result = _complete(source)
+        self.assertEqual(result["mode"], "global")
+        names = _labels(result)
+        self.assertIn("hypot", names)
+
+        source2 = "from statistics import *\nstd"
+        result2 = _complete(source2)
+        self.assertIn("stdev", _labels(result2))
+
+    def test_manual_typing_variable_and_param(self):
+        source = """from manimlib import *
+
+class Demo(Scene):
+    def construct(self):
+        x: StringMobject
+        x.
+"""
+        result = _complete(source, line=6, column=11)
+        self.assertEqual(result["mode"], "member")
+        self.assertTrue(result["resolved"])
+        names = _labels(result)
+        self.assertIn("get_string", names)
+        self.assertIn("select_parts", names)
+        self.assertIn("set_color", names)
+
+    def test_manual_typing_param_and_optional_and_qualified(self):
+        source = """import manimlib
+from typing import Optional
+
+def inspect_mob(a: Optional[manimlib.StringMobject], b: manimlib.Typst | None):
+    a.
+"""
+        result = _complete(source, line=5, column=7)
+        self.assertTrue(result["resolved"])
+        names = _labels(result)
+        self.assertIn("get_string", names)
+        self.assertIn("select_parts", names)
+
+        source_b = source.replace("    a.", "    b.")
+        result_b = _complete(source_b, line=5, column=7)
+        self.assertTrue(result_b["resolved"])
+        self.assertIn("get_string", _labels(result_b))
+
+    def test_automatic_typing_from_annotated_return(self):
+        source = """from manimlib import *
+
+def get_fancy_typst(text: str) -> Typst:
+    return Typst(text)
+
+x = get_fancy_typst("x^2")
+x.
+"""
+        result = _complete(source, line=7, column=3)
+        self.assertTrue(result["resolved"])
+        names = _labels(result)
+        self.assertIn("get_string", names)
+        self.assertIn("select_parts", names)
+        self.assertIn("set_color", names)
+
+    def test_automatic_typing_inferred_from_function_body(self):
+        source = """from manimlib import *
+
+def get_fancy_typst(text):
+    t = Typst(text)
+    t.set_color(RED)
+    return t
+
+x = get_fancy_typst("x^2")
+x.
+"""
+        result = _complete(source, line=9, column=3)
+        self.assertTrue(result["resolved"])
+        names = _labels(result)
+        self.assertIn("get_string", names)
+        self.assertIn("select_parts", names)
+        self.assertIn("set_color", names)
+
+    def test_direct_call_and_fluent_chaining(self):
+        source = """from manimlib import *
+
+def get_fancy_typst(text):
+    return Typst(text).set_color(BLUE).scale(1.5)
+
+get_fancy_typst("a").
+"""
+        result = _complete(source, line=6, column=22)
+        self.assertTrue(result["resolved"])
+        names = _labels(result)
+        self.assertIn("get_string", names)
+        self.assertIn("shift", names)
+
+    def test_container_subscript_and_for_loop_inference(self):
+        source = """from manimlib import *
+
+items: list[Typst] = []
+items[0].
+"""
+        result = _complete(source, line=4, column=10)
+        self.assertTrue(result["resolved"])
+        self.assertIn("get_string", _labels(result))
+
+        source_loop = """from manimlib import *
+
+items = [Typst("a"), Typst("b")]
+for item in items:
+    item.
+"""
+        result_loop = _complete(source_loop, line=5, column=10)
+        self.assertTrue(result_loop["resolved"])
+        self.assertIn("get_string", _labels(result_loop))
+
+    def test_user_class_self_and_inheritance(self):
+        source = """from manimlib import *
+
+class CustomScene(Scene):
+    label: Typst
+
+    def helper(self):
+        self.my_text = Text("hi")
+
+    def construct(self):
+        self.label.
+"""
+        result = _complete(source, line=10, column=20)
+        self.assertTrue(result["resolved"])
+        self.assertIn("get_string", _labels(result))
+
+        source_self = source.replace("self.label.", "self.")
+        result_self = _complete(source_self, line=10, column=14)
+        self.assertTrue(result_self["resolved"])
+        names_self = _labels(result_self)
+        self.assertIn("helper", names_self)
+        self.assertIn("my_text", names_self)
+        self.assertIn("label", names_self)
+        self.assertIn("play", names_self)
+        self.assertIn("wait", names_self)
+
+    def test_animate_proxy_completes_mobject_methods(self):
+        source = """from manimlib import *
+
+t = Typst("hello")
+t.animate.
+"""
+        result = _complete(source, line=4, column=11)
+        self.assertTrue(result["resolved"])
+        names = _labels(result)
+        self.assertIn("shift", names)
+        self.assertIn("set_color", names)
+
+    def test_qualified_module_completion(self):
+        source = """import manimlib as ml
+
+x = ml.Typst("hi")
+x.
+"""
+        result = _complete(source, line=4, column=3)
+        self.assertTrue(result["resolved"])
+        self.assertIn("get_string", _labels(result))
+
+        source_mod = """import manimlib as ml
+
+ml.Typ
+"""
+        result_mod = _complete(source_mod, line=3, column=7)
+        self.assertTrue(result_mod["resolved"])
+        self.assertIn("Typst", _labels(result_mod))
+
+    def test_hover_scene_play_method_signature_and_doc(self):
+        source = """from manimlib import *
+
+class Demo(Scene):
+    def construct(self):
+        self.play(FadeOut(Circle()))
+"""
+        # Hover over `play` on line 5 (1-based col 14..17)
+        raw = hover_python_source(source, line=5, column=15)
+        result = json.loads(raw)
+        self.assertIsNotNone(result)
+        self.assertIn("(method) def play(", result["signature"])
+        self.assertIn("run_time", result["signature"])
+        self.assertIn("name", result["signature"])
+        self.assertNotIn("self,", result["signature"])
+        self.assertIn("timeline", result["doc"])
+        self.assertEqual(result["startColumn"], 14)
+        self.assertEqual(result["endColumn"], 18)
+
+    def test_hover_class_variable_and_user_function(self):
+        source = """from manimlib import *
+
+def get_fancy_typst(text: str):
+    \"\"\"Build a fancy Typst mobject.\"\"\"
+    t = Typst(text)
+    return t
+
+x = get_fancy_typst("hi")
+x.set_color(RED)
+"""
+        # Hover over `get_fancy_typst` on line 8
+        fn_hover = json.loads(hover_python_source(source, line=8, column=8))
+        self.assertEqual(fn_hover["signature"], "(function) def get_fancy_typst(text: str) -> Typst")
+        self.assertIn("Build a fancy Typst mobject.", fn_hover["doc"])
+
+        # Hover over `x` on line 9
+        var_hover = json.loads(hover_python_source(source, line=9, column=1))
+        self.assertEqual(var_hover["signature"], "(variable) x: Typst")
+
+        # Hover over `set_color` on line 9
+        meth_hover = json.loads(hover_python_source(source, line=9, column=5))
+        self.assertIn("(method) def set_color(", meth_hover["signature"])
+
+        # Hover over `Typst` class on line 5
+        cls_hover = json.loads(hover_python_source(source, line=5, column=10))
+        self.assertIn("(class) Typst(", cls_hover["signature"])
+
+    def test_signature_help_active_parameter_for_varargs_and_kwargs(self):
+        source = """from manimlib import *
+
+class Demo(Scene):
+    def construct(self):
+        self.play(FadeOut(Circle()), FadeIn(Square()), run_time=2)
+"""
+        # Inside 1st arg -> *proto_animations (index 0)
+        res0 = json.loads(signature_help_python_source(source, line=5, column=20))
+        self.assertIsNotNone(res0)
+        self.assertEqual(res0["activeParameter"], 0)
+        s0, e0 = res0["parameters"][0]["label"]
+        self.assertIn("*proto_animations", res0["label"][s0:e0])
+        self.assertIn("timeline", res0["doc"])
+
+        # Inside 2nd positional arg -> still *proto_animations (index 0)
+        res1 = json.loads(signature_help_python_source(source, line=5, column=40))
+        self.assertEqual(res1["activeParameter"], 0)
+
+        # Inside keyword arg `run_time=2` -> highlights `run_time`
+        res_kw = json.loads(signature_help_python_source(source, line=5, column=65))
+        s_kw, e_kw = res_kw["parameters"][res_kw["activeParameter"]]["label"]
+        self.assertTrue(res_kw["label"][s_kw:e_kw].startswith("run_time"))
+
+    def test_signature_help_positional_user_function(self):
+        source = """from manimlib import *
+
+def move_obj(mob: Mobject, dx: float, dy: float = 0.0) -> Mobject:
+    \"\"\"Move a mobject.\"\"\"
+    return mob
+
+move_obj(Circle(), 1.5, 2.0)
+"""
+        # 2nd arg (dx) -> index 1
+        res = json.loads(signature_help_python_source(source, line=7, column=21))
+        self.assertEqual(res["activeParameter"], 1)
+        s, e = res["parameters"][1]["label"]
+        self.assertEqual(res["label"][s:e], "dx: float")
+        self.assertIn("Move a mobject.", res["doc"])
+
+        # 3rd arg (dy) -> index 2
+        res2 = json.loads(signature_help_python_source(source, line=7, column=26))
+        self.assertEqual(res2["activeParameter"], 2)
+        s2, e2 = res2["parameters"][2]["label"]
+        self.assertEqual(res2["label"][s2:e2], "dy: float = 0.0")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -469,9 +469,10 @@ class AnimatedStreamLines(VGroup):
 
         self.add_updater(lambda m, dt: m.update(dt))
 
-    def update(self, dt: float = 0) -> None:
+    def update(self, dt: float = 0, recurse: bool = True, frame_rate: float | None = None):
         stream_lines = self.stream_lines
         for line in stream_lines:
             line.time += dt
             adjusted_time = max(line.time, 0) % line.anim.run_time
             line.anim.update(adjusted_time / line.anim.run_time)
+        return self

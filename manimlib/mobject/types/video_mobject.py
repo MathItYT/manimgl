@@ -1577,9 +1577,16 @@ class SceneVideoSource(object):
         self.frame_rate = Fraction(self._scene.camera.fps)
         self.path = f"<scene:{self._scene_cls.__name__}>"
 
+        import sys as _sys
+        self._browser_mode: bool = (threading is None) or (_sys.platform == "emscripten")
+        self._browser_task = None
+        self._browser_wake = None
+        self._browser_yield = None
+
         SceneVideoSource._sources.append(self)
-        self._start_worker()
-        self.advance(0.0)
+        if not self._browser_mode:
+            self._start_worker()
+            self.advance(0.0)
 
     def __deepcopy__(self, memo: dict) -> SceneVideoSource:
         return self
@@ -1796,6 +1803,52 @@ class SceneVideoSource(object):
         scene.play = hooked_play
         scene.wait = hooked_wait
         scene.add_sound = hooked_add_sound
+
+        async def hooked_play_async(
+            *proto_animations,
+            run_time: float | None = None,
+            rate_func=None,
+            lag_ratio: float | None = None,
+            **kwargs,
+        ):
+            from manimlib.animation.animation import prepare_animation_async
+            if len(proto_animations) == 0:
+                return
+            animations = [await prepare_animation_async(a) for a in proto_animations]
+            for anim in animations:
+                anim.update_rate_info(run_time, rate_func, lag_ratio)
+            total_run_time = float(run_time or scene.get_run_time(animations))
+            scene.begin_animations(animations)
+            fps = float(scene.camera.fps)
+            if total_run_time <= 0:
+                for anim in animations:
+                    anim.interpolate(1.0)
+                scene.finish_animations(animations)
+                return
+            async for step, current_t in source._browser_time_steps(total_run_time):
+                alpha = min(1.0, current_t / total_run_time)
+                for anim in animations:
+                    anim.update_reference_mobjects(step, frame_rate=fps)
+                    anim.interpolate(alpha)
+                await scene.update_mobjects_async(step)
+                scene.increment_time(step)
+            scene.finish_animations(animations)
+
+        async def hooked_wait_async(
+            duration: float = 1.0,
+            stop_condition=None,
+            **kwargs,
+        ):
+            if duration <= 0:
+                return
+            async for step, _ in source._browser_time_steps(float(duration)):
+                await scene.update_mobjects_async(step)
+                scene.increment_time(step)
+                if stop_condition is not None and stop_condition():
+                    break
+
+        scene.play_async = hooked_play_async
+        scene.wait_async = hooked_wait_async
         scene._scene_video_source = self
         scene._scene_source_interactive_audio = bool(
             self._audio_sink_scene is not None and self._audio_sink_scene.window is not None
@@ -1847,6 +1900,112 @@ class SceneVideoSource(object):
         if thread.is_alive() and threading.current_thread() is not thread:
             thread.join(timeout=1.0)
         self._thread = None
+
+    async def _browser_time_steps(self, duration: float):
+        from manimlib.scene.scene import EndScene
+        if duration <= 0:
+            return
+        current_t = 0.0
+        max_step = 1.0 / max(1.0, float(self._scene.camera.fps))
+        while current_t < duration - 1e-9:
+            while not self._closed and (not self._step_pending or self._dt_budget <= 1e-9):
+                if self._step_pending and self._dt_budget <= 1e-9:
+                    self._step_pending = False
+                    if self._browser_yield is not None:
+                        self._browser_yield.set()
+                self._browser_wake.clear()
+                await self._browser_wake.wait()
+            if self._closed:
+                raise EndScene()
+            step = min(self._dt_budget, duration - current_t, max_step)
+            self._dt_budget -= step
+            current_t += step
+            self._has_non_zero_duration = True
+            yield step, min(current_t, duration)
+
+    async def _run_construct_async(self, scene) -> None:
+        import inspect
+        from manimlib.scene.scene import EndScene
+        try:
+            scene._begin_build()
+            if hasattr(scene, "setup"):
+                setup_res = scene.setup()
+                if inspect.isawaitable(setup_res):
+                    await setup_res
+            res = scene.construct()
+            if inspect.isawaitable(res):
+                await res
+        except EndScene:
+            pass
+        except Exception as exc:
+            self._error = exc
+        finally:
+            self._finished = True
+            self._step_pending = False
+            if self._browser_yield is not None:
+                self._browser_yield.set()
+
+    async def start_browser_async(self) -> None:
+        import asyncio
+        self._finished = False
+        self._error = None
+        self._has_non_zero_duration = False
+        self._browser_wake = asyncio.Event()
+        self._browser_yield = asyncio.Event()
+        self._browser_task = asyncio.create_task(self._run_construct_async(self._scene))
+        await self.advance_async(0.0)
+
+    async def _restart_scene_async(self) -> None:
+        self._finalize_active_audio_run(cutoff_at_sink=True)
+        if self._browser_task is not None and not self._browser_task.done():
+            self._closed = True
+            if self._browser_wake is not None:
+                self._browser_wake.set()
+            try:
+                await self._browser_task
+            except Exception:
+                pass
+        self._closed = False
+        self._dt_budget = 0.0
+        self._step_pending = False
+        self._interactive_animations.clear()
+        self._pending_sound_events.clear()
+        self._scene = self._create_scene()
+        await self.start_browser_async()
+
+    async def advance_async(self, dt: float) -> None:
+        if self._closed or self._paused:
+            return
+        remaining = max(0.0, float(dt))
+        if remaining <= 1e-9 and self._latest_frame is not None:
+            return
+        self._total_time += remaining
+        did_step = False
+        if not self._finished or (self.loop and self._has_non_zero_duration and remaining > 1e-9):
+            while True:
+                if self._finished:
+                    if self.loop and self._has_non_zero_duration and remaining > 1e-9:
+                        await self._restart_scene_async()
+                    else:
+                        break
+                self._dt_budget = remaining
+                self._step_pending = True
+                self._browser_yield.clear()
+                self._browser_wake.set()
+                await self._browser_yield.wait()
+                consumed = remaining - self._dt_budget
+                remaining = self._dt_budget
+                self._dt_budget = 0.0
+                if self._error is not None:
+                    raise self._error
+                if consumed > 1e-9:
+                    did_step = True
+                if remaining <= 1e-9 or (self._finished and not (self.loop and self._has_non_zero_duration)):
+                    break
+        if self._step_interactive_animations(dt):
+            did_step = True
+        if did_step or self._latest_index < 0:
+            self.capture_frame()
 
     def _restart_scene(self) -> None:
         self._finalize_active_audio_run(cutoff_at_sink=True)
@@ -1948,6 +2107,8 @@ class SceneVideoSource(object):
             flush_pending_captures()
 
     def advance(self, dt: float) -> None:
+        if self._browser_mode:
+            return
         if self._closed or self._paused:
             return
 
@@ -2264,6 +2425,15 @@ class SceneVideoSource(object):
         self.flush_sound_events(target_time=target)
 
     def close(self) -> None:
+        self._closed = True
+        if getattr(self, "_browser_wake", None) is not None:
+            self._browser_wake.set()
+        if getattr(self, "_browser_yield", None) is not None:
+            self._browser_yield.set()
+        task = getattr(self, "_browser_task", None)
+        if task is not None and not task.done():
+            task.cancel()
+        self._browser_task = None
         self._stop_worker()
         if getattr(self, "_capture_pending", False):
             from manimlib.camera.camera import PENDING_CAPTURES
@@ -2582,6 +2752,69 @@ class VideoMobject(ImageMobject):
             camera_config=camera_config,
             scene_kwargs=scene_kwargs,
         )
+        mob = cls(
+            source.path,
+            height=height,
+            time=time,
+            loop=loop,
+            playback_speed=playback_speed,
+            flip=flip,
+            mirror=mirror,
+            flip_horizontal=flip_horizontal,
+            flip_vertical=flip_vertical,
+            _scene_source=source,
+            **kwargs,
+        )
+        mob._init_scene_event_listeners()
+        if auto_play:
+            mob.play_from(time)
+        else:
+            source.set_paused(True)
+        return mob
+
+    @classmethod
+    async def from_scene_async(
+        cls,
+        scene,
+        height: float = 4.0,
+        time: float = 0.0,
+        loop: bool = False,
+        playback_speed: float = 1.0,
+        auto_play: bool = True,
+        camera_config: dict | None = None,
+        scene_kwargs: dict | None = None,
+        flip: bool = False,
+        mirror: bool = False,
+        flip_horizontal: bool = False,
+        flip_vertical: bool = False,
+        **kwargs,
+    ) -> Self:
+        """Browser-safe asynchronous counterpart of VideoMobject.from_scene."""
+        import sys as _sys
+        if threading is not None and _sys.platform != "emscripten":
+            return cls.from_scene(
+                scene,
+                height=height,
+                time=time,
+                loop=loop,
+                playback_speed=playback_speed,
+                auto_play=auto_play,
+                camera_config=camera_config,
+                scene_kwargs=scene_kwargs,
+                flip=flip,
+                mirror=mirror,
+                flip_horizontal=flip_horizontal,
+                flip_vertical=flip_vertical,
+                **kwargs,
+            )
+        source = SceneVideoSource(
+            scene,
+            loop=loop,
+            playback_speed=playback_speed,
+            camera_config=camera_config,
+            scene_kwargs=scene_kwargs,
+        )
+        await source.start_browser_async()
         mob = cls(
             source.path,
             height=height,
@@ -3033,6 +3266,8 @@ class VideoMobject(ImageMobject):
         if self.is_scene:
             if abs(scaled_dt) <= 1e-9:
                 return self
+            if getattr(self._scene_source, "_browser_mode", False):
+                return self
             if scaled_dt > 0:
                 self._scene_source.advance(scaled_dt)
             else:
@@ -3125,6 +3360,23 @@ class VideoMobject(ImageMobject):
         self._sync_scene_pause_state()
         return res
 
+    async def increment_time_async(
+        self,
+        dt: float,
+    ):
+        """Browser-safe asynchronous counterpart of increment_time for embedded scenes."""
+        speed = self._playback_speed
+        scaled_dt = dt * speed
+        if self.is_scene:
+            if abs(scaled_dt) <= 1e-9:
+                return self
+            if scaled_dt > 0:
+                await self._scene_source.advance_async(scaled_dt)
+            self.uniforms["frame"] = max(0, self._scene_source.latest_index)
+            self.frames.load(self._scene_source.latest_index)
+            return self
+        return self.increment_time(dt)
+
     def play_from(
         self,
         time: float = 0.0,
@@ -3142,7 +3394,12 @@ class VideoMobject(ImageMobject):
             if abs(time - self.get_time()) > 1e-9:
                 self.set_time(time)
             if self._playback_updater is None:
-                self._playback_updater = lambda mob, dt: mob.increment_time(dt)
+                if getattr(self._scene_source, "_browser_mode", False):
+                    async def _browser_scene_updater(mob, dt):
+                        await mob.increment_time_async(dt)
+                    self._playback_updater = _browser_scene_updater
+                else:
+                    self._playback_updater = lambda mob, dt: mob.increment_time(dt)
             if self._playback_updater in self.get_updaters():
                 super().remove_updater(self._playback_updater)
             self._scene_source.set_paused(False)

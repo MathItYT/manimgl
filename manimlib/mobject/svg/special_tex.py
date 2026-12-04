@@ -38,6 +38,34 @@ class BulletedList(VGroup):
 
         self.arrange(DOWN, buff=buff, aligned_edge=aligned_edge)
 
+    @classmethod
+    async def create(
+        cls,
+        *items: str,
+        buff: float = MED_LARGE_BUFF,
+        aligned_edge: Vect3 = LEFT,
+        numbered: bool = False,
+        **kwargs
+    ) -> BulletedList:
+        import inspect, sys
+        if sys.platform != "emscripten":
+            return cls(*items, buff=buff, aligned_edge=aligned_edge, numbered=numbered, **kwargs)
+        labelled_content = [R"\item " + item for item in items]
+        enum_str = "enumerate" if numbered else "itemize"
+        tex_string = "\n".join([
+            fR"\begin{{{enum_str}}}",
+            *labelled_content,
+            fR"\end{{{enum_str}}}"
+        ])
+        tex_text = TexText.create(tex_string, isolate=labelled_content, **kwargs)
+        if inspect.isawaitable(tex_text):
+            tex_text = await tex_text
+        lines = (tex_text.select_part(part) for part in labelled_content)
+        inst = cls.__new__(cls)
+        VGroup.__init__(inst, *lines)
+        inst.arrange(DOWN, buff=buff, aligned_edge=aligned_edge)
+        return inst
+
     def fade_all_but(self, index: int, opacity: float = 0.25, scale_factor=0.7) -> None:
         max_dot_height = max([item[0].get_height() for item in self.submobjects])
         for i, part in enumerate(self.submobjects):
@@ -57,6 +85,23 @@ class TexTextFromPresetString(TexText):
             **kwargs
         )
 
+    @classmethod
+    async def create(cls, **kwargs) -> TexTextFromPresetString:
+        import inspect, sys
+        if sys.platform != "emscripten":
+            return cls(**kwargs)
+        tex_mob = TexText.create(
+            cls.tex,
+            color=kwargs.pop("color", cls.default_color),
+            **kwargs
+        )
+        if inspect.isawaitable(tex_mob):
+            tex_mob = await tex_mob
+        obj = cls.__new__(cls)
+        obj.__dict__.update(tex_mob.__dict__)
+        obj.set_submobjects(list(tex_mob.submobjects))
+        return obj
+
 
 class Title(TexText):
     def __init__(
@@ -72,6 +117,22 @@ class Title(TexText):
         **kwargs
     ):
         super().__init__(*text_parts, font_size=font_size, **kwargs)
+        self._apply_title_layout(
+            include_underline=include_underline,
+            underline_width=underline_width,
+            match_underline_width_to_text=match_underline_width_to_text,
+            underline_buff=underline_buff,
+            underline_style=underline_style,
+        )
+
+    def _apply_title_layout(
+        self,
+        include_underline: bool = True,
+        underline_width: float = FRAME_WIDTH - 2,
+        match_underline_width_to_text: bool = False,
+        underline_buff: float = SMALL_BUFF,
+        underline_style: dict = dict(stroke_width=2, stroke_color=GREY_C),
+    ) -> None:
         self.to_edge(UP, buff=MED_SMALL_BUFF)
         if include_underline:
             underline = Line(LEFT, RIGHT, **underline_style)
@@ -82,3 +143,42 @@ class Title(TexText):
                 underline.set_width(underline_width)
             self.add(underline)
             self.underline = underline
+
+    @classmethod
+    async def create(
+        cls,
+        *text_parts: str,
+        font_size: int = 72,
+        include_underline: bool = True,
+        underline_width: float = FRAME_WIDTH - 2,
+        match_underline_width_to_text: bool = False,
+        underline_buff: float = SMALL_BUFF,
+        underline_style: dict = dict(stroke_width=2, stroke_color=GREY_C),
+        **kwargs
+    ) -> Title:
+        import inspect, sys
+        if sys.platform != "emscripten":
+            return cls(
+                *text_parts,
+                font_size=font_size,
+                include_underline=include_underline,
+                underline_width=underline_width,
+                match_underline_width_to_text=match_underline_width_to_text,
+                underline_buff=underline_buff,
+                underline_style=underline_style,
+                **kwargs,
+            )
+        tex_mob = TexText.create(*text_parts, font_size=font_size, **kwargs)
+        if inspect.isawaitable(tex_mob):
+            tex_mob = await tex_mob
+        obj = cls.__new__(cls)
+        obj.__dict__.update(tex_mob.__dict__)
+        obj.set_submobjects(list(tex_mob.submobjects))
+        obj._apply_title_layout(
+            include_underline=include_underline,
+            underline_width=underline_width,
+            match_underline_width_to_text=match_underline_width_to_text,
+            underline_buff=underline_buff,
+            underline_style=underline_style,
+        )
+        return obj

@@ -800,11 +800,6 @@
     "url": "./files/160-FiraMono-Regular.ttf"
   },
   {
-    "name": "Inconsolata[wdth,wght].ttf",
-    "fileName": "Inconsolata[wdth,wght].ttf",
-    "url": "./files/161-Inconsolata[wdth,wght].ttf"
-  },
-  {
     "name": "Inconsolata-Black.ttf",
     "fileName": "Inconsolata-Black.ttf",
     "url": "./files/162-Inconsolata-Black.ttf"
@@ -855,191 +850,6 @@
     "url": "./files/171-Ligconsolata-Regular.ttf"
   },
   {
-    "name": "Inter-Italic[opsz,wght].ttf",
-    "fileName": "Inter-Italic[opsz,wght].ttf",
-    "url": "./files/172-Inter-Italic[opsz,wght].ttf"
-  },
-  {
-    "name": "Inter[opsz,wght].ttf",
-    "fileName": "Inter[opsz,wght].ttf",
-    "url": "./files/173-Inter[opsz,wght].ttf"
-  },
-  {
-    "name": "Roboto-Italic[wdth,wght].ttf",
-    "fileName": "Roboto-Italic[wdth,wght].ttf",
-    "url": "./files/174-Roboto-Italic[wdth,wght].ttf"
-  },
-  {
-    "name": "Roboto[wdth,wght].ttf",
-    "fileName": "Roboto[wdth,wght].ttf",
-    "url": "./files/175-Roboto[wdth,wght].ttf"
-  },
-  {
-    "name": "OpenSans-Italic[wdth,wght].ttf",
-    "fileName": "OpenSans-Italic[wdth,wght].ttf",
-    "url": "./files/176-OpenSans-Italic[wdth,wght].ttf"
-  },
-  {
-    "name": "OpenSans[wdth,wght].ttf",
-    "fileName": "OpenSans[wdth,wght].ttf",
-    "url": "./files/177-OpenSans[wdth,wght].ttf"
-  },
-  {
-    "name": "Montserrat-Italic[wght].ttf",
-    "fileName": "Montserrat-Italic[wght].ttf",
-    "url": "./files/178-Montserrat-Italic[wght].ttf"
-  },
-  {
-    "name": "Montserrat[wght].ttf",
-    "fileName": "Montserrat[wght].ttf",
-    "url": "./files/179-Montserrat[wght].ttf"
-  },
-  {
-    "name": "Oswald[wght].ttf",
-    "fileName": "Oswald[wght].ttf",
-    "url": "./files/180-Oswald[wght].ttf"
-  },
-  {
-    "name": "Merriweather-Italic[opsz,wdth,wght].ttf",
-    "fileName": "Merriweather-Italic[opsz,wdth,wght].ttf",
-    "url": "./files/181-Merriweather-Italic[opsz,wdth,wght].ttf"
-  },
-  {
-    "name": "Merriweather[opsz,wdth,wght].ttf",
-    "fileName": "Merriweather[opsz,wdth,wght].ttf",
-    "url": "./files/182-Merriweather[opsz,wdth,wght].ttf"
-  },
-  {
-    "name": "SourceSans3-Italic[wght].ttf",
-    "fileName": "SourceSans3-Italic[wght].ttf",
-    "url": "./files/183-SourceSans3-Italic[wght].ttf"
-  },
-  {
-    "name": "SourceSans3[wght].ttf",
-    "fileName": "SourceSans3[wght].ttf",
-    "url": "./files/184-SourceSans3[wght].ttf"
-  },
-  {
-    "name": "SourceSerif4-Italic[opsz,wght].ttf",
-    "fileName": "SourceSerif4-Italic[opsz,wght].ttf",
-    "url": "./files/185-SourceSerif4-Italic[opsz,wght].ttf"
-  },
-  {
-    "name": "SourceSerif4[opsz,wght].ttf",
-    "fileName": "SourceSerif4[opsz,wght].ttf",
-    "url": "./files/186-SourceSerif4[opsz,wght].ttf"
-  },
-  {
-    "name": "IBMPlexSans-Italic[wdth,wght].ttf",
-    "fileName": "IBMPlexSans-Italic[wdth,wght].ttf",
-    "url": "./files/187-IBMPlexSans-Italic[wdth,wght].ttf"
-  },
-  {
-    "name": "IBMPlexSans[wdth,wght].ttf",
-    "fileName": "IBMPlexSans[wdth,wght].ttf",
-    "url": "./files/188-IBMPlexSans[wdth,wght].ttf"
-  },
-  {
-    "name": "NotoSans-Italic[wdth,wght].ttf",
-    "fileName": "NotoSans-Italic[wdth,wght].ttf",
-    "url": "./files/189-NotoSans-Italic[wdth,wght].ttf"
-  },
-  {
-    "name": "NotoSans[wdth,wght].ttf",
-    "fileName": "NotoSans[wdth,wght].ttf",
-    "url": "./files/190-NotoSans[wdth,wght].ttf"
-  },
-  {
-    "name": "NotoSerif-Italic[wdth,wght].ttf",
-    "fileName": "NotoSerif-Italic[wdth,wght].ttf",
-    "url": "./files/191-NotoSerif-Italic[wdth,wght].ttf"
-  },
-  {
-    "name": "NotoSerif[wdth,wght].ttf",
-    "fileName": "NotoSerif[wdth,wght].ttf",
-    "url": "./files/192-NotoSerif[wdth,wght].ttf"
-  },
-  {
-    "name": "WorkSans-Italic[wght].ttf",
-    "fileName": "WorkSans-Italic[wght].ttf",
-    "url": "./files/193-WorkSans-Italic[wght].ttf"
-  },
-  {
-    "name": "WorkSans[wght].ttf",
-    "fileName": "WorkSans[wght].ttf",
-    "url": "./files/194-WorkSans[wght].ttf"
-  },
-  {
-    "name": "DMSans-Italic[opsz,wght].ttf",
-    "fileName": "DMSans-Italic[opsz,wght].ttf",
-    "url": "./files/195-DMSans-Italic[opsz,wght].ttf"
-  },
-  {
-    "name": "DMSans[opsz,wght].ttf",
-    "fileName": "DMSans[opsz,wght].ttf",
-    "url": "./files/196-DMSans[opsz,wght].ttf"
-  },
-  {
-    "name": "SpaceGrotesk[wght].ttf",
-    "fileName": "SpaceGrotesk[wght].ttf",
-    "url": "./files/197-SpaceGrotesk[wght].ttf"
-  },
-  {
-    "name": "Manrope[wght].ttf",
-    "fileName": "Manrope[wght].ttf",
-    "url": "./files/198-Manrope[wght].ttf"
-  },
-  {
-    "name": "PlusJakartaSans-Italic[wght].ttf",
-    "fileName": "PlusJakartaSans-Italic[wght].ttf",
-    "url": "./files/199-PlusJakartaSans-Italic[wght].ttf"
-  },
-  {
-    "name": "PlusJakartaSans[wght].ttf",
-    "fileName": "PlusJakartaSans[wght].ttf",
-    "url": "./files/200-PlusJakartaSans[wght].ttf"
-  },
-  {
-    "name": "Lexend[wght].ttf",
-    "fileName": "Lexend[wght].ttf",
-    "url": "./files/201-Lexend[wght].ttf"
-  },
-  {
-    "name": "Sora[wght].ttf",
-    "fileName": "Sora[wght].ttf",
-    "url": "./files/202-Sora[wght].ttf"
-  },
-  {
-    "name": "Cabin-Italic[wdth,wght].ttf",
-    "fileName": "Cabin-Italic[wdth,wght].ttf",
-    "url": "./files/203-Cabin-Italic[wdth,wght].ttf"
-  },
-  {
-    "name": "Cabin[wdth,wght].ttf",
-    "fileName": "Cabin[wdth,wght].ttf",
-    "url": "./files/204-Cabin[wdth,wght].ttf"
-  },
-  {
-    "name": "LibreBaskerville-Italic[wght].ttf",
-    "fileName": "LibreBaskerville-Italic[wght].ttf",
-    "url": "./files/205-LibreBaskerville-Italic[wght].ttf"
-  },
-  {
-    "name": "LibreBaskerville[wght].ttf",
-    "fileName": "LibreBaskerville[wght].ttf",
-    "url": "./files/206-LibreBaskerville[wght].ttf"
-  },
-  {
-    "name": "PlayfairDisplay-Italic[wght].ttf",
-    "fileName": "PlayfairDisplay-Italic[wght].ttf",
-    "url": "./files/207-PlayfairDisplay-Italic[wght].ttf"
-  },
-  {
-    "name": "PlayfairDisplay[wght].ttf",
-    "fileName": "PlayfairDisplay[wght].ttf",
-    "url": "./files/208-PlayfairDisplay[wght].ttf"
-  },
-  {
     "name": "AtkinsonHyperlegible-Bold.ttf",
     "fileName": "AtkinsonHyperlegible-Bold.ttf",
     "url": "./files/209-AtkinsonHyperlegible-Bold.ttf"
@@ -1058,156 +868,6 @@
     "name": "AtkinsonHyperlegible-Regular.ttf",
     "fileName": "AtkinsonHyperlegible-Regular.ttf",
     "url": "./files/212-AtkinsonHyperlegible-Regular.ttf"
-  },
-  {
-    "name": "Archivo-Italic[wdth,wght].ttf",
-    "fileName": "Archivo-Italic[wdth,wght].ttf",
-    "url": "./files/213-Archivo-Italic[wdth,wght].ttf"
-  },
-  {
-    "name": "Archivo[wdth,wght].ttf",
-    "fileName": "Archivo[wdth,wght].ttf",
-    "url": "./files/214-Archivo[wdth,wght].ttf"
-  },
-  {
-    "name": "Nunito-Italic[wght].ttf",
-    "fileName": "Nunito-Italic[wght].ttf",
-    "url": "./files/215-Nunito-Italic[wght].ttf"
-  },
-  {
-    "name": "Nunito[wght].ttf",
-    "fileName": "Nunito[wght].ttf",
-    "url": "./files/216-Nunito[wght].ttf"
-  },
-  {
-    "name": "Raleway-Italic[wght].ttf",
-    "fileName": "Raleway-Italic[wght].ttf",
-    "url": "./files/217-Raleway-Italic[wght].ttf"
-  },
-  {
-    "name": "Raleway[wght].ttf",
-    "fileName": "Raleway[wght].ttf",
-    "url": "./files/218-Raleway[wght].ttf"
-  },
-  {
-    "name": "Rubik-Italic[wght].ttf",
-    "fileName": "Rubik-Italic[wght].ttf",
-    "url": "./files/219-Rubik-Italic[wght].ttf"
-  },
-  {
-    "name": "Rubik[wght].ttf",
-    "fileName": "Rubik[wght].ttf",
-    "url": "./files/220-Rubik[wght].ttf"
-  },
-  {
-    "name": "Bitter-Italic[wght].ttf",
-    "fileName": "Bitter-Italic[wght].ttf",
-    "url": "./files/221-Bitter-Italic[wght].ttf"
-  },
-  {
-    "name": "Bitter[wght].ttf",
-    "fileName": "Bitter[wght].ttf",
-    "url": "./files/222-Bitter[wght].ttf"
-  },
-  {
-    "name": "CrimsonPro-Italic[wght].ttf",
-    "fileName": "CrimsonPro-Italic[wght].ttf",
-    "url": "./files/223-CrimsonPro-Italic[wght].ttf"
-  },
-  {
-    "name": "CrimsonPro[wght].ttf",
-    "fileName": "CrimsonPro[wght].ttf",
-    "url": "./files/224-CrimsonPro[wght].ttf"
-  },
-  {
-    "name": "Karla-Italic[wght].ttf",
-    "fileName": "Karla-Italic[wght].ttf",
-    "url": "./files/225-Karla-Italic[wght].ttf"
-  },
-  {
-    "name": "Karla[wght].ttf",
-    "fileName": "Karla[wght].ttf",
-    "url": "./files/226-Karla[wght].ttf"
-  },
-  {
-    "name": "PublicSans-Italic[wght].ttf",
-    "fileName": "PublicSans-Italic[wght].ttf",
-    "url": "./files/227-PublicSans-Italic[wght].ttf"
-  },
-  {
-    "name": "PublicSans[wght].ttf",
-    "fileName": "PublicSans[wght].ttf",
-    "url": "./files/228-PublicSans[wght].ttf"
-  },
-  {
-    "name": "Urbanist-Italic[wght].ttf",
-    "fileName": "Urbanist-Italic[wght].ttf",
-    "url": "./files/229-Urbanist-Italic[wght].ttf"
-  },
-  {
-    "name": "Urbanist[wght].ttf",
-    "fileName": "Urbanist[wght].ttf",
-    "url": "./files/230-Urbanist[wght].ttf"
-  },
-  {
-    "name": "Figtree-Italic[wght].ttf",
-    "fileName": "Figtree-Italic[wght].ttf",
-    "url": "./files/231-Figtree-Italic[wght].ttf"
-  },
-  {
-    "name": "Figtree[wght].ttf",
-    "fileName": "Figtree[wght].ttf",
-    "url": "./files/232-Figtree[wght].ttf"
-  },
-  {
-    "name": "Outfit[wght].ttf",
-    "fileName": "Outfit[wght].ttf",
-    "url": "./files/233-Outfit[wght].ttf"
-  },
-  {
-    "name": "RedHatDisplay-Italic[wght].ttf",
-    "fileName": "RedHatDisplay-Italic[wght].ttf",
-    "url": "./files/234-RedHatDisplay-Italic[wght].ttf"
-  },
-  {
-    "name": "RedHatDisplay[wght].ttf",
-    "fileName": "RedHatDisplay[wght].ttf",
-    "url": "./files/235-RedHatDisplay[wght].ttf"
-  },
-  {
-    "name": "RedHatText-Italic[wght].ttf",
-    "fileName": "RedHatText-Italic[wght].ttf",
-    "url": "./files/236-RedHatText-Italic[wght].ttf"
-  },
-  {
-    "name": "RedHatText[wght].ttf",
-    "fileName": "RedHatText[wght].ttf",
-    "url": "./files/237-RedHatText[wght].ttf"
-  },
-  {
-    "name": "Mulish-Italic[wght].ttf",
-    "fileName": "Mulish-Italic[wght].ttf",
-    "url": "./files/238-Mulish-Italic[wght].ttf"
-  },
-  {
-    "name": "Mulish[wght].ttf",
-    "fileName": "Mulish[wght].ttf",
-    "url": "./files/239-Mulish[wght].ttf"
-  },
-  {
-    "name": "Quicksand[wght].ttf",
-    "fileName": "Quicksand[wght].ttf",
-    "url": "./files/240-Quicksand[wght].ttf"
-  },
-  {
-    "name": "Assistant[wght].ttf",
-    "fileName": "Assistant[wght].ttf",
-    "url": "./files/241-Assistant[wght].ttf"
-  },
-  {
-    "name": "Heebo[wght].ttf",
-    "fileName": "Heebo[wght].ttf",
-    "url": "./files/242-Heebo[wght].ttf"
   },
   {
     "name": "TitilliumWeb-Black.ttf",
@@ -1263,16 +923,6 @@
     "name": "TitilliumWeb-SemiBoldItalic.ttf",
     "fileName": "TitilliumWeb-SemiBoldItalic.ttf",
     "url": "./files/253-TitilliumWeb-SemiBoldItalic.ttf"
-  },
-  {
-    "name": "Asap-Italic[wdth,wght].ttf",
-    "fileName": "Asap-Italic[wdth,wght].ttf",
-    "url": "./files/254-Asap-Italic[wdth,wght].ttf"
-  },
-  {
-    "name": "Asap[wdth,wght].ttf",
-    "fileName": "Asap[wdth,wght].ttf",
-    "url": "./files/255-Asap[wdth,wght].ttf"
   },
   {
     "name": "AsapCondensed-Black.ttf",
@@ -1453,5 +1103,25 @@
     "name": "BarlowSemiCondensed-BlackItalic.ttf",
     "fileName": "BarlowSemiCondensed-BlackItalic.ttf",
     "url": "./files/291-BarlowSemiCondensed-BlackItalic.ttf"
+  },
+  {
+    "name": "Inter-Regular.otf",
+    "fileName": "Inter-Regular.otf",
+    "url": "./files/Inter-Regular.otf"
+  },
+  {
+    "name": "Inter-Bold.otf",
+    "fileName": "Inter-Bold.otf",
+    "url": "./files/Inter-Bold.otf"
+  },
+  {
+    "name": "Inter-Italic.otf",
+    "fileName": "Inter-Italic.otf",
+    "url": "./files/Inter-Italic.otf"
+  },
+  {
+    "name": "Inter-BoldItalic.otf",
+    "fileName": "Inter-BoldItalic.otf",
+    "url": "./files/Inter-BoldItalic.otf"
   }
 ]

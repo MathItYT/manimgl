@@ -140,7 +140,21 @@ class DecimalNumber(VMobject):
             blank.font_size = self.get_font_size()
             cache[" "] = blank
             DecimalNumber._glyph_cache_by_font[font_key] = cache
-        self._glyph_cache = DecimalNumber._glyph_cache_by_font[font_key]
+        cache = DecimalNumber._glyph_cache_by_font[font_key]
+        if self.show_ellipsis and "..." not in cache:
+            from manimlib.mobject.svg.typst_mobject import Typst
+            dots = await Typst.create("...", font_size=self.get_font_size(), **self.text_config)
+            dots.font_size = self.get_font_size()
+            cache["..."] = dots
+        if self.unit is not None and self.unit not in cache:
+            import inspect
+            from manimlib.mobject.svg.tex_mobject import Tex
+            unit_mob = Tex.create(self.unit, font_size=self.get_font_size(), **self.text_config)
+            if inspect.isawaitable(unit_mob):
+                unit_mob = await unit_mob
+            unit_mob.font_size = self.get_font_size()
+            cache[self.unit] = unit_mob
+        self._glyph_cache = cache
         return self._glyph_cache
 
     @classmethod
@@ -153,6 +167,7 @@ class DecimalNumber(VMobject):
         obj = cls(number, _skip_text_render=True, **kwargs)
         await obj.init_glyph_cache_async()
         obj.set_submobjects_from_number(number)
+        obj.init_colors()
         obj.draw_fills_together_if_disjoint()
         return obj
 

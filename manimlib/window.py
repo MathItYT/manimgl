@@ -126,6 +126,7 @@ class Window(object):
             self.configure()
             self._install_browser_pointer_tracking()
             self._install_browser_keyboard_tracking()
+            self._install_browser_wheel_tracking()
         else:
             # Asking about monitors needs glfw started, which creating the canvas would otherwise
             # be what did
@@ -149,16 +150,18 @@ class Window(object):
                     position or self.get_position(monitor, position_string)
                 ))
 
-        for event_type, handler in [
+        event_handlers = [
             ("pointer_move", self.on_pointer_move),
             ("pointer_down", self.on_pointer_down),
             ("pointer_up", self.on_pointer_up),
-            ("wheel", self.on_wheel),
             ("key_down", self.on_key_down),
             ("key_up", self.on_key_up),
             ("resize", self.on_resize),
             ("close", self.on_close),
-        ]:
+        ]
+        if sys.platform != "emscripten":
+            event_handlers.append(("wheel", self.on_wheel))
+        for event_type, handler in event_handlers:
             self.canvas.add_event_handler(handler, event_type)
 
         if scene:
@@ -281,6 +284,50 @@ class Window(object):
         canvas.addEventListener("keyup", self._browser_key_up_proxy)
         canvas.addEventListener("pointerdown", self._browser_canvas_focus_proxy, True)
         canvas.addEventListener("click", self._browser_canvas_focus_proxy, True)
+
+    def _install_browser_wheel_tracking(self) -> None:
+        """Forward wheel events from the browser canvas directly into ManimGL.
+
+        rendercanvas ignores wheel events unless its hidden internal input has
+        DOM focus, which prevents scrolling when the canvas itself (or another
+        element in the editor) holds focus. Listening on the canvas directly
+        keeps on_mouse_scroll working whenever the pointer scrolls over it.
+        """
+        from js import Object, window as js_window
+        from pyodide.ffi import create_proxy, to_js
+
+        canvas = getattr(self.canvas, "_canvas_element", None)
+        if canvas is None:
+            return
+
+        def on_dom_wheel(event):
+            if not getattr(event, "altKey", False):
+                event.preventDefault()
+
+            dpr = float(getattr(js_window, "devicePixelRatio", 1.0) or 1.0)
+            delta_mode = int(getattr(event, "deltaMode", 0) or 0)
+            if delta_mode == 1:
+                scale = 16.0
+            elif delta_mode == 2:
+                scale = 600.0
+            else:
+                scale = 1.0 / dpr
+
+            self.on_wheel({
+                "x": float(getattr(event, "offsetX", 0.0)),
+                "y": float(getattr(event, "offsetY", 0.0)),
+                "dx": float(getattr(event, "deltaX", 0.0)) * scale,
+                "dy": float(getattr(event, "deltaY", 0.0)) * scale,
+                "buttons": (),
+                "modifiers": (),
+            })
+
+        self._browser_wheel_proxy = create_proxy(on_dom_wheel)
+        canvas.addEventListener(
+            "wheel",
+            self._browser_wheel_proxy,
+            to_js({"passive": False}, dict_converter=Object.fromEntries),
+        )
 
     def _install_browser_pointer_tracking(self) -> None:
         """Track viewport pointer coordinates independently of rendercanvas's offsetX/Y."""

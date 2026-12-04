@@ -511,7 +511,80 @@ class Textbox(ControlMobject):
         self.active_anim(self.isActive)
         self.add_key_press_listner(self.on_key_press)
 
+    @classmethod
+    async def create(
+        cls,
+        value: str = "",
+        value_type: np.dtype = np.dtype(object),
+        box_kwargs: dict = {
+            "width": 2.0,
+            "height": 1.0,
+            "fill_color": DEFAULT_MOBJECT_COLOR,
+            "fill_opacity": 1.0,
+        },
+        text_kwargs: dict = {
+            "color": BLUE
+        },
+        text_buff: float = MED_SMALL_BUFF,
+        isInitiallyActive: bool = False,
+        active_color: ManimColor = BLUE,
+        deactive_color: ManimColor = RED,
+        **kwargs
+    ) -> Textbox:
+        import inspect, sys
+        if sys.platform != "emscripten":
+            return cls(
+                value=value,
+                value_type=value_type,
+                box_kwargs=box_kwargs,
+                text_kwargs=text_kwargs,
+                text_buff=text_buff,
+                isInitiallyActive=isInitiallyActive,
+                active_color=active_color,
+                deactive_color=deactive_color,
+                **kwargs,
+            )
+        inst = cls.__new__(cls)
+        inst.value_type = value_type
+        inst.box_kwargs = box_kwargs
+        inst.text_kwargs = text_kwargs
+        inst.text_buff = text_buff
+        inst.isInitiallyActive = isInitiallyActive
+        inst.active_color = active_color
+        inst.deactive_color = deactive_color
+        inst.isActive = inst.isInitiallyActive
+        inst.box = Rectangle(**inst.box_kwargs)
+        inst.box.add_mouse_press_listner(inst.box_on_mouse_press)
+        text = Text.create(value, **inst.text_kwargs)
+        inst.text = await text if inspect.isawaitable(text) else text
+        ControlMobject.__init__(inst, value, inst.box, inst.text, **kwargs)
+        await inst.update_text_async(value)
+        inst.active_anim(inst.isActive)
+        inst.add_key_press_listner(inst.on_key_press)
+        return inst
+
+    async def update_text_async(self, value: str) -> None:
+        import inspect
+        old_text = self.text
+        self.remove(old_text)
+        text = Text.create(value, **self.text_kwargs)
+        text = await text if inspect.isawaitable(text) else text
+        height = text.get_height()
+        if text.get_width() > 0:
+            text.set_width(self.box.get_width() - 2 * self.text_buff)
+            if text.get_height() > height:
+                text.set_height(height)
+        text.add_updater(lambda mob: mob.move_to(self.box))
+        text.fix_in_frame()
+        self.text = text
+        self.add(text)
+
     def set_value_anim(self, value: str) -> None:
+        import sys
+        if sys.platform == "emscripten":
+            import asyncio
+            asyncio.create_task(self.update_text_async(value))
+            return
         self.update_text(value)
 
     def update_text(self, value: str) -> None:
@@ -611,6 +684,66 @@ class ControlPanel(Group):
 
         self.move_panel_and_controls_to_panel_opener()
         self.fix_in_frame()
+
+    @classmethod
+    async def create(
+        cls,
+        *controls: ControlMobject,
+        panel_kwargs: dict = {
+            "width": FRAME_WIDTH / 4,
+            "height": MED_SMALL_BUFF + FRAME_HEIGHT,
+            "fill_color": GREY_C,
+            "fill_opacity": 1.0,
+            "stroke_width": 0.0
+        },
+        opener_kwargs: dict = {
+            "width": FRAME_WIDTH / 8,
+            "height": 0.5,
+            "fill_color": GREY_C,
+            "fill_opacity": 1.0
+        },
+        opener_text_kwargs: dict = {
+            "text": "Control Panel",
+            "font_size": 20
+        },
+        **kwargs
+    ) -> ControlPanel:
+        import inspect, sys
+        if sys.platform != "emscripten":
+            return cls(
+                *controls,
+                panel_kwargs=panel_kwargs,
+                opener_kwargs=opener_kwargs,
+                opener_text_kwargs=opener_text_kwargs,
+                **kwargs,
+            )
+        inst = cls.__new__(cls)
+        inst.panel_kwargs = panel_kwargs
+        inst.opener_kwargs = opener_kwargs
+        inst.opener_text_kwargs = opener_text_kwargs
+
+        inst.panel = Rectangle(**inst.panel_kwargs)
+        inst.panel.to_corner(UP + LEFT, buff=0)
+        inst.panel.shift(inst.panel.get_height() * UP)
+        inst.panel.add_mouse_scroll_listner(inst.panel_on_mouse_scroll)
+
+        inst.panel_opener_rect = Rectangle(**inst.opener_kwargs)
+        text_mob = Text.create(**inst.opener_text_kwargs)
+        inst.panel_info_text = await text_mob if inspect.isawaitable(text_mob) else text_mob
+        inst.panel_info_text.move_to(inst.panel_opener_rect)
+
+        inst.panel_opener = Group(inst.panel_opener_rect, inst.panel_info_text)
+        inst.panel_opener.next_to(inst.panel, DOWN, aligned_edge=DOWN)
+        inst.panel_opener.add_mouse_drag_listner(inst.panel_opener_on_mouse_drag)
+
+        inst.controls = Group(*controls)
+        inst.controls.arrange(DOWN, center=False, aligned_edge=ORIGIN)
+        inst.controls.move_to(inst.panel)
+
+        Group.__init__(inst, inst.panel, inst.panel_opener, inst.controls, **kwargs)
+        inst.move_panel_and_controls_to_panel_opener()
+        inst.fix_in_frame()
+        return inst
 
     def move_panel_and_controls_to_panel_opener(self) -> None:
         self.panel.next_to(

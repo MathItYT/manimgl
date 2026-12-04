@@ -158,6 +158,64 @@ class Speedometer(VMobject):
 
         self.center_offset = self.get_center()
 
+    @classmethod
+    async def create(
+        cls,
+        arc_angle: float = 4 * PI / 3,
+        num_ticks: int = 8,
+        tick_length: float = 0.2,
+        needle_width: float = 0.1,
+        needle_height: float = 0.8,
+        needle_color: ManimColor = YELLOW,
+        **kwargs,
+    ) -> Speedometer:
+        import sys
+        if sys.platform != "emscripten":
+            return cls(
+                arc_angle=arc_angle,
+                num_ticks=num_ticks,
+                tick_length=tick_length,
+                needle_width=needle_width,
+                needle_height=needle_height,
+                needle_color=needle_color,
+                **kwargs,
+            )
+        inst = cls.__new__(cls)
+        VMobject.__init__(inst, **kwargs)
+        inst.arc_angle = arc_angle
+        inst.num_ticks = num_ticks
+        inst.tick_length = tick_length
+        inst.needle_width = needle_width
+        inst.needle_height = needle_height
+        inst.needle_color = needle_color
+
+        start_angle = PI / 2 + arc_angle / 2
+        end_angle = PI / 2 - arc_angle / 2
+        inst.arc = Arc(start_angle=start_angle, angle=-inst.arc_angle)
+        inst.add(inst.arc)
+        tick_angle_range = np.linspace(start_angle, end_angle, num_ticks)
+        for index, angle in enumerate(tick_angle_range):
+            vect = rotate_vector(RIGHT, angle)
+            tick = Line((1 - tick_length) * vect, vect)
+            label = await Integer.create(10 * index)
+            label.set_height(tick_length)
+            label.shift((1 + tick_length) * vect)
+            inst.add(tick, label)
+
+        needle = Polygon(
+            LEFT, UP, RIGHT,
+            stroke_width=0,
+            fill_opacity=1,
+            fill_color=inst.needle_color
+        )
+        needle.stretch_to_fit_width(needle_width)
+        needle.stretch_to_fit_height(needle_height)
+        needle.rotate(start_angle - np.pi / 2, about_point=ORIGIN)
+        inst.add(needle)
+        inst.needle = needle
+        inst.center_offset = inst.get_center()
+        return inst
+
     def get_center(self):
         result = VMobject.get_center(self)
         if hasattr(self, "center_offset"):
@@ -391,6 +449,39 @@ class Bubble(VGroup):
         if pin_point is not None:
             self.pin_to(pin_point)
 
+    @classmethod
+    async def create(
+        cls,
+        content: str | VMobject | None = None,
+        buff: float = 1.0,
+        filler_shape: Tuple[float, float] = (3.0, 2.0),
+        pin_point: Vect3 | None = None,
+        direction: Vect3 = LEFT,
+        add_content: bool = True,
+        fill_color: ManimColor = BLACK,
+        fill_opacity: float = 0.8,
+        stroke_color: ManimColor = WHITE,
+        stroke_width: float = 3.0,
+        **kwargs
+    ) -> Bubble:
+        import inspect, sys
+        if sys.platform == "emscripten" and isinstance(content, str):
+            text_mob = Text.create(content)
+            content = await text_mob if inspect.isawaitable(text_mob) else text_mob
+        return cls(
+            content=content,
+            buff=buff,
+            filler_shape=filler_shape,
+            pin_point=pin_point,
+            direction=direction,
+            add_content=add_content,
+            fill_color=fill_color,
+            fill_opacity=fill_opacity,
+            stroke_color=stroke_color,
+            stroke_width=stroke_width,
+            **kwargs,
+        )
+
     def get_body(self, content: VMobject, direction: Vect3, buff: float) -> VMobject:
         body = SVGMobject(self.file_name)
         if direction[0] > 0:
@@ -450,6 +541,14 @@ class Bubble(VGroup):
         self.add_content(Text(text))
         return self
 
+    async def write_async(self, text):
+        import inspect
+        text_mob = Text.create(text)
+        if inspect.isawaitable(text_mob):
+            text_mob = await text_mob
+        self.add_content(text_mob)
+        return self
+
     def resize_to_content(self, buff=1.0):  # TODO
         self.body.match_points(self.get_body(
             self.content, self.direction, buff
@@ -473,6 +572,29 @@ class SpeechBubble(Bubble):
         self.stem_height_to_bubble_height = stem_height_to_bubble_height
         self.stem_top_x_props = stem_top_x_props
         super().__init__(content, buff, filler_shape, **kwargs)
+
+    @classmethod
+    async def create(
+        cls,
+        content: str | VMobject | None = None,
+        buff: float = MED_SMALL_BUFF,
+        filler_shape: Tuple[float, float] = (2.0, 1.0),
+        stem_height_to_bubble_height: float = 0.5,
+        stem_top_x_props: Tuple[float, float] = (0.2, 0.3),
+        **kwargs
+    ) -> SpeechBubble:
+        import inspect, sys
+        if sys.platform == "emscripten" and isinstance(content, str):
+            text_mob = Text.create(content)
+            content = await text_mob if inspect.isawaitable(text_mob) else text_mob
+        return cls(
+            content=content,
+            buff=buff,
+            filler_shape=filler_shape,
+            stem_height_to_bubble_height=stem_height_to_bubble_height,
+            stem_top_x_props=stem_top_x_props,
+            **kwargs,
+        )
 
     def get_body(self, content: VMobject, direction: Vect3, buff: float) -> VMobject:
         rect = SurroundingRectangle(content, buff=buff)
@@ -511,6 +633,33 @@ class ThoughtBubble(Bubble):
         self.noise_factor = noise_factor
         self.circle_radii = circle_radii
         super().__init__(content, buff, filler_shape, **kwargs)
+
+    @classmethod
+    async def create(
+        cls,
+        content: str | VMobject | None = None,
+        buff: float = SMALL_BUFF,
+        filler_shape: Tuple[float, float] = (2.0, 1.0),
+        bulge_radius: float = 0.35,
+        bulge_overlap: float = 0.25,
+        noise_factor: float = 0.1,
+        circle_radii: list[float] = [0.1, 0.15, 0.2],
+        **kwargs
+    ) -> ThoughtBubble:
+        import inspect, sys
+        if sys.platform == "emscripten" and isinstance(content, str):
+            text_mob = Text.create(content)
+            content = await text_mob if inspect.isawaitable(text_mob) else text_mob
+        return cls(
+            content=content,
+            buff=buff,
+            filler_shape=filler_shape,
+            bulge_radius=bulge_radius,
+            bulge_overlap=bulge_overlap,
+            noise_factor=noise_factor,
+            circle_radii=circle_radii,
+            **kwargs,
+        )
 
     def get_body(self, content: VMobject, direction: Vect3, buff: float) -> VMobject:
         rect = SurroundingRectangle(content, buff)

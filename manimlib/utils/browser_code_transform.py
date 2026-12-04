@@ -4,7 +4,38 @@ import ast
 import copy
 
 SYNC_CREATE_MOBJECTS = {'Text', 'MarkupText', 'Code'}
-ASYNC_CREATE_MOBJECTS = {'Typst', 'TypstText', 'Tex', 'TexText', 'DecimalNumber', 'Integer', 'VideoMobject', 'Sprite'}
+ASYNC_CREATE_MOBJECTS = {
+    'Typst', 'TypstText', 'Tex', 'TexText', 'DecimalNumber', 'Integer',
+    'VideoMobject', 'Sprite',
+    'Brace', 'LineBrace', 'BraceLabel', 'BraceText',
+    'Matrix', 'DecimalMatrix', 'IntegerMatrix', 'TexMatrix', 'MobjectMatrix',
+    'BulletedList', 'TexTextFromPresetString', 'Checkmark', 'Exmark', 'Title',
+    'BarChart', 'Speedometer', 'Bubble', 'SpeechBubble', 'ThoughtBubble',
+    'Slider', 'Textbox', 'ControlPanel',
+}
+
+DIRECT_ASYNC_METHODS = {
+    'add_numbers', 'add_coordinates', 'add_coordinate_labels',
+    'add_axis_labels', 'get_axis_labels',
+    'get_axis_label', 'get_x_axis_label', 'get_y_axis_label',
+    'get_graph_label', 'get_number_mobject',
+    'make_number_changeable', 'swap_entries_for_ellipses',
+    'shift_brace', 'change_label', 'change_brace_label',
+    'add_title',
+    'get_subdivision_braces_and_labels',
+    'get_side_braces_and_labels',
+    'get_top_braces_and_labels',
+    'get_bottom_braces_and_labels',
+    'from_scene',
+}
+
+MAYBE_ASYNC_METHODS = {
+    'get_text', 'get_tex', 'write',
+}
+
+ASYNC_HELPER_FUNCTIONS = {
+    'index_labels': 'index_labels_async',
+}
 
 SYNCHRONOUS_MOBJECT_METHODS = {
     'move_to', 'next_to', 'shift', 'scale', 'rotate', 'align_to', 'to_edge', 'to_corner',
@@ -27,25 +58,177 @@ def _browser_schedule_task(coro_or_val):
     return coro_or_val
 
 
+async def _browser_call_async(obj, method_name: str, *args, **kwargs):
+    async_method = getattr(obj, f'{method_name}_async', None)
+    if async_method is not None:
+        return await async_method(*args, **kwargs)
+    return getattr(obj, method_name)(*args, **kwargs)
+
+
 class _BrowserTransformer(ast.NodeTransformer):
-    def __init__(self):
+    def __init__(self, _visited_files: set[str] | None = None):
         super().__init__()
         self.changed = False
         self.in_await = False
         self.in_lambda = False
         self.in_init = False
         self.used_schedule_helper = False
+        self.used_call_async_helper = False
         self.used_inspect = False
         self.async_create_mobjects = set(ASYNC_CREATE_MOBJECTS)
+        self.sync_create_mobjects = set(SYNC_CREATE_MOBJECTS)
+        self.async_helper_functions = dict(ASYNC_HELPER_FUNCTIONS)
+        self.number_line_names = {'NumberLine', 'UnitInterval'}
+        self.manim_module_aliases = {'manimlib'}
+        self.scene_base_aliases = {'Scene'}
+        self._visited_files = set(_visited_files) if _visited_files else set()
+
+    def _collect_manim_imports(self, tree: ast.AST) -> None:
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name == 'manimlib' or alias.name.startswith('manimlib.'):
+                        if alias.asname:
+                            self.manim_module_aliases.add(alias.asname)
+                        else:
+                            self.manim_module_aliases.add(alias.name.split('.')[0])
+            elif isinstance(node, ast.ImportFrom):
+                if node.module and (node.module == 'manimlib' or node.module.startswith('manimlib.')):
+                    for alias in node.names:
+                        if alias.name == '*':
+                            continue
+                        local_name = alias.asname or alias.name
+                        if alias.name in ASYNC_CREATE_MOBJECTS:
+                            self.async_create_mobjects.add(local_name)
+                        elif alias.name in SYNC_CREATE_MOBJECTS:
+                            self.sync_create_mobjects.add(local_name)
+                        elif alias.name in ASYNC_HELPER_FUNCTIONS:
+                            self.async_helper_functions[local_name] = ASYNC_HELPER_FUNCTIONS[alias.name]
+                        elif alias.name in ('NumberLine', 'UnitInterval'):
+                            self.number_line_names.add(local_name)
+                        elif alias.name == 'Scene' or alias.name.endswith('Scene'):
+                            self.scene_base_aliases.add(local_name)
+                        elif alias.name[:1].islower():
+                            self.manim_module_aliases.add(local_name)
+
+        # Propagate simple module aliases like `ml = manimlib`
+        changed = True
+        while changed:
+            changed = False
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Assign) and self._is_manim_module_expr(node.value):
+                    for target in node.targets:
+                        if isinstance(target, ast.Name) and target.id not in self.manim_module_aliases:
+                            self.manim_module_aliases.add(target.id)
+                            changed = True
+
+    def _resolve_local_module_file(self, mod_name: str) -> str | None:
+        import os
+        if not mod_name or mod_name == 'manimlib' or mod_name.startswith('manimlib.'):
+            return None
+        parts = mod_name.split('.')
+        search_roots = []
+        if os.path.isdir('/assets'):
+            search_roots.append('/assets')
+        cwd = os.getcwd()
+        if cwd and cwd not in search_roots and os.path.isdir(cwd):
+            search_roots.append(cwd)
+        for root in search_roots:
+            candidate = os.path.join(root, *parts) + '.py'
+            if os.path.isfile(candidate):
+                return os.path.abspath(candidate)
+            pkg_init = os.path.join(root, *parts, '__init__.py')
+            if os.path.isfile(pkg_init):
+                return os.path.abspath(pkg_init)
+        return None
+
+    def _discover_local_async_exports(self, tree: ast.AST) -> tuple[set[str], dict[str, set[str]]]:
+        """Inspect local project `.py` modules imported by `tree` to find functions
+        that become `async def` after browser transformation.
+        """
+        imported_async_names: set[str] = set()
+        imported_module_async_funcs: dict[str, set[str]] = {}
+        file_async_cache: dict[str, set[str]] = {}
+
+        def _async_funcs_in_file(filepath: str) -> set[str]:
+            if filepath in file_async_cache:
+                return file_async_cache[filepath]
+            if filepath in self._visited_files:
+                return set()
+            next_visited = set(self._visited_files)
+            next_visited.add(filepath)
+            try:
+                with open(filepath, 'r', encoding='utf-8') as f:
+                    mod_source = f.read()
+                mod_tree = ast.parse(mod_source, filepath)
+                mod_tree = _BrowserTransformer(_visited_files=next_visited).transform(mod_tree)
+                names = {
+                    n.name for n in getattr(mod_tree, 'body', [])
+                    if isinstance(n, ast.AsyncFunctionDef)
+                }
+            except Exception:
+                names = set()
+            file_async_cache[filepath] = names
+            return names
+
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+                filepath = self._resolve_local_module_file(node.module)
+                if not filepath:
+                    continue
+                mod_async = _async_funcs_in_file(filepath)
+                if not mod_async:
+                    continue
+                for alias in node.names:
+                    if alias.name == '*':
+                        imported_async_names.update(mod_async)
+                    elif alias.name in mod_async:
+                        imported_async_names.add(alias.asname or alias.name)
+            elif isinstance(node, ast.Import):
+                for alias in node.names:
+                    filepath = self._resolve_local_module_file(alias.name)
+                    if not filepath:
+                        continue
+                    mod_async = _async_funcs_in_file(filepath)
+                    if not mod_async:
+                        continue
+                    local_alias = alias.asname or alias.name.split('.')[0]
+                    imported_module_async_funcs.setdefault(local_alias, set()).update(mod_async)
+
+        return imported_async_names, imported_module_async_funcs
+
+    def _is_manim_module_expr(self, node: ast.AST) -> bool:
+        if isinstance(node, ast.Name):
+            return node.id in self.manim_module_aliases
+        if isinstance(node, ast.Attribute):
+            return self._is_manim_module_expr(node.value)
+        return False
+
+    def _is_create_mobject_expr(self, node: ast.AST) -> bool:
+        create_names = self.async_create_mobjects | self.sync_create_mobjects
+        if isinstance(node, ast.Name):
+            return node.id in create_names
+        if isinstance(node, ast.Attribute):
+            return node.attr in create_names and self._is_manim_module_expr(node.value)
+        return False
+
+    def _is_number_line_expr(self, node: ast.AST) -> bool:
+        if isinstance(node, ast.Name):
+            return node.id in self.number_line_names
+        if isinstance(node, ast.Attribute):
+            return node.attr in self.number_line_names and self._is_manim_module_expr(node.value)
+        return False
 
     def transform(self, tree: ast.AST) -> ast.AST:
-        # Phase 0: Transform custom mobject subclasses (e.g. LiveNumber(DecimalNumber))
+        self._collect_manim_imports(tree)
+
+        # Phase 0: Transform custom DecimalNumber/Integer subclasses (e.g. LiveNumber(DecimalNumber))
         # into browser-safe classes with def __init__(self, **kwargs): pass and async def create(cls, ...)
         for node in ast.walk(tree):
             if isinstance(node, ast.ClassDef):
                 is_async_subclass = any(
-                    (isinstance(b, ast.Name) and (b.id in self.async_create_mobjects or b.id in ('DecimalNumber', 'Integer'))) or
-                    (isinstance(b, ast.Attribute) and (b.attr in self.async_create_mobjects or b.attr in ('DecimalNumber', 'Integer')))
+                    (isinstance(b, ast.Name) and b.id in ('DecimalNumber', 'Integer')) or
+                    (isinstance(b, ast.Attribute) and b.attr in ('DecimalNumber', 'Integer'))
                     for b in node.bases
                 )
                 if is_async_subclass:
@@ -69,7 +252,8 @@ class _BrowserTransformer(ast.NodeTransformer):
                                 if isinstance(call.func, ast.Attribute) and call.func.attr == '__init__':
                                     if (
                                         (isinstance(call.func.value, ast.Call) and isinstance(call.func.value.func, ast.Name) and call.func.value.func.id == 'super') or
-                                        (isinstance(call.func.value, ast.Name) and call.func.value.id in ('super', 'DecimalNumber', 'Integer'))
+                                        (isinstance(call.func.value, ast.Name) and call.func.value.id in ('super', 'DecimalNumber', 'Integer')) or
+                                        (isinstance(call.func.value, ast.Attribute) and call.func.value.attr in ('DecimalNumber', 'Integer') and self._is_manim_module_expr(call.func.value.value))
                                     ):
                                         is_super_init = True
                                         call.func.value = ast.Call(
@@ -113,12 +297,18 @@ self._glyph_cache = cls._glyph_cache_by_font[font_key]
                                             args=[first_arg],
                                             keywords=[]
                                         ))
+                                        init_colors = ast.Expr(value=ast.Call(
+                                            func=ast.Attribute(value=ast.Name(id='self', ctx=ast.Load()), attr='init_colors', ctx=ast.Load()),
+                                            args=[],
+                                            keywords=[]
+                                        ))
                                         draw_fills = ast.Expr(value=ast.Call(
                                             func=ast.Attribute(value=ast.Name(id='self', ctx=ast.Load()), attr='draw_fills_together_if_disjoint', ctx=ast.Load()),
                                             args=[],
                                             keywords=[]
                                         ))
                                         create_body.append(render)
+                                        create_body.append(init_colors)
                                         create_body.append(draw_fills)
                             if not is_super_init:
                                 create_body.append(stmt)
@@ -204,7 +394,7 @@ def char_to_mob(self, char: str):
                                     fn_node.__class__ = ast.AsyncFunctionDef
 
         # Phase 0.6: Transform construct and setup methods in Scene classes into async
-        scene_class_names = {'Scene'}
+        scene_class_names = set(self.scene_base_aliases)
         changed_scene = True
         while changed_scene:
             changed_scene = False
@@ -233,6 +423,9 @@ def char_to_mob(self, char: str):
         # Phase 1: Transform built-in async primitives (Text.create, play_async, wait_async, etc.)
         tree = self.visit(tree)
 
+        # Discover async functions exported by imported local project modules (e.g. `utils/tarjetas.py`)
+        imported_async_names, imported_module_async_funcs = self._discover_local_async_exports(tree)
+
         # Phase 2: Iteratively find all functions that contain `await` and propagate to their callers
         # until a fixed point is reached.
         while True:
@@ -241,7 +434,7 @@ def char_to_mob(self, char: str):
                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     all_funcs.append(node)
 
-            async_func_names = set()
+            async_func_names = set(imported_async_names)
             newly_marked_async = False
 
             for func in all_funcs:
@@ -282,7 +475,7 @@ def char_to_mob(self, char: str):
                             func_to_class[item] = node
 
             # Classify methods by class type
-            scene_class_names = {'Scene'}
+            scene_class_names = set(self.scene_base_aliases)
             changed_scene = True
             while changed_scene:
                 changed_scene = False
@@ -440,7 +633,9 @@ def char_to_mob(self, char: str):
                                 if func_name in self.async_names and func_name != 'construct':
                                     should_await = True
                         else:
-                            if func_name == 'create' and isinstance(val, ast.Name) and val.id in (transformer.async_create_mobjects | SYNC_CREATE_MOBJECTS):
+                            if func_name == 'create' and transformer._is_create_mobject_expr(val):
+                                should_await = True
+                            elif isinstance(val, ast.Name) and func_name in imported_module_async_funcs.get(val.id, ()):
                                 should_await = True
                             elif func_name in self.non_scene_async_methods:
                                 should_await = True
@@ -539,6 +734,7 @@ def char_to_mob(self, char: str):
 
         # Phase 2.5: Transform calls to variable functions in async functions
         import builtins
+        import importlib
         try:
             import manimlib
             _manim_symbols = set(dir(manimlib))
@@ -551,15 +747,24 @@ def char_to_mob(self, char: str):
             if isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
         }
         imported_names = set()
-        for n in getattr(tree, 'body', []):
+        for n in ast.walk(tree):
             if isinstance(n, ast.Import):
                 for alias in n.names:
-                    imported_names.add(alias.asname or alias.name)
+                    imported_names.add(alias.asname or alias.name.split('.')[0])
             elif isinstance(n, ast.ImportFrom):
-                if n.module == 'manimlib' and any(alias.name == '*' for alias in n.names):
-                    imported_names.update(_manim_symbols)
+                if n.module and any(alias.name == '*' for alias in n.names):
+                    try:
+                        _star_mod = importlib.import_module(n.module)
+                        _star_all = getattr(_star_mod, '__all__', None)
+                        if isinstance(_star_all, (list, tuple, set)) and len(_star_all) > 0:
+                            imported_names.update(x for x in _star_all if isinstance(x, str))
+                        else:
+                            imported_names.update(x for x in dir(_star_mod) if not x.startswith('_'))
+                    except Exception:
+                        pass
                 for alias in n.names:
-                    imported_names.add(alias.asname or alias.name)
+                    if alias.name != '*':
+                        imported_names.add(alias.asname or alias.name)
 
         known_globals = (
             _builtin_names
@@ -568,7 +773,9 @@ def char_to_mob(self, char: str):
             | imported_names
             | {'self', 'super', 'cls'}
             | self.async_create_mobjects
-            | SYNC_CREATE_MOBJECTS
+            | self.sync_create_mobjects
+            | self.number_line_names
+            | self.manim_module_aliases
         )
 
         def is_variable_call(call_node: ast.Call) -> bool:
@@ -745,6 +952,21 @@ def char_to_mob(self, char: str):
                         break
                 tree.body.insert(idx, ast.Import(names=[ast.alias(name='inspect', asname=None)]))
 
+        if self.used_call_async_helper:
+            has_call_helper = any(
+                isinstance(n, ast.AsyncFunctionDef) and n.name == '_browser_call_async'
+                for n in getattr(tree, 'body', [])
+            )
+            if not has_call_helper:
+                call_helper_code = (
+                    "async def _browser_call_async(obj, method_name, *args, **kwargs):\n"
+                    "    async_method = getattr(obj, f'{method_name}_async', None)\n"
+                    "    if async_method is not None:\n"
+                    "        return await async_method(*args, **kwargs)\n"
+                    "    return getattr(obj, method_name)(*args, **kwargs)\n"
+                )
+                tree.body = ast.parse(call_helper_code).body + tree.body
+
         if self.used_schedule_helper:
             has_helper = any(
                 isinstance(n, ast.FunctionDef) and n.name == '_browser_schedule_task'
@@ -798,7 +1020,7 @@ def char_to_mob(self, char: str):
         is_scene_class = any(
             (
                 isinstance(base, ast.Name)
-                and (base.id == 'Scene' or base.id.endswith('Scene'))
+                and (base.id == 'Scene' or base.id.endswith('Scene') or base.id in self.scene_base_aliases)
             )
             or (
                 isinstance(base, ast.Attribute)
@@ -816,7 +1038,6 @@ def char_to_mob(self, char: str):
 
     def visit_Call(self, node):
         node = self.generic_visit(node)
-        name = node.func.id if isinstance(node.func, ast.Name) else None
 
         if self.in_init:
             return node
@@ -825,8 +1046,7 @@ def char_to_mob(self, char: str):
             not self.in_await
             and isinstance(node.func, ast.Attribute)
             and node.func.attr == 'create'
-            and isinstance(node.func.value, ast.Name)
-            and node.func.value.id in (self.async_create_mobjects | SYNC_CREATE_MOBJECTS)
+            and self._is_create_mobject_expr(node.func.value)
         ):
             self.changed = True
             if self.in_lambda:
@@ -837,8 +1057,8 @@ def char_to_mob(self, char: str):
                 )
             return ast.copy_location(ast.Await(node), node)
 
-        if not self.in_await and name in (SYNC_CREATE_MOBJECTS | self.async_create_mobjects):
-            node.func = ast.Attribute(ast.Name(id=name, ctx=ast.Load()), 'create', ast.Load())
+        if not self.in_await and self._is_create_mobject_expr(node.func):
+            node.func = ast.Attribute(node.func, 'create', ast.Load())
             self.changed = True
             if self.in_lambda:
                 self.used_schedule_helper = True
@@ -872,7 +1092,7 @@ def char_to_mob(self, char: str):
                     )
                 return ast.copy_location(ast.Await(node), node)
 
-            if attr in ('add_numbers', 'add_coordinates', 'add_coordinate_labels', 'add_axis_labels', 'get_axis_labels'):
+            if attr in DIRECT_ASYNC_METHODS:
                 node.func.attr = f'{attr}_async'
                 self.changed = True
                 if self.in_lambda:
@@ -883,7 +1103,52 @@ def char_to_mob(self, char: str):
                     )
                 return ast.copy_location(ast.Await(node), node)
 
-        if not self.in_await and name == 'NumberLine':
+            if attr in MAYBE_ASYNC_METHODS:
+                self.changed = True
+                self.used_call_async_helper = True
+                helper_call = ast.copy_location(
+                    ast.Call(
+                        func=ast.Name(id='_browser_call_async', ctx=ast.Load()),
+                        args=[node.func.value, ast.Constant(value=attr), *node.args],
+                        keywords=node.keywords,
+                    ),
+                    node,
+                )
+                if self.in_lambda:
+                    self.used_schedule_helper = True
+                    return ast.copy_location(
+                        ast.Call(func=ast.Name(id='_browser_schedule_task', ctx=ast.Load()), args=[helper_call], keywords=[]),
+                        node
+                    )
+                return ast.copy_location(ast.Await(helper_call), node)
+
+        if not self.in_await:
+            if isinstance(node.func, ast.Name) and node.func.id in self.async_helper_functions:
+                node.func.id = self.async_helper_functions[node.func.id]
+                self.changed = True
+                if self.in_lambda:
+                    self.used_schedule_helper = True
+                    return ast.copy_location(
+                        ast.Call(func=ast.Name(id='_browser_schedule_task', ctx=ast.Load()), args=[node], keywords=[]),
+                        node
+                    )
+                return ast.copy_location(ast.Await(node), node)
+            if (
+                isinstance(node.func, ast.Attribute)
+                and node.func.attr in ASYNC_HELPER_FUNCTIONS
+                and self._is_manim_module_expr(node.func.value)
+            ):
+                node.func.attr = ASYNC_HELPER_FUNCTIONS[node.func.attr]
+                self.changed = True
+                if self.in_lambda:
+                    self.used_schedule_helper = True
+                    return ast.copy_location(
+                        ast.Call(func=ast.Name(id='_browser_schedule_task', ctx=ast.Load()), args=[node], keywords=[]),
+                        node
+                    )
+                return ast.copy_location(ast.Await(node), node)
+
+        if not self.in_await and self._is_number_line_expr(node.func):
             for keyword in node.keywords:
                 if keyword.arg == 'include_numbers' and _is_true_constant(keyword.value):
                     keyword.value = ast.Constant(value=False)
@@ -938,7 +1203,85 @@ def compile_browser_source(source: str, filename: str = "<editor>"):
     return code
 
 
+async def _browser_add_number_line_numbers(line):
+    await line.add_numbers_async(excluding=line.numbers_to_exclude)
+    return line
+
+
+class _BrowserAssetsLoader:
+    """Loads local `.py` modules under `/assets` through `compile_browser_source`."""
+
+    def __init__(self, fullname: str, origin: str):
+        self.fullname = fullname
+        self.origin = origin
+
+    def create_module(self, spec):
+        return None
+
+    def exec_module(self, module):
+        with open(self.origin, "r", encoding="utf-8") as f:
+            source = f.read()
+        module.__dict__.setdefault("_browser_schedule_task", _browser_schedule_task)
+        module.__dict__.setdefault("_browser_call_async", _browser_call_async)
+        module.__dict__.setdefault("_browser_add_number_line_numbers", _browser_add_number_line_numbers)
+        code = compile_browser_source(source, self.origin)
+        exec(code, module.__dict__, module.__dict__)
+
+
+class _BrowserAssetsFinder:
+    """MetaPathFinder that transforms local project `.py` files on import in Pyodide."""
+
+    def __init__(self, root_dir: str = "/assets"):
+        import os
+        self.root_dir = os.path.abspath(root_dir)
+
+    def find_spec(self, fullname: str, path=None, target=None):
+        import importlib.machinery
+        import os
+
+        if not fullname or fullname == "manimlib" or fullname.startswith("manimlib."):
+            return None
+        if not os.path.isdir(self.root_dir):
+            return None
+
+        parts = fullname.split(".")
+        py_file = os.path.join(self.root_dir, *parts) + ".py"
+        if os.path.isfile(py_file):
+            loader = _BrowserAssetsLoader(fullname, py_file)
+            return importlib.machinery.ModuleSpec(fullname, loader, origin=py_file)
+
+        pkg_dir = os.path.join(self.root_dir, *parts)
+        if os.path.isdir(pkg_dir):
+            pkg_init = os.path.join(pkg_dir, "__init__.py")
+            if os.path.isfile(pkg_init):
+                loader = _BrowserAssetsLoader(fullname, pkg_init)
+                spec = importlib.machinery.ModuleSpec(fullname, loader, origin=pkg_init, is_package=True)
+                spec.submodule_search_locations = [pkg_dir]
+                return spec
+            # Namespace package (directory without __init__.py, e.g. `utils/tarjetas.py`)
+            spec = importlib.machinery.ModuleSpec(fullname, None, is_package=True)
+            spec.submodule_search_locations = [pkg_dir]
+            return spec
+
+        return None
+
+
+def install_browser_import_hook(root_dir: str = "/assets") -> None:
+    """Ensure local project modules under `root_dir` are browser-transformed when imported."""
+    import os
+    import sys
+
+    abs_root = os.path.abspath(root_dir)
+    for finder in sys.meta_path:
+        if isinstance(finder, _BrowserAssetsFinder) and finder.root_dir == abs_root:
+            return
+    sys.meta_path.insert(0, _BrowserAssetsFinder(abs_root))
+
+
 __all__ = [
-    'SYNC_CREATE_MOBJECTS', 'ASYNC_CREATE_MOBJECTS', '_browser_schedule_task',
-    'transform_browser_source', 'compile_browser_source',
+    'SYNC_CREATE_MOBJECTS', 'ASYNC_CREATE_MOBJECTS', 'DIRECT_ASYNC_METHODS',
+    'MAYBE_ASYNC_METHODS', 'ASYNC_HELPER_FUNCTIONS', '_browser_schedule_task',
+    '_browser_call_async', '_browser_add_number_line_numbers',
+    'install_browser_import_hook', 'transform_browser_source',
+    'compile_browser_source',
 ]

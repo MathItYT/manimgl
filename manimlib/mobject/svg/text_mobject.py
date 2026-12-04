@@ -149,8 +149,7 @@ async def markup_to_svg_pyodide_async(
 
 _BROWSER_EMPTY_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" '
-    'viewBox="0 0 1 1"><path d="M0,0 L1,1" fill="none" '
-    'stroke="none"/></svg>'
+    'viewBox="0 0 1 1"/>'
 )
 _browser_text_scale_factor: float | None = None
 

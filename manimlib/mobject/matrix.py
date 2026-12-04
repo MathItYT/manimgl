@@ -73,6 +73,58 @@ class Matrix(VMobject):
         # Draw fills together
         self.draw_fills_together_if_disjoint()
 
+    @classmethod
+    async def create(
+        cls,
+        matrix: GenericMatrixType,
+        v_buff: float = 0.5,
+        h_buff: float = 0.5,
+        bracket_h_buff: float = 0.2,
+        bracket_v_buff: float = 0.25,
+        height: float | None = None,
+        element_config: dict = dict(),
+        element_alignment_corner: Vect3 = DOWN,
+        ellipses_row: Optional[int] = None,
+        ellipses_col: Optional[int] = None,
+    ) -> Matrix:
+        import sys
+        if sys.platform != "emscripten":
+            return cls(
+                matrix,
+                v_buff=v_buff,
+                h_buff=h_buff,
+                bracket_h_buff=bracket_h_buff,
+                bracket_v_buff=bracket_v_buff,
+                height=height,
+                element_config=element_config,
+                element_alignment_corner=element_alignment_corner,
+                ellipses_row=ellipses_row,
+                ellipses_col=ellipses_col,
+            )
+        inst = cls.__new__(cls)
+        VMobject.__init__(inst)
+        inst.mob_matrix = await inst.create_mobject_matrix_async(
+            matrix, v_buff, h_buff, element_alignment_corner,
+            **element_config
+        )
+        n_cols = len(inst.mob_matrix[0])
+        inst.elements = [elem for row in inst.mob_matrix for elem in row]
+        inst.columns = VGroup(*(
+            VGroup(*(row[i] for row in inst.mob_matrix))
+            for i in range(n_cols)
+        ))
+        inst.rows = VGroup(*(VGroup(*row) for row in inst.mob_matrix))
+        if height is not None:
+            inst.rows.set_height(height - 2 * bracket_v_buff)
+        inst.brackets = await inst.create_brackets_async(inst.rows, bracket_v_buff, bracket_h_buff)
+        inst.ellipses = []
+        inst.add(*inst.elements)
+        inst.add(*inst.brackets)
+        inst.center()
+        await inst.swap_entries_for_ellipses_async(ellipses_row, ellipses_col)
+        inst.draw_fills_together_if_disjoint()
+        return inst
+
     def copy(self, deep: bool = False):
         result = super().copy(deep)
         self_family = self.get_family()
@@ -125,6 +177,55 @@ class Matrix(VMobject):
             *len(rows) * [R"\quad \\"],
             R"\end{array}\right]",
         )))
+        brackets.set_height(rows.get_height() + v_buff)
+        l_bracket = brackets[:len(brackets) // 2]
+        r_bracket = brackets[len(brackets) // 2:]
+        l_bracket.next_to(rows, LEFT, h_buff)
+        r_bracket.next_to(rows, RIGHT, h_buff)
+        return VGroup(l_bracket, r_bracket)
+
+    async def create_mobject_matrix_async(
+        self,
+        matrix: GenericMatrixType,
+        v_buff: float,
+        h_buff: float,
+        aligned_corner: Vect3,
+        **element_config
+    ) -> VMobjectMatrixType:
+        mob_matrix = []
+        for row in matrix:
+            mob_row = []
+            for element in row:
+                mob_row.append(await self.element_to_mobject_async(element, **element_config))
+            mob_matrix.append(mob_row)
+        max_width = max(elem.get_width() for row in mob_matrix for elem in row)
+        max_height = max(elem.get_height() for row in mob_matrix for elem in row)
+        x_step = (max_width + h_buff) * RIGHT
+        y_step = (max_height + v_buff) * DOWN
+        for i, row in enumerate(mob_matrix):
+            for j, elem in enumerate(row):
+                elem.move_to(i * y_step + j * x_step, aligned_corner)
+        return mob_matrix
+
+    async def element_to_mobject_async(self, element, **config) -> VMobject:
+        import inspect
+        if isinstance(element, VMobject):
+            return element
+        elif isinstance(element, float | complex):
+            return await DecimalNumber.create(element, **config)
+        else:
+            res = Tex.create(str(element), **config)
+            return await res if inspect.isawaitable(res) else res
+
+    async def create_brackets_async(self, rows, v_buff: float, h_buff: float) -> VGroup:
+        import inspect
+        brackets = Tex.create("".join((
+            R"\left[\begin{array}{c}",
+            *len(rows) * [R"\quad \\"],
+            R"\end{array}\right]",
+        )))
+        if inspect.isawaitable(brackets):
+            brackets = await brackets
         brackets.set_height(rows.get_height() + v_buff)
         l_bracket = brackets[:len(brackets) // 2]
         r_bracket = brackets[len(brackets) // 2:]
@@ -202,6 +303,44 @@ class Matrix(VMobject):
             rows[row_index][col_index].rotate(-45 * DEG)
         return self
 
+    async def swap_entries_for_ellipses_async(
+        self,
+        row_index: Optional[int] = None,
+        col_index: Optional[int] = None,
+        height_ratio: float = 0.65,
+        width_ratio: float = 0.4
+    ):
+        import inspect
+        rows = self.get_rows()
+        cols = self.get_columns()
+
+        avg_row_height = rows.get_height() / len(rows)
+        vdots_height = height_ratio * avg_row_height
+
+        avg_col_width = cols.get_width() / len(cols)
+        hdots_width = width_ratio * avg_col_width
+
+        use_vdots = row_index is not None and -len(rows) <= row_index < len(rows)
+        use_hdots = col_index is not None and -len(cols) <= col_index < len(cols)
+
+        if use_vdots:
+            for column in cols:
+                dots = Tex.create(R"\vdots")
+                if inspect.isawaitable(dots):
+                    dots = await dots
+                dots.set_height(vdots_height)
+                self.swap_entry_for_dots(column[row_index], dots)
+        if use_hdots:
+            for row in rows:
+                dots = Tex.create(R"\hdots")
+                if inspect.isawaitable(dots):
+                    dots = await dots
+                dots.set_width(hdots_width)
+                self.swap_entry_for_dots(row[col_index], dots)
+        if use_vdots and use_hdots:
+            rows[row_index][col_index].rotate(-45 * DEG)
+        return self
+
     def get_mob_matrix(self) -> VMobjectMatrixType:
         return self.mob_matrix
 
@@ -236,6 +375,29 @@ class DecimalMatrix(Matrix):
     def element_to_mobject(self, element, **decimal_config) -> DecimalNumber:
         return DecimalNumber(element, **decimal_config)
 
+    async def element_to_mobject_async(self, element, **decimal_config) -> DecimalNumber:
+        return await DecimalNumber.create(element, **decimal_config)
+
+    @classmethod
+    async def create(
+        cls,
+        matrix: FloatMatrixType,
+        num_decimal_places: int = 2,
+        decimal_config: dict = dict(),
+        **config
+    ) -> DecimalMatrix:
+        inst = await Matrix.create.__func__(
+            cls,
+            matrix,
+            element_config=dict(
+                num_decimal_places=num_decimal_places,
+                **decimal_config
+            ),
+            **config
+        )
+        inst.float_matrix = matrix
+        return inst
+
 
 class IntegerMatrix(DecimalMatrix):
     def __init__(
@@ -246,6 +408,16 @@ class IntegerMatrix(DecimalMatrix):
         **config
     ):
         super().__init__(matrix, num_decimal_places, decimal_config, **config)
+
+    @classmethod
+    async def create(
+        cls,
+        matrix: FloatMatrixType,
+        num_decimal_places: int = 0,
+        decimal_config: dict = dict(),
+        **config
+    ) -> IntegerMatrix:
+        return await super().create(matrix, num_decimal_places, decimal_config, **config)
 
 
 class TexMatrix(Matrix):
@@ -260,6 +432,15 @@ class TexMatrix(Matrix):
             element_config=tex_config,
             **config
         )
+
+    @classmethod
+    async def create(
+        cls,
+        matrix: StringMatrixType,
+        tex_config: dict = dict(),
+        **config,
+    ) -> TexMatrix:
+        return await super().create(matrix, element_config=tex_config, **config)
 
 
 class MobjectMatrix(Matrix):
@@ -292,5 +473,37 @@ class MobjectMatrix(Matrix):
         )
         super().__init__(mob_matrix,  **config)
 
+    @classmethod
+    async def create(
+        cls,
+        group: VGroup,
+        n_rows: int | None = None,
+        n_cols: int | None = None,
+        height: float = 4.0,
+        element_alignment_corner=ORIGIN,
+        **config,
+    ) -> MobjectMatrix:
+        n_mobs = len(group)
+        if n_rows is None:
+            n_rows = int(np.sqrt(n_mobs)) if n_cols is None else n_mobs // n_cols
+        if n_cols is None:
+            n_cols = n_mobs // n_rows
+
+        if len(group) < n_rows * n_cols:
+            raise Exception("Input to MobjectMatrix must have at least n_rows * n_cols entries")
+
+        mob_matrix = [
+            [group[n * n_cols + k] for k in range(n_cols)]
+            for n in range(n_rows)
+        ]
+        config.update(
+            height=height,
+            element_alignment_corner=element_alignment_corner,
+        )
+        return await super().create(mob_matrix, **config)
+
     def element_to_mobject(self, element: VMobject, **config) -> VMobject:
+        return element
+
+    async def element_to_mobject_async(self, element: VMobject, **config) -> VMobject:
         return element

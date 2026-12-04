@@ -218,6 +218,178 @@ class DummyScene(Scene):
         self.assertEqual(scene.lives[1].val, 20)
         self.assertTrue(scene.waited)
 
+    def test_import_manimlib_qualified_mobjects_transformed(self):
+        source = """
+import manimlib
+
+class MyScene(manimlib.Scene):
+    def make_label(self):
+        return manimlib.Typst("x^2")
+
+    def construct(self):
+        title = manimlib.Text("Hello")
+        formula = self.make_label()
+        explicit = manimlib.Typst.create("y^2")
+        line = manimlib.NumberLine(include_numbers=True)
+        self.play(manimlib.Write(title))
+        self.wait(1)
+"""
+        transformed = transform_browser_source(source)
+        compile(transformed, "<string>", "exec")
+        self.assertIn("async def make_label(self):", transformed)
+        self.assertIn("return await manimlib.Typst.create('x^2')", transformed)
+        self.assertIn("async def construct(self):", transformed)
+        self.assertIn("title = await manimlib.Text.create('Hello')", transformed)
+        self.assertIn("formula = await self.make_label()", transformed)
+        self.assertIn("explicit = await manimlib.Typst.create('y^2')", transformed)
+        self.assertIn(
+            "line = await _browser_add_number_line_numbers(manimlib.NumberLine(include_numbers=False))",
+            transformed,
+        )
+        self.assertIn("await self.play_async(manimlib.Write(title))", transformed)
+        self.assertIn("await self.wait_async(1)", transformed)
+
+    def test_import_manimlib_aliases_and_submodules(self):
+        source = """
+import manimlib as ml
+import manimlib.mobject.svg.typst_mobject as tm
+from manimlib import Typst as MyTypst, NumberLine as NL, Scene as Base
+
+class Demo(Base):
+    def construct(self):
+        a = ml.Typst("a")
+        b = tm.Typst("b")
+        c = MyTypst("c")
+        d = ml.mobject.svg.typst_mobject.Typst("d")
+        e = NL(include_numbers=True)
+        other = unrelated.Typst("keep")
+"""
+        transformed = transform_browser_source(source)
+        compile(transformed, "<string>", "exec")
+        self.assertIn("async def construct(self):", transformed)
+        self.assertIn("a = await ml.Typst.create('a')", transformed)
+        self.assertIn("b = await tm.Typst.create('b')", transformed)
+        self.assertIn("c = await MyTypst.create('c')", transformed)
+        self.assertIn("d = await ml.mobject.svg.typst_mobject.Typst.create('d')", transformed)
+        self.assertIn(
+            "e = await _browser_add_number_line_numbers(NL(include_numbers=False))",
+            transformed,
+        )
+        self.assertIn("other = unrelated.Typst('keep')", transformed)
+        self.assertNotIn("unrelated.Typst.create", transformed)
+
+    def test_local_imported_module_transformed_and_awaited(self):
+        import importlib
+        import os
+        import sys
+        import tempfile
+        from manimlib.utils.browser_code_transform import install_browser_import_hook
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            utils_dir = os.path.join(tmpdir, "utils")
+            os.makedirs(utils_dir)
+            tarjetas_path = os.path.join(utils_dir, "tarjetas.py")
+            with open(tarjetas_path, "w", encoding="utf-8") as f:
+                f.write(
+                    "def crear_tarjeta(titulo, formula):\n"
+                    "    etiqueta = Text(titulo)\n"
+                    "    ecuacion = Typst(formula)\n"
+                    "    return (etiqueta, ecuacion)\n"
+                )
+
+            main_source = (
+                "from utils.tarjetas import crear_tarjeta\n"
+                "class ProyectoModular(Scene):\n"
+                "    def construct(self):\n"
+                "        t1 = crear_tarjeta('Euler', 'e^(i pi) + 1 = 0')\n"
+            )
+
+            old_cwd = os.getcwd()
+            old_meta = list(sys.meta_path)
+            try:
+                os.chdir(tmpdir)
+                transformed = transform_browser_source(main_source)
+                self.assertIn("t1 = await crear_tarjeta('Euler', 'e^(i pi) + 1 = 0')", transformed)
+
+                # Also verify the import hook compiles utils.tarjetas into an async function
+                install_browser_import_hook(tmpdir)
+                for k in list(sys.modules):
+                    if k == "utils" or k.startswith("utils."):
+                        sys.modules.pop(k, None)
+                mod = importlib.import_module("utils.tarjetas")
+                self.assertTrue(inspect.iscoroutinefunction(mod.crear_tarjeta))
+            finally:
+                os.chdir(old_cwd)
+                sys.meta_path[:] = old_meta
+                for k in list(sys.modules):
+                    if k == "utils" or k.startswith("utils."):
+                        sys.modules.pop(k, None)
+
+    def test_brace_matrix_and_browser_mobject_methods_transformed(self):
+        source = (
+            "from manimlib import *\n"
+            "class Demo(Scene):\n"
+            "    def construct(self):\n"
+            "        sq = Square()\n"
+            "        b = Brace(sq, DOWN)\n"
+            "        lbl1 = b.get_text('hola')\n"
+            "        lbl2 = b.get_tex('x^2')\n"
+            "        bl = BraceLabel(sq, 'y')\n"
+            "        bl.change_label('z')\n"
+            "        m = Matrix([[1, 2], [3, 4]])\n"
+            "        t = Title('Titulo')\n"
+            "        axes = Axes()\n"
+            "        gl = axes.get_graph_label(axes.get_graph(lambda x: x), 'x')\n"
+            "        eq = Tex('x = 1.0')\n"
+            "        dec = eq.make_number_changeable('1.0')\n"
+            "        idx = index_labels(eq)\n"
+            "        nl = NumberLine(include_numbers=True)\n"
+            "        ui = UnitInterval(include_numbers=True)\n"
+        )
+        transformed = transform_browser_source(source)
+        self.assertIn("b = await Brace.create(sq, DOWN)", transformed)
+        self.assertIn("lbl1 = await _browser_call_async(b, 'get_text', 'hola')", transformed)
+        self.assertIn("lbl2 = await _browser_call_async(b, 'get_tex', 'x^2')", transformed)
+        self.assertIn("bl = await BraceLabel.create(sq, 'y')", transformed)
+        self.assertIn("await bl.change_label_async('z')", transformed)
+        self.assertIn("m = await Matrix.create([[1, 2], [3, 4]])", transformed)
+        self.assertIn("t = await Title.create('Titulo')", transformed)
+        self.assertIn("gl = await axes.get_graph_label_async(", transformed)
+        self.assertIn("dec = await eq.make_number_changeable_async('1.0')", transformed)
+        self.assertIn("idx = await index_labels_async(eq)", transformed)
+        self.assertIn("nl = await _browser_add_number_line_numbers(NumberLine(include_numbers=False))", transformed)
+        self.assertIn("ui = await _browser_add_number_line_numbers(UnitInterval(include_numbers=False))", transformed)
+        # Ensure helper was injected
+        self.assertIn("async def _browser_call_async(", transformed)
+
+    def test_browser_call_async_dispatches_sync_and_async_safely(self):
+        import asyncio
+        from manimlib.utils.browser_code_transform import _browser_call_async
+
+        class SyncObj:
+            def get_tex(self):
+                return "x^2"
+
+        class AsyncObj:
+            def get_tex(self, s):
+                raise AssertionError("sync method should not be called")
+
+            async def get_tex_async(self, s):
+                return f"async:{s}"
+
+        # Drive coroutines manually without asyncio.run (sandbox-safe)
+        coro1 = _browser_call_async(SyncObj(), "get_tex")
+        try:
+            coro1.send(None)
+        except StopIteration as e:
+            self.assertEqual(e.value, "x^2")
+
+        coro2 = _browser_call_async(AsyncObj(), "get_tex", "y")
+        try:
+            coro2.send(None)
+        except StopIteration as e:
+            self.assertEqual(e.value, "async:y")
+
 
 if __name__ == "__main__":
     unittest.main()

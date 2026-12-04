@@ -283,7 +283,7 @@ class Camera(object):
         # Where a window is showing the scene, frames are drawn at its size rather than at
         # the resolution they are written at, since drawing 4k to shrink into a small window
         # costs more than it shows. See at_output_resolution for the exception.
-        self.draw_at_window_size = window is not None and sys.platform != "emscripten"
+        self.draw_at_window_size = window is not None
         self.pixel_shape = (0, 0)
         self.init_frame(**frame_config)
         self.init_renderer()
@@ -490,6 +490,8 @@ class Camera(object):
     # Rendering
     def capture(self, *mobjects: Mobject) -> None:
         if self.draw_at_window_size and self.window is not None:
+            if sys.platform == "emscripten":
+                self.window.sync_canvas_attributes()
             width, height = self.window.get_size()
             if width <= 0 or height <= 0:
                 self.window.poll_events()

@@ -7,6 +7,7 @@ on:
     paths:
       - manimlib/**
       - native/**
+      - examples/scripts/generate_api_reference.py
   workflow_dispatch: {}
 
 permissions:
@@ -48,17 +49,20 @@ jobs:
       - name: Build browser wheels
         run: ./examples/browser_wasm/build_pyodide_wheels.sh
 
-      - name: Commit updated wheels
+      - name: Regenerate native API Reference
+        run: python examples/scripts/generate_api_reference.py
+
+      - name: Commit updated wheels and API Reference
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add -A examples/browser_wasm/dist/wheels
+          git add -A examples/browser_wasm/dist/wheels examples/docs/api_reference.json
 
           if git diff --cached --quiet; then
-            echo "Browser wheels are already up to date."
+            echo "Browser wheels and API reference are already up to date."
           else
-            git commit -m "Update browser wheels"
+            git commit -m "Update browser wheels and API reference"
             git push origin HEAD:personal
           fi
 

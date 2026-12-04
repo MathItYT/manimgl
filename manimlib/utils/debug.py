@@ -30,3 +30,17 @@ def index_labels(
         label.set_backstroke(BLACK, 5)
         labels.add(label)
     return labels
+
+
+async def index_labels_async(
+    mobject: Mobject,
+    label_height: float = 0.15
+) -> VGroup:
+    labels = VGroup()
+    for n, submob in enumerate(mobject):
+        label = await Integer.create(n)
+        label.set_height(label_height)
+        label.move_to(submob)
+        label.set_backstroke(BLACK, 5)
+        labels.add(label)
+    return labels

@@ -60,6 +60,21 @@ class SampleSpace(Rectangle):
         self.title = title_mob
         self.add(title_mob)
 
+    async def add_title_async(
+        self,
+        title: str = "Sample space",
+        buff: float = MED_SMALL_BUFF
+    ) -> None:
+        import inspect
+        title_mob = TexText.create(title)
+        if inspect.isawaitable(title_mob):
+            title_mob = await title_mob
+        if title_mob.get_width() > self.get_width():
+            title_mob.set_width(self.get_width())
+        title_mob.next_to(self, UP, buff=buff)
+        self.title = title_mob
+        self.add(title_mob)
+
     def add_label(self, label: str) -> None:
         self.label = label
 
@@ -176,6 +191,66 @@ class SampleSpace(Rectangle):
         parts = self.vertical_parts
         return self.get_subdivision_braces_and_labels(parts, labels, DOWN, **kwargs)
 
+    async def get_subdivision_braces_and_labels_async(
+        self,
+        parts: VGroup,
+        labels: str,
+        direction: np.ndarray,
+        buff: float = SMALL_BUFF,
+    ) -> VGroup:
+        import inspect
+        label_mobs = VGroup()
+        braces = VGroup()
+        for label, part in zip(labels, parts):
+            brace = await Brace.create(part, direction, buff=buff)
+            if isinstance(label, Mobject):
+                label_mob = label
+            else:
+                label_mob = Tex.create(label)
+                if inspect.isawaitable(label_mob):
+                    label_mob = await label_mob
+                label_mob.scale(self.default_label_scale_val)
+            label_mob.next_to(brace, direction, buff)
+
+            braces.add(brace)
+            label_mobs.add(label_mob)
+        parts.braces = braces
+        parts.labels = label_mobs
+        parts.label_kwargs = {
+            "labels": label_mobs.copy(),
+            "direction": direction,
+            "buff": buff,
+        }
+        return VGroup(parts.braces, parts.labels)
+
+    async def get_side_braces_and_labels_async(
+        self,
+        labels: str,
+        direction: np.ndarray = LEFT,
+        **kwargs
+    ) -> VGroup:
+        assert hasattr(self, "horizontal_parts")
+        parts = self.horizontal_parts
+        return await self.get_subdivision_braces_and_labels_async(parts, labels, direction, **kwargs)
+
+    async def get_top_braces_and_labels_async(
+        self,
+        labels: str,
+        **kwargs
+    ) -> VGroup:
+        assert hasattr(self, "vertical_parts")
+        parts = self.vertical_parts
+        return await self.get_subdivision_braces_and_labels_async(parts, labels, UP, **kwargs)
+
+    async def get_bottom_braces_and_labels_async(
+        self,
+        labels: str,
+        **kwargs
+    ) -> VGroup:
+        assert hasattr(self, "vertical_parts")
+        parts = self.vertical_parts
+        return await self.get_subdivision_braces_and_labels_async(parts, labels, DOWN, **kwargs)
+
     def add_braces_and_labels(self) -> None:
         for attr in "horizontal_parts", "vertical_parts":
             if not hasattr(self, attr):
@@ -236,6 +311,138 @@ class BarChart(VGroup):
         self.add_axes()
         self.add_bars(values)
         self.center()
+
+    @classmethod
+    async def create(
+        cls,
+        values: Iterable[float],
+        height: float = 4,
+        width: float = 6,
+        n_ticks: int = 4,
+        include_x_ticks: bool = False,
+        tick_width: float = 0.2,
+        tick_height: float = 0.15,
+        label_y_axis: bool = True,
+        y_axis_label_height: float = 0.25,
+        max_value: float = 1,
+        bar_colors: list[ManimColor] = [BLUE, YELLOW],
+        bar_fill_opacity: float = 0.8,
+        bar_stroke_width: float = 3,
+        bar_names: list[str] = [],
+        bar_label_scale_val: float = 0.75,
+        **kwargs
+    ) -> BarChart:
+        import sys
+        if sys.platform != "emscripten":
+            return cls(
+                values,
+                height=height,
+                width=width,
+                n_ticks=n_ticks,
+                include_x_ticks=include_x_ticks,
+                tick_width=tick_width,
+                tick_height=tick_height,
+                label_y_axis=label_y_axis,
+                y_axis_label_height=y_axis_label_height,
+                max_value=max_value,
+                bar_colors=bar_colors,
+                bar_fill_opacity=bar_fill_opacity,
+                bar_stroke_width=bar_stroke_width,
+                bar_names=bar_names,
+                bar_label_scale_val=bar_label_scale_val,
+                **kwargs,
+            )
+        inst = cls.__new__(cls)
+        VGroup.__init__(inst, **kwargs)
+        inst.height = height
+        inst.width = width
+        inst.n_ticks = n_ticks
+        inst.include_x_ticks = include_x_ticks
+        inst.tick_width = tick_width
+        inst.tick_height = tick_height
+        inst.label_y_axis = label_y_axis
+        inst.y_axis_label_height = y_axis_label_height
+        inst.max_value = max_value
+        inst.bar_colors = bar_colors
+        inst.bar_fill_opacity = bar_fill_opacity
+        inst.bar_stroke_width = bar_stroke_width
+        inst.bar_names = bar_names
+        inst.bar_label_scale_val = bar_label_scale_val
+        if inst.max_value is None:
+            inst.max_value = max(values)
+        inst.n_ticks_x = len(values)
+        await inst.add_axes_async()
+        await inst.add_bars_async(values)
+        inst.center()
+        return inst
+
+    async def add_axes_async(self) -> None:
+        import inspect
+        x_axis = Line(self.tick_width * LEFT / 2, self.width * RIGHT)
+        y_axis = Line(MED_LARGE_BUFF * DOWN, self.height * UP)
+        y_ticks = VGroup()
+        heights = np.linspace(0, self.height, self.n_ticks + 1)
+        values = np.linspace(0, self.max_value, self.n_ticks + 1)
+        for y, value in zip(heights, values):
+            y_tick = Line(LEFT, RIGHT)
+            y_tick.set_width(self.tick_width)
+            y_tick.move_to(y * UP)
+            y_ticks.add(y_tick)
+        y_axis.add(y_ticks)
+
+        if self.include_x_ticks == True:
+            x_ticks = VGroup()
+            widths = np.linspace(0, self.width, self.n_ticks_x + 1)
+            label_values = np.linspace(0, len(self.bar_names), self.n_ticks_x + 1)
+            for x, value in zip(widths, label_values):
+                x_tick = Line(UP, DOWN)
+                x_tick.set_height(self.tick_height)
+                x_tick.move_to(x * RIGHT)
+                x_ticks.add(x_tick)
+            x_axis.add(x_ticks)
+
+        self.add(x_axis, y_axis)
+        self.x_axis, self.y_axis = x_axis, y_axis
+
+        if self.label_y_axis:
+            labels = VGroup()
+            for y_tick, value in zip(y_ticks, values):
+                label = Tex.create(str(np.round(value, 2)))
+                if inspect.isawaitable(label):
+                    label = await label
+                label.set_height(self.y_axis_label_height)
+                label.next_to(y_tick, LEFT, SMALL_BUFF)
+                labels.add(label)
+            self.y_axis_labels = labels
+            self.add(labels)
+
+    async def add_bars_async(self, values: Iterable[float]) -> None:
+        import inspect
+        buff = float(self.width) / (2 * len(values))
+        bars = VGroup()
+        for i, value in enumerate(values):
+            bar = Rectangle(
+                height=(value / self.max_value) * self.height,
+                width=buff,
+                stroke_width=self.bar_stroke_width,
+                fill_opacity=self.bar_fill_opacity,
+            )
+            bar.move_to((2 * i + 0.5) * buff * RIGHT, DOWN + LEFT * 5)
+            bars.add(bar)
+        bars.set_color_by_gradient(*self.bar_colors)
+
+        bar_labels = VGroup()
+        for bar, name in zip(bars, self.bar_names):
+            label = Tex.create(str(name))
+            if inspect.isawaitable(label):
+                label = await label
+            label.scale(self.bar_label_scale_val)
+            label.next_to(bar, DOWN, SMALL_BUFF)
+            bar_labels.add(label)
+
+        self.add(bars, bar_labels)
+        self.bars = bars
+        self.bar_labels = bar_labels
 
     def add_axes(self) -> None:
         x_axis = Line(self.tick_width * LEFT / 2, self.width * RIGHT)

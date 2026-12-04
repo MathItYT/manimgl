@@ -601,8 +601,17 @@ class Scene(object):
         self.draw_frame(dt, force_draw)
 
     def update_mobjects_in_steps(self, dt: float) -> None:
+        if not self.should_update_mobjects():
+            return
         remaining = max(0.0, float(dt))
         max_step = 1.0 / max(1.0, float(self.camera.fps))
+        # Cap substeps per frame to prevent a frame-time death spiral when a frame runs slow
+        max_substeps = 4
+        if remaining > max_step * max_substeps:
+            step = remaining / max_substeps
+            for _ in range(max_substeps):
+                self.update_mobjects(step)
+            return
         while remaining > 1e-9:
             step = min(remaining, max_step)
             self.update_mobjects(step)
@@ -616,11 +625,19 @@ class Scene(object):
         the full elapsed timeline interval, but subdivide updater calls and draw
         only after the caller has finished catching up.
         """
+        if not self.should_update_mobjects():
+            return
         if not any(mob.has_async_updaters() for mob in self.mobjects):
             self.update_mobjects_in_steps(dt)
             return
         remaining = max(0.0, float(dt))
         max_step = 1.0 / max(1.0, float(self.camera.fps))
+        max_substeps = 4
+        if remaining > max_step * max_substeps:
+            step = remaining / max_substeps
+            for _ in range(max_substeps):
+                await self.update_mobjects_async(step)
+            return
         while remaining > 1e-9:
             step = min(remaining, max_step)
             await self.update_mobjects_async(step)
@@ -1121,6 +1138,11 @@ class Scene(object):
             )
         return record
 
+    def _browser_now(self) -> float:
+        """Current browser clock in seconds, matching requestAnimationFrame timestamps."""
+        from js import performance
+        return float(performance.now()) / 1000.0
+
     async def _browser_frame(self) -> float | None:
         """Yield to the browser and return the frame timestamp in seconds."""
         if sys.platform != "emscripten":
@@ -1172,7 +1194,7 @@ class Scene(object):
         duration = run_time or self.get_run_time(animations)
         # requestAnimationFrame is the browser clock. The configured render FPS
         # controls update granularity, not elapsed wall-clock time.
-        last_frame_time = await self._browser_frame()
+        last_frame_time = self._browser_now()
         elapsed = 0.0
         self.timeline._advancing += 1
         while elapsed < duration:
@@ -1268,7 +1290,7 @@ class Scene(object):
             # Do not advance by a fixed 1 / camera.fps per requestAnimationFrame:
             # the browser may deliver RAF callbacks at a different rate (e.g.
             # 60 Hz while camera.fps is 30), which made waits finish too early.
-            last_frame_time = await self._browser_frame()
+            last_frame_time = self._browser_now()
             elapsed = 0.0
             self.timeline._advancing += 1
             while elapsed < duration:
@@ -1308,7 +1330,7 @@ class Scene(object):
         if sys.platform != "emscripten":
             return self.hold_loop()
         self.arrive_at_resume()
-        last_frame_time = await self._browser_frame()
+        last_frame_time = self._browser_now()
         while self.hold_on_wait and not self.is_window_closing():
             if self.window is None:
                 break

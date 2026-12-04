@@ -281,15 +281,81 @@ class CoordinateSystem(ABC):
             graph.add_updater(lambda g: g.make_smooth(approx=True))
         return graph
 
-    async def get_axis_labels_async(self, x_label_tex="x", y_label_tex="y", **kwargs):
-        from manimlib.mobject.svg.typst_mobject import Typst
-        self.axis_labels = VGroup(
-            await Typst.create(x_label_tex, **kwargs),
-            await Typst.create(y_label_tex, **kwargs),
+    async def get_axis_label_async(
+        self,
+        label_tex: str,
+        axis: Vect3,
+        edge: Vect3,
+        direction: Vect3,
+        buff: float = MED_SMALL_BUFF,
+        ensure_on_screen: bool = False,
+        **kwargs
+    ) -> Tex:
+        import inspect
+        label = Tex.create(label_tex, **kwargs)
+        if inspect.isawaitable(label):
+            label = await label
+        label.next_to(
+            axis.get_edge_center(edge), direction,
+            buff=buff
         )
-        self.axis_labels[0].next_to(self.get_x_axis(), UP)
-        self.axis_labels[1].next_to(self.get_y_axis(), UP)
+        if ensure_on_screen:
+            label.shift_onto_screen(buff=MED_SMALL_BUFF)
+        return label
+
+    async def get_x_axis_label_async(
+        self,
+        label_tex: str,
+        edge: Vect3 = RIGHT,
+        direction: Vect3 = DL,
+        **kwargs
+    ) -> Tex:
+        return await self.get_axis_label_async(
+            label_tex, self.get_x_axis(),
+            edge, direction, **kwargs
+        )
+
+    async def get_y_axis_label_async(
+        self,
+        label_tex: str,
+        edge: Vect3 = UP,
+        direction: Vect3 = DR,
+        **kwargs
+    ) -> Tex:
+        return await self.get_axis_label_async(
+            label_tex, self.get_y_axis(),
+            edge, direction, **kwargs
+        )
+
+    async def get_axis_labels_async(self, x_label_tex="x", y_label_tex="y", **kwargs):
+        self.axis_labels = VGroup(
+            await self.get_x_axis_label_async(x_label_tex, **kwargs),
+            await self.get_y_axis_label_async(y_label_tex, **kwargs),
+        )
         return self.axis_labels
+
+    async def get_graph_label_async(
+        self,
+        graph: ParametricCurve,
+        label: str | Mobject = "f(x)",
+        x: float | None = None,
+        direction: Vect3 = RIGHT,
+        buff: float = MED_SMALL_BUFF,
+        color: ManimColor | None = None
+    ) -> Tex | Mobject:
+        import inspect
+        if isinstance(label, str):
+            label = Tex.create(label)
+            if inspect.isawaitable(label):
+                label = await label
+        return self.get_graph_label(
+            graph,
+            label=label,
+            x=x,
+            direction=direction,
+            buff=buff,
+            color=color,
+        )
 
     def get_graph_label(
         self,
@@ -624,11 +690,14 @@ class ThreeDAxes(Axes):
         self.axis_labels = labels
 
     async def add_axis_labels_async(self, x_tex="x", y_tex="y", z_tex="z", font_size=24, buff=0.2):
-        from manimlib.mobject.svg.typst_mobject import Typst
-        labels = VGroup(*[
-            await Typst.create(text, font_size=font_size)
-            for text in [x_tex, y_tex, z_tex]
-        ])
+        import inspect
+        label_list = []
+        for tex in [x_tex, y_tex, z_tex]:
+            lbl = Tex.create(tex, font_size=font_size)
+            if inspect.isawaitable(lbl):
+                lbl = await lbl
+            label_list.append(lbl)
+        labels = VGroup(*label_list)
         z_label = labels[2]
         z_label.rotate(PI / 2, RIGHT)
         for label, axis in zip(labels, self):

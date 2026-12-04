@@ -63,13 +63,22 @@ def _native_convert_skia_path_to_vmobject(path: pathops.Path, vmobject: VMobject
 
 
 def _browser_boolean(target: VMobject, vmobjects: list[VMobject], operation: str) -> VMobject:
-    from manimlib.mobject.svg.svg_mobject import SVGMobject
+    from manimlib.mobject.svg import svg_parse
+    from manimlib.mobject.svg.svg_mobject import VMobjectFromSVGPath
     from manimlib.utils.browser_pathops import browser_pathops
 
     svg_paths = [_convert_vmobject_to_svg_path(mob) for mob in vmobjects]
     d = browser_pathops.combine(svg_paths, operation)
-    result = SVGMobject(svg_string=f'<svg xmlns="http://www.w3.org/2000/svg"><path d="{d}"/></svg>')
-    target.become(result)
+    if not d:
+        return target
+    svg = svg_parse.SVG.parse(f'<svg xmlns="http://www.w3.org/2000/svg"><path d="{d}"/></svg>')
+    path_objs = [el for el in svg.elements() if isinstance(el, svg_parse.Path)]
+    if not path_objs:
+        return target
+    path_mob = VMobjectFromSVGPath(path_objs[0])
+    points = path_mob.get_points()
+    if len(points) > 0:
+        target.set_points(points)
     return target
 
 

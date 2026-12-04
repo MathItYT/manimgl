@@ -367,3 +367,91 @@ class Slider(VGroup):
         # Assemble group
         super().__init__(number_line, tip, label)
         self.set_stroke(behind=True)
+
+    @classmethod
+    async def create(
+        cls,
+        value_tracker: ValueTracker,
+        x_range: Tuple[float, float] = (-5, 5),
+        var_name: Optional[str] = None,
+        width: float = 3,
+        unit_size: float = 1,
+        arrow_width: float = 0.15,
+        arrow_length: float = 0.15,
+        arrow_color: ManimColor = YELLOW,
+        font_size: int = 24,
+        label_buff: float = SMALL_BUFF,
+        num_decimal_places: int = 2,
+        tick_size: float = 0.05,
+        number_line_config: Dict[str, Any] = dict(),
+        arrow_tip_config: Dict[str, Any] = dict(),
+        decimal_config: Dict[str, Any] = dict(),
+        angle: float = 0,
+        label_direction: Optional[np.ndarray] = None,
+        add_tick_labels: bool = True,
+        tick_label_font_size: int = 16,
+    ) -> Slider:
+        import inspect, sys
+        if sys.platform != "emscripten":
+            return cls(
+                value_tracker,
+                x_range=x_range,
+                var_name=var_name,
+                width=width,
+                unit_size=unit_size,
+                arrow_width=arrow_width,
+                arrow_length=arrow_length,
+                arrow_color=arrow_color,
+                font_size=font_size,
+                label_buff=label_buff,
+                num_decimal_places=num_decimal_places,
+                tick_size=tick_size,
+                number_line_config=number_line_config,
+                arrow_tip_config=arrow_tip_config,
+                decimal_config=decimal_config,
+                angle=angle,
+                label_direction=label_direction,
+                add_tick_labels=add_tick_labels,
+                tick_label_font_size=tick_label_font_size,
+            )
+        get_value = value_tracker.get_value
+        if label_direction is None:
+            label_direction = np.round(rotate_vector(UP, angle), 2)
+
+        number_line_kw = dict(x_range=x_range, width=width, tick_size=tick_size)
+        number_line_kw.update(number_line_config)
+        number_line_kw["include_numbers"] = False
+        number_line = NumberLine(**number_line_kw)
+        number_line.rotate(angle)
+        if add_tick_labels:
+            await number_line.add_numbers_async(
+                font_size=tick_label_font_size,
+                buff=2 * tick_size,
+                direction=-label_direction
+            )
+
+        arrow_tip_kw = dict(
+            width=arrow_width,
+            length=arrow_length,
+            fill_color=arrow_color,
+            angle=-180 * DEG + angle_of_vector(label_direction),
+        )
+        arrow_tip_kw.update(arrow_tip_config)
+        tip = ArrowTip(**arrow_tip_kw)
+        tip.add_updater(lambda m: m.move_to(number_line.n2p(get_value()), -label_direction))
+
+        dec_string = f"{{:.{num_decimal_places}f}}".format(0)
+        lhs = f"{var_name} = " if var_name is not None else ""
+        label = Tex.create(lhs + dec_string, font_size=font_size)
+        if inspect.isawaitable(label):
+            label = await label
+        if var_name is not None:
+            label[var_name].set_fill(arrow_color)
+        decimal = await label.make_number_changeable_async(dec_string)
+        decimal.add_updater(lambda m: m.set_value(get_value()))
+        label.add_updater(lambda m: m.next_to(tip, label_direction, label_buff))
+
+        inst = cls.__new__(cls)
+        VGroup.__init__(inst, number_line, tip, label)
+        inst.set_stroke(behind=True)
+        return inst

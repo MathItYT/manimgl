@@ -790,7 +790,10 @@ class SceneTimeline(object):
         frames.append((now, dt, elapsed, stepped))
         snapshot = self.snapshots[-1]
         frame = len(frames)
-        stride = max(1, int(round(self._fps() * 0.25)))
+        # In Pyodide/WASM, deep scene state snapshots are more expensive than native CPython;
+        # cache once per second instead of 4x/sec to avoid periodic playback stutters.
+        stride_seconds = 1.0 if sys.platform == "emscripten" else 0.25
+        stride = max(1, int(round(self._fps() * stride_seconds)))
         if frame % stride == 0 and (id(snapshot), frame) not in self._cache:
             self._cache[(id(snapshot), frame)] = (
                 self.scene.get_state(previous=snapshot.state),

@@ -38,6 +38,12 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: personal
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Regenerate native API Reference
+        run: python examples/scripts/generate_api_reference.py
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
