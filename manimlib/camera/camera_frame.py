@@ -15,6 +15,7 @@ from manimlib.utils.space_ops import normalize
 from manimlib.utils.simple_functions import clip
 from manimlib.renderer.uniform_block import COMMON_UNIFORMS
 from manimlib.renderer.uniform_block import uniform_block_dtype
+from manimlib.typing import UnsignedFloat
 
 from typing import TYPE_CHECKING
 
@@ -232,7 +233,7 @@ class CameraFrame(Mobject):
         phi_degrees: float | None = None,
         gamma_degrees: float | None = None,
         center: Vect3 | tuple[float, float, float] | None = None,
-        height: float | None = None
+        height: UnsignedFloat | None = None
     ):
         """
         Shortcut for set_euler_angles, defaulting to taking

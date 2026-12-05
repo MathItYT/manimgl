@@ -12,6 +12,9 @@ Provides:
 """
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Physics'
+
 import math
 from typing import Callable, Sequence, TYPE_CHECKING
 
@@ -20,8 +23,10 @@ import numpy as np
 from manimlib.animation.transform import Transform
 from manimlib.constants import DOWN, ORIGIN, RIGHT
 from manimlib.mobject.value_tracker import ValueTracker
+from manimlib.typing import Duration
 
 if TYPE_CHECKING:
+    from manimlib.typing import Duration
     from manimlib.mobject.mobject import Mobject
 
 
@@ -105,7 +110,7 @@ def spring_rate_func(
     damping: float = 18.0,
     mass: float = 1.0,
     initial_velocity: float = 0.0,
-    duration: float | None = None,
+    duration: Duration | None = None,
 ) -> Callable[[float], float]:
     """
     Create a Manim `rate_func(t)` (for t in [0, 1]) backed by real spring physics.
@@ -263,6 +268,12 @@ class SpringTracker(ValueTracker):
         super().set_value(self.spring_state.value)
         return self
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '</svg>'
+    )
+
 
 class SpringAnimation(Transform):
     """
@@ -278,7 +289,7 @@ class SpringAnimation(Transform):
         damping: float = 18.0,
         mass: float = 1.0,
         initial_velocity: float = 0.0,
-        run_time: float | None = None,
+        run_time: Duration | None = None,
         **kwargs,
     ):
         computed_rt = (
@@ -301,6 +312,21 @@ class SpringAnimation(Transform):
             rate_func=rf,
             **kwargs,
         )
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<g opacity="0.18">'
+        '<path d="M21.9 3.2Q19.7 3.2 17.5 3.2Q15.3 3.2 13.1 3.2Q10.9 3.2 8.7 3.2Q6.5 3.2 4.3 3.2Q4.3 5.4 4.3 7.6Q4.3 9.8 4.3 12.0Q4.3 14.2 4.3 16.4Q4.3 18.6 4.3 20.8Q6.5 20.8 8.7 20.8Q10.9 20.8 13.1 20.8Q15.3 20.8 17.5 20.8Q19.7 20.8 21.9 20.8Q21.9 18.6 21.9 16.4Q21.9 14.2 21.9 12.0Q21.9 9.8 21.9 7.6Q21.9 5.4 21.9 3.2Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</g>'
+        '<g opacity="0.32">'
+        '<path d="M43.6 12.4Q43.7 10.3 43.0 8.4Q42.3 6.6 40.9 5.1Q39.6 3.7 37.8 2.9Q36.0 2.1 34.0 2.1Q32.0 2.0 30.1 2.7Q28.2 3.4 26.8 4.7Q25.3 6.1 24.5 7.9Q23.8 9.7 23.8 11.6Q23.7 13.7 24.4 15.6Q25.0 17.4 26.4 18.9Q27.7 20.3 29.5 21.1Q31.3 21.9 33.3 21.9Q35.3 22.0 37.2 21.3Q39.1 20.6 40.6 19.3Q42.0 17.9 42.8 16.1Q43.6 14.3 43.6 12.4Z" fill="#106102" fill-opacity="0.60" stroke="#101F1B" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</g>'
+        '<g opacity="0.55">'
+        '<path d="M42.7 12.0Q42.7 10.0 42.0 8.2Q41.2 6.4 39.8 5.0Q38.4 3.6 36.6 2.9Q34.8 2.1 32.9 2.1Q30.9 2.1 29.1 2.9Q27.3 3.6 25.9 5.0Q24.5 6.4 23.7 8.2Q23.0 10.0 23.0 12.0Q23.0 14.0 23.7 15.8Q24.5 17.6 25.9 19.0Q27.2 20.4 29.1 21.1Q30.9 21.9 32.8 21.9Q34.8 21.9 36.6 21.1Q38.4 20.4 39.8 19.0Q41.2 17.6 42.0 15.8Q42.7 14.0 42.7 12.0Z" fill="#FFFF00" fill-opacity="0.60" stroke="#FFF1B6" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</g>'
+        '<path d="M42.7 12.0Q42.7 10.0 41.9 8.2Q41.2 6.4 39.8 5.0Q38.4 3.6 36.6 2.9Q34.8 2.1 32.8 2.1Q30.9 2.1 29.0 2.9Q27.2 3.6 25.8 5.0Q24.5 6.4 23.7 8.2Q23.0 10.0 23.0 12.0Q23.0 14.0 23.7 15.8Q24.5 17.6 25.8 19.0Q27.2 20.4 29.0 21.1Q30.9 21.9 32.8 21.9Q34.8 21.9 36.6 21.1Q38.4 20.4 39.8 19.0Q41.2 17.6 41.9 15.8Q42.7 14.0 42.7 12.0Z" fill="#FFFF00" fill-opacity="0.60" stroke="#FFF1B6" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 def attach_spring(

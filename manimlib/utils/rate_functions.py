@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Standard'
+
 import numpy as np
 
 from manimlib.utils.bezier import bezier

@@ -4,6 +4,7 @@ custom property (`--var` / `var()`) resolver, `calc()` evaluator, and unit conve
 for Manim CSS.
 """
 from __future__ import annotations
+from manimlib.typing import UnsignedFloat, UnsignedInt
 
 import math
 import re
@@ -478,7 +479,7 @@ def _parse_px_raw(val: str) -> float:
         return 0.0
 
 
-def resolve_css_vars(value: str, custom_props: dict[str, str], max_depth: int = 8) -> str:
+def resolve_css_vars(value: str, custom_props: dict[str, str], max_depth: UnsignedInt = 8) -> str:
     """Resolve `var(--name, fallback)` recursively per W3C CSS Custom Properties."""
     out = value
     for _ in range(max_depth):
@@ -504,7 +505,7 @@ def resolve_css_vars(value: str, custom_props: dict[str, str], max_depth: int = 
 
 def parse_length(
     value: Any,
-    parent_size: float = 0.0,
+    parent_size: UnsignedFloat = 0.0,
     viewport_w: float = 14.222,
     viewport_h: float = 8.0,
     font_size_px: float = DEFAULT_REM_PX,
@@ -557,7 +558,7 @@ def parse_length(
 
 def _eval_calc(
     expr: str,
-    parent_size: float,
+    parent_size: UnsignedFloat,
     viewport_w: float,
     viewport_h: float,
     font_size_px: float,

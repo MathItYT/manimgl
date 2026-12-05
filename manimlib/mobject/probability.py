@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Axes & Graphs'
+
 import numpy as np
 
 from manimlib.constants import BLUE, BLUE_E, GREEN_E, GREY_B, GREY_D, MAROON_B, YELLOW
@@ -14,10 +17,14 @@ from manimlib.mobject.svg.tex_mobject import TexText
 from manimlib.mobject.types.vectorized_mobject import VGroup
 from manimlib.utils.color import color_gradient
 from manimlib.utils.iterables import listify
+from manimlib.typing import StrokeWidth, UnsignedFloat, UnsignedInt
 
 from typing import TYPE_CHECKING
+from manimlib.typing import PositiveFloat
 
 if TYPE_CHECKING:
+    from manimlib.typing import Annotated, Example
+    from manimlib.typing import Opacity, StrokeWidth
     from typing import Iterable
     from manimlib.typing import ManimColor
 
@@ -28,11 +35,11 @@ EPSILON = 0.0001
 class SampleSpace(Rectangle):
     def __init__(
         self,
-        width: float = 3,
-        height: float = 3,
+        width: PositiveFloat = 3,
+        height: PositiveFloat = 3,
         fill_color: ManimColor = GREY_D,
-        fill_opacity: float = 1,
-        stroke_width: float = 0.5,
+        fill_opacity: Opacity = 1,
+        stroke_width: StrokeWidth = 0.5,
         stroke_color: ManimColor = GREY_B,
         default_label_scale_val: float = 1,
         **kwargs,
@@ -267,23 +274,29 @@ class SampleSpace(Rectangle):
             return self.vertical_parts[index]
         return self.split()[index]
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M22.0 2.0Q12.0 2.0 2.0 2.0Q2.0 12.0 2.0 22.0Q12.0 22.0 22.0 22.0Q22.0 12.0 22.0 2.0Z" fill="#444444" fill-opacity="1.00" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class BarChart(VGroup):
     def __init__(
         self,
-        values: Iterable[float],
-        height: float = 4,
-        width: float = 6,
-        n_ticks: int = 4,
+        values: Annotated[Iterable[float], Example('[0.3, 0.7, 0.5, 0.9]')],
+        height: UnsignedFloat = 4,
+        width: UnsignedFloat = 6,
+        n_ticks: UnsignedInt = 4,
         include_x_ticks: bool = False,
-        tick_width: float = 0.2,
-        tick_height: float = 0.15,
+        tick_width: UnsignedFloat = 0.2,
+        tick_height: UnsignedFloat = 0.15,
         label_y_axis: bool = True,
-        y_axis_label_height: float = 0.25,
+        y_axis_label_height: UnsignedFloat = 0.25,
         max_value: float = 1,
         bar_colors: list[ManimColor] = [BLUE, YELLOW],
-        bar_fill_opacity: float = 0.8,
-        bar_stroke_width: float = 3,
+        bar_fill_opacity: Opacity = 0.8,
+        bar_stroke_width: StrokeWidth = 3,
         bar_names: list[str] = [],
         bar_label_scale_val: float = 0.75,
         **kwargs
@@ -316,18 +329,18 @@ class BarChart(VGroup):
     async def create(
         cls,
         values: Iterable[float],
-        height: float = 4,
-        width: float = 6,
-        n_ticks: int = 4,
+        height: UnsignedFloat = 4,
+        width: UnsignedFloat = 6,
+        n_ticks: UnsignedInt = 4,
         include_x_ticks: bool = False,
-        tick_width: float = 0.2,
-        tick_height: float = 0.15,
+        tick_width: UnsignedFloat = 0.2,
+        tick_height: UnsignedFloat = 0.15,
         label_y_axis: bool = True,
-        y_axis_label_height: float = 0.25,
+        y_axis_label_height: UnsignedFloat = 0.25,
         max_value: float = 1,
         bar_colors: list[ManimColor] = [BLUE, YELLOW],
         bar_fill_opacity: float = 0.8,
-        bar_stroke_width: float = 3,
+        bar_stroke_width: StrokeWidth = 3,
         bar_names: list[str] = [],
         bar_label_scale_val: float = 0.75,
         **kwargs
@@ -513,3 +526,11 @@ class BarChart(VGroup):
                 (value / self.max_value) * self.height
             )
             bar.move_to(bar_bottom, DOWN)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<polygon points="4,17 4,19 5,17 5,6 4,6" fill="#DDDDDD" fill-opacity="0.70" stroke="#DDDDDD" stroke-width="0.8"/>'
+        '<polygon points="2,15 3,18 3,18 4,18 4,17 4,5 4,5 4,5 4,5 4,5 3,5 3,5 2,8 2,9" fill="#DDDDDD" fill-opacity="0.70" stroke="#DDDDDD" stroke-width="0.8"/>'
+        '<polygon points="6,17 21,17 21,7 19,7 10,9 6,14" fill="#DDDDDD" fill-opacity="0.70" stroke="#DDDDDD" stroke-width="0.8"/>'
+        '</svg>'
+    )

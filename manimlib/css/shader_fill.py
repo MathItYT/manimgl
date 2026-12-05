@@ -34,6 +34,7 @@ from manimlib.utils.vfx_presets import (
 )
 
 if TYPE_CHECKING:
+    from manimlib.typing import Opacity
     from manimlib.mobject.types.vectorized_mobject import VMobject
 
 MAX_STOPS = 8
@@ -439,7 +440,7 @@ class ShaderFill(PostProcessEffect):
         fill: Gradient | BackgroundImage | str | Sequence[float],
         fill_b: Gradient | BackgroundImage | str | Sequence[float] | None = None,
         mix_alpha: float = 0.0,
-        opacity: float = 1.0,
+        opacity: Opacity = 1.0,
     ):
         super().__init__(name="ShaderFill", allow_multiple=False)
         self.fill = _coerce_fill(fill)
@@ -639,6 +640,12 @@ class ShaderFill(PostProcessEffect):
 
     def __deepcopy__(self, memo: dict) -> ShaderFill:
         return self.copy()
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 54">'
+        '<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAA2CAIAAAC3LQuFAAADGElEQVR42u3avU/yQBgA8GsBFYI6WBNcGFiQxA8ErcCggzFhgEQGw+SixAHiwgQyOUAcdFMHoizgYqKLDjiwgnTgwxDlf4BFBwcwxoHkjXnfUHvXe1s0zzOV9rnL0x+0vd7BOJ1OBNE/WCAAIAACIAACIAACIACCACAAAiAAGrTQYmWPjIzMzMzYbDaO4xBCrVbr6emp0Wh0Op1BPkmHwzE8PFwqlf4j0NLSUigU6jc3IghCOp2u1WrindhsNion/Pz8LD1Zo9Gk02mEkMfjIfgivwfiOC6VSjkcDpEcnud5nhcEIR6Pv7y8iGRms1mZOltbW1j5Xq+3t+H3+6+vrynfg3iez+fz4jpfkwuFwtzc3OBcXOPj4wcHB73teDzeuzNQA1peXj47O8PtMZPJDI5RMBj8+jGfz1MD4jju9PSUrKxMJjM2Nqa6jsVi2d3d/Wvn9PQ0HaDDw0M5xSWTSdWBrq6u/t2Zy+UYhpEL5HK57Ha7nOLcbre6F5rL5ep3aHV1VS7Qzs6O/BJDoZBaOkNDQycnJ/2OHh0dGQwGciCDwbCwsCC/So/Ho9PpVAHy+XziCRsbG+RA8/PztAqlNTLEiomJif39ffGcaDQ6NTVFCETxrHAfGVTi/v5eStrt7S0h0OTkJK1aKXYlMaxWq/RkKY+RX/U2zzDM5eUl1niNZVlsoFarRatiil1JiZWVFdwm6+vr2EBY78ri0Ww2FdPR6/XHx8cEA9rR0VE8oHq9TqtoitbfRiAQIGu4ubmJB/T29latVuVXXCwWu92uMjomkykajZK1DYfDZrMZ7yZ9cXEhv+jz83PFfj53d3dymt/c3OABPTw8fDs9KB6lUunx8VEZndnZWfmdLC4uIqwZxVgsRjB78icSiYQyOizLGo3Gvb09mf3odDqtVvv+/i4VqN1uRyIRsimh7e3t19dXZYA+Pj7IZuMpzCiWy+VIJEKgo9jFpf66WLlc9nq9lUpFSl+CIKytrf0mHYQQI/Ffrj932UchIPSTFw6VA0KwNg8BQAAEQAAEQAAEQAAEAUAABEAApHp8Aj9g6SPAMxSzAAAAAElFTkSuQmCC" x="0" y="0" width="96" height="54"/>'
+        '</svg>'
+    )
 
 
 def get_shader_fill(mobject: Any) -> ShaderFill | None:

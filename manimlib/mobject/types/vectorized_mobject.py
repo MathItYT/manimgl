@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Groups & Booleans'
+
 import math
 from functools import wraps
 
@@ -15,6 +18,7 @@ from manimlib.constants import TAU
 from manimlib.mobject.mobject import Mobject
 from manimlib.mobject.mobject import Group
 from manimlib.mobject.mobject import Point
+from manimlib.typing import editor_method
 from manimlib.utils.bezier import bezier
 from manimlib.utils.bezier import get_quadratic_approximation_of_cubic
 from manimlib.utils.bezier import approx_smooth_quadratic_bezier_handles
@@ -55,6 +59,7 @@ from typing import Generic, TypeVar, Iterable
 SubVmobjectType = TypeVar('SubVmobjectType', bound='VMobject')
 
 if TYPE_CHECKING:
+    from manimlib.typing import Opacity, StrokeWidth
     from typing import Callable, Tuple, Any, Optional
     from manimlib.typing import ManimColor, Vect3, Vect4, Vect3Array, Self
 
@@ -65,10 +70,20 @@ GRADIENT_POINT_KEYS = ['gradient_start', 'gradient_end']
 # Optional native versions of the per-frame geometry below, computing the same values to the
 # last bit, see manimlib.utils.native. Without them the numpy code does it all.
 from manimlib.utils import native as _native
+from manimlib.typing import UnsignedFloat, UnsignedInt
+from manimlib.typing import PositiveInt
 
 
 class VMobject(Mobject):
     drawing_class: type = VDrawing
+    # An empty path to draw on, with Bezier handles
+    editor_thumbnail: str = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M4 18C7 6 15 6 20 10" fill="none" stroke="#58C4DD" stroke-width="1.6"/>'
+        '<path d="M4 18L9 6M20 10L14 4" stroke="#94A3B8" stroke-width="0.8"/>'
+        '<circle cx="4" cy="18" r="1.6" fill="#F8FAFC"/><circle cx="20" cy="10" r="1.6" fill="#F8FAFC"/>'
+        '<circle cx="9" cy="6" r="1.2" fill="#94A3B8"/><circle cx="14" cy="4" r="1.2" fill="#94A3B8"/></svg>'
+    )
     data_dtype: np.dtype = np.dtype([
         ('point', np.float32, (3,)),
         ('stroke_rgba', np.float32, (4,)),
@@ -100,10 +115,10 @@ class VMobject(Mobject):
         self,
         color: ManimColor = None,  # If set, this will override stroke_color and fill_color
         fill_color: ManimColor = None,
-        fill_opacity: float | Iterable[float] | None = 0.0,
+        fill_opacity: Opacity | Iterable[float] | None = 0.0,
         stroke_color: ManimColor = None,
-        stroke_opacity: float | Iterable[float] | None = 1.0,
-        stroke_width: float | Iterable[float] | None = DEFAULT_STROKE_WIDTH,
+        stroke_opacity: Opacity | Iterable[float] | None = 1.0,
+        stroke_width: StrokeWidth | Iterable[float] | None = DEFAULT_STROKE_WIDTH,
         stroke_behind: bool = False,
         background_image_file: str | None = None,
         long_lines: bool = False,
@@ -120,8 +135,8 @@ class VMobject(Mobject):
         stroke_width_in_scene_units: bool = False,
         use_simple_quadratic_approx: bool = False,
         # Measured in pixel widths
-        anti_alias_width: float = 1.5,
-        fill_border_width: float = 0.5,
+        anti_alias_width: UnsignedFloat = 1.5,
+        fill_border_width: UnsignedFloat = 0.5,
         **kwargs
     ):
         self.fill_color = fill_color or color or DEFAULT_VMOBJECT_FILL_COLOR
@@ -279,11 +294,12 @@ class VMobject(Mobject):
         self.color = self.get_color()
         return self
 
+    @editor_method(category="Style")
     def set_fill(
         self,
         color: ManimColor | Iterable[ManimColor] = None,
-        opacity: float | Iterable[float] | None = None,
-        border_width: float | None = None,
+        opacity: Opacity | Iterable[float] | None = None,
+        border_width: UnsignedFloat | None = None,
         gradient_direction: Vect3 | None = None,
         recurse: bool = True
     ) -> Self:
@@ -339,11 +355,12 @@ class VMobject(Mobject):
             mob.pointlike_uniform_keys = GRADIENT_POINT_KEYS
         return self
 
+    @editor_method(category="Style")
     def set_stroke(
         self,
         color: ManimColor | Iterable[ManimColor] = None,
-        width: float | Iterable[float] | None = None,
-        opacity: float | Iterable[float] | None = None,
+        width: StrokeWidth | Iterable[float] | None = None,
+        opacity: Opacity | Iterable[float] | None = None,
         behind: bool | None = None,
         flat: bool | None = None,
         recurse: bool = True
@@ -383,7 +400,7 @@ class VMobject(Mobject):
         fill_opacity: float | Iterable[float] | None = None,
         fill_rgba: Vect4 | None = None,
         fill_rgba_end: Vect4 | None = None,
-        fill_border_width: float | None = None,
+        fill_border_width: UnsignedFloat | None = None,
         stroke_color: ManimColor | Iterable[ManimColor] | None = None,
         stroke_opacity: float | Iterable[float] | None = None,
         stroke_rgba: Vect4 | None = None,
@@ -507,7 +524,7 @@ class VMobject(Mobject):
         super().replace_shader_code(old, new)
         return self
 
-    def set_anti_alias_width(self, anti_alias_width: float, recurse: bool = True) -> Self:
+    def set_anti_alias_width(self, anti_alias_width: UnsignedFloat, recurse: bool = True) -> Self:
         self.set_uniform(recurse, anti_alias_width=anti_alias_width)
         return self
 
@@ -674,7 +691,7 @@ class VMobject(Mobject):
 
     def apply_depth_test(
         self,
-        anti_alias_width: float = 0,
+        anti_alias_width: UnsignedFloat = 0,
         recurse: bool = True
     ) -> Self:
         super().apply_depth_test(recurse)
@@ -683,7 +700,7 @@ class VMobject(Mobject):
 
     def deactivate_depth_test(
         self,
-        anti_alias_width: float = 1.0,
+        anti_alias_width: UnsignedFloat = 1.0,
         recurse: bool = True
     ) -> Self:
         super().deactivate_depth_test(recurse)
@@ -798,7 +815,7 @@ class VMobject(Mobject):
         self.add_cubic_bezier_curve_to(new_handle, handle, point)
         return self
 
-    def add_arc_to(self, point: Vect3, angle: float, n_components: int | None = None, threshold: float = 1e-3) -> Self:
+    def add_arc_to(self, point: Vect3, angle: float, n_components: UnsignedInt | None = None, threshold: float = 1e-3) -> Self:
         self.throw_error_if_no_points()
         if abs(angle) < threshold:
             self.add_line_to(point)
@@ -882,7 +899,7 @@ class VMobject(Mobject):
         self.subdivide_curves_by_condition(tuple_to_subdivisions, recurse)
         return self
 
-    def subdivide_intersections(self, recurse: bool = True, n_subdivisions: int = 1) -> Self:
+    def subdivide_intersections(self, recurse: bool = True, n_subdivisions: UnsignedInt = 1) -> Self:
         path = self.get_anchors()
 
         def tuple_to_subdivisions(b0, b1, b2):
@@ -1177,7 +1194,7 @@ class VMobject(Mobject):
                 new_points.append(tup[1:])
         return np.vstack(new_points)
 
-    def get_arc_length(self, n_sample_points: int | None = None) -> float:
+    def get_arc_length(self, n_sample_points: UnsignedInt | None = None) -> float:
         if n_sample_points is not None:
             points = np.array([
                 self.quick_point_from_proportion(a)
@@ -1582,14 +1599,22 @@ class VGroup(Group, VMobject, Generic[SubVmobjectType]):
     def __getitem__(self, index) -> SubVmobjectType:
         return super().__getitem__(index)
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M20.0 5.2Q12.0 5.2 4.0 5.2Q4.0 13.2 4.0 21.2Q12.0 21.2 20.0 21.2Q20.0 13.2 20.0 5.2Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M20.8 13.2Q20.8 11.4 20.1 9.8Q19.5 8.2 18.2 7.0Q17.0 5.7 15.4 5.1Q13.8 4.4 12.0 4.4Q10.2 4.4 8.6 5.1Q7.0 5.7 5.8 7.0Q4.5 8.2 3.9 9.8Q3.2 11.4 3.2 13.2Q3.2 15.0 3.9 16.6Q4.5 18.2 5.8 19.4Q7.0 20.7 8.6 21.3Q10.2 22.0 12.0 22.0Q13.8 22.0 15.4 21.3Q17.0 20.7 18.2 19.4Q19.5 18.2 20.1 16.6Q20.8 15.0 20.8 13.2Z" fill="#888888" fill-opacity="0.50" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.0 2.0Q7.8 9.2 3.7 16.4Q12.0 16.4 20.3 16.4Q16.2 9.2 12.0 2.0Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class VectorizedPoint(Point, VMobject):
     def __init__(
         self,
-        location: np.ndarray = ORIGIN,
+        location: Vect3 = ORIGIN,
         color: ManimColor = BLACK,
-        fill_opacity: float = 0.0,
-        stroke_width: float = 0.0,
+        fill_opacity: Opacity = 0.0,
+        stroke_width: StrokeWidth = 0.0,
         **kwargs
     ):
         Point.__init__(self, location, **kwargs)
@@ -1602,6 +1627,12 @@ class VectorizedPoint(Point, VMobject):
         )
         self.set_points(np.array([location]))
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '</svg>'
+    )
+
 
 class CurvesAsSubmobjects(VGroup):
     def __init__(self, vmobject: VMobject, **kwargs):
@@ -1612,12 +1643,33 @@ class CurvesAsSubmobjects(VGroup):
             part.match_style(vmobject)
             self.add(part)
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M22.0 12.0Q22.0 10.0 21.2 8.2" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M21.2 8.2Q20.5 6.3 19.1 4.9" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M19.1 4.9Q17.7 3.5 15.8 2.8" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M15.8 2.8Q14.0 2.0 12.0 2.0" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.0 2.0Q10.0 2.0 8.2 2.8" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M8.2 2.8Q6.3 3.5 4.9 4.9" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M4.9 4.9Q3.5 6.3 2.8 8.2" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M2.8 8.2Q2.0 10.0 2.0 12.0" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M2.0 12.0Q2.0 14.0 2.8 15.8" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M2.8 15.8Q3.5 17.7 4.9 19.1" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M4.9 19.1Q6.3 20.5 8.2 21.2" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M8.2 21.2Q10.0 22.0 12.0 22.0" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.0 22.0Q14.0 22.0 15.8 21.2" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M15.8 21.2Q17.7 20.5 19.1 19.1" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M19.1 19.1Q20.5 17.7 21.2 15.8" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M21.2 15.8Q22.0 14.0 22.0 12.0" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class DashedVMobject(VMobject):
     def __init__(
         self,
         vmobject: VMobject,
-        num_dashes: int = 15,
+        num_dashes: PositiveInt = 15,
         positive_space_ratio: float = 0.5,
         **kwargs
     ):
@@ -1643,12 +1695,32 @@ class DashedVMobject(VMobject):
         # implementation
         self.match_style(vmobject, recurse=False)
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M22 12Q22 11 22 10Q22 10 22 10Q22 10 22 10Q22 10 22 10Q22 10 22 10Q22 10 22 10Q22 10 22 10Q22 10 22 10Q22 10 22 10Q22 10 22 10Q22 10 22 10Q22 10 22 10Q22 10 22 10Q22 10 22 10Q22 10 22 10Q22 10 22 10" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M21 8Q21 8 21 8Q21 7 20 6Q20 6 20 6Q20 6 20 6Q20 6 20 6Q20 6 20 6Q20 6 20 6Q20 6 20 6Q20 6 20 6Q20 6 20 6Q20 6 20 6Q20 6 20 6Q20 6 20 6Q20 6 20 6Q20 6 20 6Q20 6 20 6" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M18 4Q18 4 18 4Q18 4 18 4Q18 4 17 3Q17 3 17 3Q17 3 17 3Q17 3 17 3Q17 3 17 3Q17 3 17 3Q17 3 17 3Q17 3 17 3Q17 3 17 3Q17 3 17 3Q17 3 17 3Q17 3 17 3Q17 3 17 3Q17 3 17 3" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M15 2Q15 2 15 2Q15 2 15 2Q15 2 15 2Q14 2 13 2Q13 2 13 2Q13 2 13 2Q13 2 13 2Q13 2 13 2Q13 2 13 2Q13 2 13 2Q13 2 13 2Q13 2 13 2Q13 2 13 2Q13 2 13 2Q13 2 13 2Q13 2 13 2" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M10 2Q10 2 10 2Q10 2 10 2Q10 2 10 2Q10 2 10 2Q9 2 8 3Q8 3 8 3Q8 3 8 3Q8 3 8 3Q8 3 8 3Q8 3 8 3Q8 3 8 3Q8 3 8 3Q8 3 8 3Q8 3 8 3Q8 3 8 3Q8 3 8 3" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M6 4Q6 4 6 4Q6 4 6 4Q6 4 6 4Q6 4 6 4Q6 4 6 4Q6 4 5 5Q5 5 5 5Q5 5 5 5Q5 5 5 5Q5 5 5 5Q5 5 5 5Q5 5 5 5Q5 5 5 5Q5 5 5 5Q5 5 5 5Q5 5 5 5" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M3 7Q3 7 3 7Q3 7 3 7Q3 7 3 7Q3 7 3 7Q3 7 3 7Q3 7 3 7Q3 7 3 8Q3 8 3 9Q3 9 3 9Q3 9 3 9Q3 9 3 9Q3 9 3 9Q3 9 3 9Q3 9 3 9Q3 9 3 9Q3 9 3 9" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M2 11Q2 11 2 11Q2 11 2 11Q2 11 2 11Q2 11 2 11Q2 11 2 11Q2 11 2 11Q2 11 2 11Q2 11 2 12Q2 13 2 13Q2 13 2 13Q2 13 2 13Q2 13 2 13Q2 13 2 13Q2 13 2 13Q2 13 2 13Q2 13 2 13" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M3 15Q3 15 3 15Q3 15 3 15Q3 15 3 15Q3 15 3 15Q3 15 3 15Q3 15 3 15Q3 15 3 15Q3 15 3 15Q3 16 3 16Q3 16 3 17Q3 17 3 17Q3 17 3 17Q3 17 3 17Q3 17 3 17Q3 17 3 17Q3 17 3 17" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M5 19Q5 19 5 19Q5 19 5 19Q5 19 5 19Q5 19 5 19Q5 19 5 19Q5 19 5 19Q5 19 5 19Q5 19 5 19Q5 19 5 19Q5 19 5 19Q6 20 6 20Q6 20 6 20Q6 20 6 20Q6 20 6 20Q6 20 6 20Q6 20 6 20" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M8 21Q8 21 8 21Q8 21 8 21Q8 21 8 21Q8 21 8 21Q8 21 8 21Q8 21 8 21Q8 21 8 21Q8 21 8 21Q8 21 8 21Q8 21 8 21Q8 21 8 21Q9 22 10 22Q10 22 10 22Q10 22 10 22Q10 22 10 22Q10 22 10 22" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M13 22Q13 22 13 22Q13 22 13 22Q13 22 13 22Q13 22 13 22Q13 22 13 22Q13 22 13 22Q13 22 13 22Q13 22 13 22Q13 22 13 22Q13 22 13 22Q13 22 13 22Q13 22 13 22Q14 22 15 22Q15 22 15 22Q15 22 15 22Q15 22 15 22" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M17 21Q17 21 17 21Q17 21 17 21Q17 21 17 21Q17 21 17 21Q17 21 17 21Q17 21 17 21Q17 21 17 21Q17 21 17 21Q17 21 17 21Q17 21 17 21Q17 21 17 21Q17 21 17 21Q17 21 17 21Q18 20 18 20Q18 20 18 20Q18 20 18 20" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M20 18Q20 18 20 18Q20 18 20 18Q20 18 20 18Q20 18 20 18Q20 18 20 18Q20 18 20 18Q20 18 20 18Q20 18 20 18Q20 18 20 18Q20 18 20 18Q20 18 20 18Q20 18 20 18Q20 18 20 18Q20 18 20 18Q21 17 21 16Q21 16 21 16" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M22 14Q22 14 22 14Q22 14 22 14Q22 14 22 14Q22 14 22 14Q22 14 22 14Q22 14 22 14Q22 14 22 14Q22 14 22 14Q22 14 22 14Q22 14 22 14Q22 14 22 14Q22 14 22 14Q22 14 22 14Q22 14 22 14Q22 14 22 14Q22 13 22 12" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class VHighlight(VGroup):
     def __init__(
         self,
         vmobject: VMobject,
-        n_layers: int = 5,
+        n_layers: PositiveInt = 5,
         color_bounds: Tuple[ManimColor] = (GREY_C, GREY_E),
         max_stroke_addition: float = 5.0,
     ):
@@ -1663,3 +1735,13 @@ class VHighlight(VGroup):
                     color=color,
                 )
         super().__init__(*outline)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M22.0 12.0Q22.0 10.0 21.2 8.2Q20.5 6.3 19.1 4.9Q17.7 3.5 15.8 2.8Q14.0 2.0 12.0 2.0Q10.0 2.0 8.2 2.8Q6.3 3.5 4.9 4.9Q3.5 6.3 2.8 8.2Q2.0 10.0 2.0 12.0Q2.0 14.0 2.8 15.8Q3.5 17.7 4.9 19.1Q6.3 20.5 8.2 21.2Q10.0 22.0 12.0 22.0Q14.0 22.0 15.8 21.2Q17.7 20.5 19.1 19.1Q20.5 17.7 21.2 15.8Q22.0 14.0 22.0 12.0Z" fill="none" stroke="#222222" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M22.0 12.0Q22.0 10.0 21.2 8.2Q20.5 6.3 19.1 4.9Q17.7 3.5 15.8 2.8Q14.0 2.0 12.0 2.0Q10.0 2.0 8.2 2.8Q6.3 3.5 4.9 4.9Q3.5 6.3 2.8 8.2Q2.0 10.0 2.0 12.0Q2.0 14.0 2.8 15.8Q3.5 17.7 4.9 19.1Q6.3 20.5 8.2 21.2Q10.0 22.0 12.0 22.0Q14.0 22.0 15.8 21.2Q17.7 20.5 19.1 19.1Q20.5 17.7 21.2 15.8Q22.0 14.0 22.0 12.0Z" fill="none" stroke="#4A4A4A" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M22.0 12.0Q22.0 10.0 21.2 8.2Q20.5 6.3 19.1 4.9Q17.7 3.5 15.8 2.8Q14.0 2.0 12.0 2.0Q10.0 2.0 8.2 2.8Q6.3 3.5 4.9 4.9Q3.5 6.3 2.8 8.2Q2.0 10.0 2.0 12.0Q2.0 14.0 2.8 15.8Q3.5 17.7 4.9 19.1Q6.3 20.5 8.2 21.2Q10.0 22.0 12.0 22.0Q14.0 22.0 15.8 21.2Q17.7 20.5 19.1 19.1Q20.5 17.7 21.2 15.8Q22.0 14.0 22.0 12.0Z" fill="none" stroke="#636363" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M22.0 12.0Q22.0 10.0 21.2 8.2Q20.5 6.3 19.1 4.9Q17.7 3.5 15.8 2.8Q14.0 2.0 12.0 2.0Q10.0 2.0 8.2 2.8Q6.3 3.5 4.9 4.9Q3.5 6.3 2.8 8.2Q2.0 10.0 2.0 12.0Q2.0 14.0 2.8 15.8Q3.5 17.7 4.9 19.1Q6.3 20.5 8.2 21.2Q10.0 22.0 12.0 22.0Q14.0 22.0 15.8 21.2Q17.7 20.5 19.1 19.1Q20.5 17.7 21.2 15.8Q22.0 14.0 22.0 12.0Z" fill="none" stroke="#777777" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M22.0 12.0Q22.0 10.0 21.2 8.2Q20.5 6.3 19.1 4.9Q17.7 3.5 15.8 2.8Q14.0 2.0 12.0 2.0Q10.0 2.0 8.2 2.8Q6.3 3.5 4.9 4.9Q3.5 6.3 2.8 8.2Q2.0 10.0 2.0 12.0Q2.0 14.0 2.8 15.8Q3.5 17.7 4.9 19.1Q6.3 20.5 8.2 21.2Q10.0 22.0 12.0 22.0Q14.0 22.0 15.8 21.2Q17.7 20.5 19.1 19.1Q20.5 17.7 21.2 15.8Q22.0 14.0 22.0 12.0Z" fill="none" stroke="#888888" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )

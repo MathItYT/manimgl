@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Media & Shaders'
+
 from xml.etree import ElementTree as ET
 
 import numpy as np
@@ -24,9 +27,12 @@ from manimlib.utils.bezier import quadratic_bezier_points_for_arc
 from manimlib.utils.images import get_full_vector_image_path
 from manimlib.utils.iterables import hash_obj
 from manimlib.utils.space_ops import rotation_about_z
+from manimlib.typing import UnsignedFloat
 
 from typing import TYPE_CHECKING
+from manimlib.typing import Annotated, CompilableText, OneOf
 if TYPE_CHECKING:
+    from manimlib.typing import Opacity, SVGPath, StrokeWidth
     from manimlib.typing import ManimColor, Vect3Array
 
 
@@ -77,18 +83,18 @@ class SVGMobject(VMobject):
 
     def __init__(
         self,
-        file_name: str = "",
-        svg_string: str = "",
+        file_name: Annotated[SVGPath, OneOf("source")] = "",
+        svg_string: Annotated[CompilableText, OneOf("source")] = "",
         should_center: bool = True,
-        height: float | None = 2.0,
-        width: float | None = None,
+        height: UnsignedFloat | None = 2.0,
+        width: UnsignedFloat | None = None,
         # Style that overrides the original svg
         color: ManimColor = None,
         fill_color: ManimColor = None,
-        fill_opacity: float | None = None,
-        stroke_width: float | None = None,
+        fill_opacity: Opacity | None = None,
+        stroke_width: StrokeWidth | None = None,
         stroke_color: ManimColor = None,
-        stroke_opacity: float | None = None,
+        stroke_opacity: Opacity | None = None,
         # Style that fills only when not specified
         # If None, regarded as default values from svg standard
         svg_default: dict = dict(
@@ -425,6 +431,13 @@ class SVGMobject(VMobject):
     def text_to_mobject(self, text: se.Text):
         pass
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M10 9l5 3-5 3z" fill="#94A3B8"/>'
+        '</svg>'
+    )
+
 
 # The segments the native tracer takes, by its code for each and the points it reads off
 # them, see native/src/trace.rs
@@ -632,3 +645,10 @@ class VMobjectFromSVGPath(VMobject):
         arc_points += shift
 
         self.append_points(arc_points[1:])
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M10 9l5 3-5 3z" fill="#94A3B8"/>'
+        '</svg>'
+    )

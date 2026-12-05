@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Composition'
+
 from copy import deepcopy
 import inspect
 
@@ -8,10 +11,12 @@ from manimlib.mobject.mobject import Mobject
 from manimlib.utils.iterables import remove_list_redundancies
 from manimlib.utils.rate_functions import smooth
 from manimlib.utils.simple_functions import clip
+from manimlib.typing import Duration, UnsignedInt
 
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from manimlib.typing import Duration, Proportion, RateFunction
     from typing import Callable
 
     from manimlib.scene.scene import Scene
@@ -25,14 +30,14 @@ class Animation(object):
     def __init__(
         self,
         mobject: Mobject,
-        run_time: float = DEFAULT_ANIMATION_RUN_TIME,
+        run_time: Duration = DEFAULT_ANIMATION_RUN_TIME,
         # Tuple of times, between which the animation will run
         time_span: tuple[float, float] | None = None,
         # If 0, the animation is applied to all submobjects at the same time
         # If 1, it is applied to each successively.
         # If 0 < lag_ratio < 1, its applied to each with lagged start times
-        lag_ratio: float = DEFAULT_ANIMATION_LAG_RATIO,
-        rate_func: Callable[[float], float] = smooth,
+        lag_ratio: Proportion = DEFAULT_ANIMATION_LAG_RATIO,
+        rate_func: RateFunction = smooth,
         name: str = "",
         # Does this animation add or remove a mobject from the screen
         remover: bool = False,
@@ -169,7 +174,7 @@ class Animation(object):
 
     def update_rate_info(
         self,
-        run_time: float | None = None,
+        run_time: Duration | None = None,
         rate_func: Callable[[float], float] | None = None,
         lag_ratio: float | None = None,
     ):
@@ -256,7 +261,7 @@ class Animation(object):
         self,
         alpha: float,
         index: int,
-        num_submobjects: int
+        num_submobjects: UnsignedInt
     ) -> float:
         lag_ratio = self.lag_ratio
         if lag_ratio == 0:
@@ -268,7 +273,7 @@ class Animation(object):
         return self.rate_func(raw_sub_alpha)
 
     # Getters and setters
-    def set_run_time(self, run_time: float):
+    def set_run_time(self, run_time: Duration):
         self.run_time = run_time
         return self
 
@@ -290,6 +295,14 @@ class Animation(object):
 
     def is_remover(self) -> bool:
         return self.remover
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<path d="M14.2 5.9Q8.1 5.9 2.0 5.9Q2.0 12.0 2.0 18.1Q8.1 18.1 14.2 18.1Q14.2 12.0 14.2 5.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M30.1 5.9Q24.0 5.9 17.9 5.9Q17.9 12.0 17.9 18.1Q24.0 18.1 30.1 18.1Q30.1 12.0 30.1 5.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M46.0 5.9Q39.9 5.9 33.8 5.9Q33.8 12.0 33.8 18.1Q39.9 18.1 46.0 18.1Q46.0 12.0 46.0 5.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 async def resolve_async(value):

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Media & Shaders'
+
 from collections import OrderedDict
 from fractions import Fraction
 import asyncio
@@ -28,10 +31,14 @@ from manimlib.renderer.uniform_block import COMMON_UNIFORMS
 from manimlib.renderer.uniform_block import uniform_block_dtype
 from manimlib.utils.images import get_full_video_path
 from manimlib.utils.rate_functions import linear
+from manimlib.typing import Duration, UnsignedFloat, UnsignedInt
+from manimlib.typing import init_redirect
 
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from manimlib.typing import Annotated, Example
+    from manimlib.typing import SceneClass, VideoPath
     from typing import Self, Tuple
     from manimlib.scene.scene import Scene
 
@@ -1698,8 +1705,8 @@ class SceneVideoSource(object):
         orig_add_sound = scene.add_sound
 
         def hooked_get_time_progression(
-            run_time: float,
-            n_iterations: int | None = None,
+            run_time: Duration,
+            n_iterations: UnsignedInt | None = None,
             desc: str = "",
             override_skip_animations: bool = False,
         ):
@@ -1743,7 +1750,7 @@ class SceneVideoSource(object):
 
         def hooked_play(
             *proto_animations,
-            run_time: float | None = None,
+            run_time: Duration | None = None,
             rate_func=None,
             lag_ratio: float | None = None,
             register: bool = False,
@@ -1806,7 +1813,7 @@ class SceneVideoSource(object):
 
         async def hooked_play_async(
             *proto_animations,
-            run_time: float | None = None,
+            run_time: Duration | None = None,
             rate_func=None,
             lag_ratio: float | None = None,
             **kwargs,
@@ -1835,7 +1842,7 @@ class SceneVideoSource(object):
             scene.finish_animations(animations)
 
         async def hooked_wait_async(
-            duration: float = 1.0,
+            duration: Duration = 1.0,
             stop_condition=None,
             **kwargs,
         ):
@@ -1901,7 +1908,7 @@ class SceneVideoSource(object):
             thread.join(timeout=1.0)
         self._thread = None
 
-    async def _browser_time_steps(self, duration: float):
+    async def _browser_time_steps(self, duration: Duration):
         from manimlib.scene.scene import EndScene
         if duration <= 0:
             return
@@ -2527,6 +2534,22 @@ class SceneVideoFrames(VideoFrames):
         return self.video.get_frame(index)
 
 
+class _BrowserScenePlayback:
+    """
+    Plays a scene in a VideoMobject in the browser, where its steps are awaited. Called
+    without awaiting, as the timeline replays frames on a seek, it only moves scene_time on,
+    and the scene catches up in the background.
+    """
+
+    async def __call__(self, mob: "VideoMobject", dt: float) -> None:
+        await mob.increment_time_async(dt)
+
+    def sync_step(self, mob: "VideoMobject", dt: float) -> None:
+        mob.scene_time = max(0.0, mob.scene_time + dt * mob.playback_speed)
+        mob._schedule_scene_sync()
+
+
+@init_redirect("VideoMobject.from_scene", label="Play a scene", exclude=("preload", "live", "device_format", "device_options", "_browser_source", "_scene_source"))
 class VideoMobject(ImageMobject):
     """
     A video showing whichever frame set_time last selected.
@@ -2587,8 +2610,8 @@ class VideoMobject(ImageMobject):
 
     def __init__(
         self,
-        filename: str,
-        height: float = 4.0,
+        filename: Annotated[VideoPath, Example('"video.mp4"')],
+        height: UnsignedFloat = 4.0,
         time: float = 0.0,
         loop: bool = False,
         playback_speed: float = 1.0,
@@ -2606,6 +2629,11 @@ class VideoMobject(ImageMobject):
         **kwargs,
     ):
         self._scene_source = _scene_source
+        # Where the scene it plays is on its own clock, see _on_state_restored
+        self.scene_time: float = 0.0
+        # Whether it plays, as saved states have it: their copies leave the playback out
+        self.scene_playing: bool = False
+        self._scene_sync_task = None
         self._playback_updater = None
         self._dispatching_event: bool = False
         self._audio_scene = None
@@ -2730,8 +2758,8 @@ class VideoMobject(ImageMobject):
     @classmethod
     def from_scene(
         cls,
-        scene,
-        height: float = 4.0,
+        scene: SceneClass,
+        height: UnsignedFloat = 4.0,
         time: float = 0.0,
         loop: bool = False,
         playback_speed: float = 1.0,
@@ -2775,8 +2803,8 @@ class VideoMobject(ImageMobject):
     @classmethod
     async def from_scene_async(
         cls,
-        scene,
-        height: float = 4.0,
+        scene: SceneClass,
+        height: UnsignedFloat = 4.0,
         time: float = 0.0,
         loop: bool = False,
         playback_speed: float = 1.0,
@@ -3219,7 +3247,13 @@ class VideoMobject(ImageMobject):
         this method simply refreshes the texture with the latest frame.
         """
         if self.is_scene:
+            if getattr(self._scene_source, "_browser_mode", False):
+                # Rewinding a scene in the browser is asynchronous
+                self.scene_time = max(0.0, float(time))
+                self._schedule_scene_sync()
+                return self
             self._scene_source.set_time(time)
+            self.scene_time = self._scene_source.time
             self.uniforms["frame"] = max(0, self._scene_source.latest_index)
             self.frames.load(self._scene_source.latest_index)
             return self
@@ -3273,6 +3307,7 @@ class VideoMobject(ImageMobject):
             else:
                 target = max(0.0, self._scene_source.time + scaled_dt)
                 self._scene_source.set_time(target)
+            self.scene_time = self._scene_source.time
             self.uniforms["frame"] = max(0, self._scene_source.latest_index)
             self.frames.load(self._scene_source.latest_index)
             return self
@@ -3334,6 +3369,7 @@ class VideoMobject(ImageMobject):
             and self._playback_updater in self.get_updaters()
         )
         self._scene_source.set_paused(not updater_active)
+        self.scene_playing = updater_active
 
     def add_updater(self, update_func, call: bool = True):
         res = super().add_updater(update_func, call=call)
@@ -3368,10 +3404,18 @@ class VideoMobject(ImageMobject):
         speed = self._playback_speed
         scaled_dt = dt * speed
         if self.is_scene:
+            # A seek still bringing the scene where it was is done first: one step at a time
+            task = self._scene_sync_task
+            if task is not None and not task.done():
+                await task
             if abs(scaled_dt) <= 1e-9:
                 return self
             if scaled_dt > 0:
                 await self._scene_source.advance_async(scaled_dt)
+            else:
+                self.scene_time = max(0.0, self._scene_source.time + scaled_dt)
+                await self._sync_scene_async()
+            self.scene_time = self._scene_source.time
             self.uniforms["frame"] = max(0, self._scene_source.latest_index)
             self.frames.load(self._scene_source.latest_index)
             return self
@@ -3395,9 +3439,7 @@ class VideoMobject(ImageMobject):
                 self.set_time(time)
             if self._playback_updater is None:
                 if getattr(self._scene_source, "_browser_mode", False):
-                    async def _browser_scene_updater(mob, dt):
-                        await mob.increment_time_async(dt)
-                    self._playback_updater = _browser_scene_updater
+                    self._playback_updater = _BrowserScenePlayback()
                 else:
                     self._playback_updater = lambda mob, dt: mob.increment_time(dt)
             if self._playback_updater in self.get_updaters():
@@ -3489,6 +3531,63 @@ class VideoMobject(ImageMobject):
         self._record_audio_opacity()
 
         return self
+
+    def _on_state_restored(self) -> None:
+        """
+        A saved state of the scene this is in was put back, by the timeline say: the scene it
+        plays goes back (or on) to where it was then, scene_time having been put back with it.
+        """
+        if not self.is_scene:
+            return
+        # The copy put back plays nothing of its own: playing again, if it was then
+        updater = self._playback_updater
+        if self.scene_playing and updater is not None and updater not in self.get_updaters():
+            self.add_updater(updater, call=False)
+        self._sync_scene_pause_state()
+        source = self._scene_source
+        if abs(source.time - self.scene_time) <= 1e-6:
+            return
+        if getattr(source, "_browser_mode", False):
+            self._schedule_scene_sync()
+        else:
+            self.set_time(self.scene_time)
+
+    def _schedule_scene_sync(self) -> None:
+        """In the browser: bring the scene to scene_time in the background, then redraw"""
+        task = self._scene_sync_task
+        if task is not None and not task.done():
+            return  # it reads scene_time again until it gets there
+        import asyncio
+        try:
+            self._scene_sync_task = asyncio.ensure_future(self._sync_scene_async(redraw=True))
+        except RuntimeError:
+            self._scene_sync_task = None  # no event loop: the next playback step catches up
+
+    async def _sync_scene_async(self, redraw: bool = False) -> None:
+        source = self._scene_source
+        for _ in range(8):
+            target = max(0.0, float(self.scene_time))
+            current = source.time
+            if abs(target - current) <= 1e-6:
+                break
+            if target < current - 1e-9:
+                await source._restart_scene_async()
+            was_paused = source._paused
+            source._paused = False
+            try:
+                await source.advance_async(target - source.time)
+            finally:
+                source._paused = was_paused
+            if source._finished and not self.loop:
+                break  # a scene shorter than that ends where it ends
+        self.scene_time = source.time
+        self.uniforms["frame"] = max(0, source.latest_index)
+        self.frames.load(source.latest_index)
+        if redraw:
+            from manimlib.scene.timeline import active_timeline
+            timeline = active_timeline()
+            if timeline is not None and timeline.browsing:
+                timeline._draw()
 
     def get_time(self) -> float:
         """
@@ -3728,6 +3827,13 @@ class VideoMobject(ImageMobject):
             event_data["modifiers"],
         )
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M10 9l5 3-5 3z" fill="#94A3B8"/>'
+        '</svg>'
+    )
+
 
 class Sprite(VideoMobject):
     """
@@ -3736,3 +3842,9 @@ class Sprite(VideoMobject):
     """
 
     texture_filter: str = "nearest"
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M10 9l5 3-5 3z" fill="#94A3B8"/>'
+        '</svg>'
+    )

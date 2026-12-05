@@ -32,18 +32,25 @@ blurred, in pixels of a 1080p frame.
 """
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Numbers & Camera'
+
 import math
 
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from manimlib.typing import editor_factory
 from manimlib.animation.animation import Animation
 from manimlib.constants import DEGREES, OUT, RIGHT
 from manimlib.utils.rate_functions import linear
+from manimlib.typing import UnsignedInt
 
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from manimlib.typing import Example
+    from manimlib.typing import Annotated, Duration, Proportion, RGBColor, Range, Vect3
     from typing import Sequence
     from manimlib.camera.camera_frame import CameraFrame
     from manimlib.mobject.mobject import Mobject
@@ -194,7 +201,7 @@ class CameraPath(Animation):
     stretches them all to fit it.
     """
 
-    def __init__(self, frame: CameraFrame, keyframes: Sequence, run_time: float | None = None, **kwargs):
+    def __init__(self, frame: CameraFrame, keyframes: Annotated[Sequence, Example('[(0, ORIGIN, (0, 0, 0), 8), (2, RIGHT, (30, 50, 0), 6)]')], run_time: Duration | None = None, **kwargs):
         keyframes = sorted(keyframes, key=lambda k: k[0])
         if len(keyframes) < 2:
             raise ValueError("A path needs two keyframes at least")
@@ -241,11 +248,17 @@ class CameraPath(Animation):
             frame.set_height(height, stretch=False)
         frame.move_to(center)
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '</svg>'
+    )
+
 
 class KeyframePath(Animation):
     """A mobject carried smoothly through keyframes, each (seconds, point), as CameraPath has it"""
 
-    def __init__(self, mobject: Mobject, keyframes: Sequence, run_time: float | None = None, **kwargs):
+    def __init__(self, mobject: Mobject, keyframes: Annotated[Sequence, Example('[(0, ORIGIN), (1, RIGHT * 2)]')], run_time: Duration | None = None, **kwargs):
         keyframes = sorted(keyframes, key=lambda k: k[0])
         if len(keyframes) < 2:
             raise ValueError("A path needs two keyframes at least")
@@ -260,6 +273,21 @@ class KeyframePath(Animation):
     def interpolate_mobject(self, alpha: float) -> None:
         t = self.rate_func(alpha) * self.times[-1]
         self.mobject.move_to(_hermite(self.times, self.points, self.tangents, t))
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<g opacity="0.18">'
+        '<path d="M21.6 2.2Q11.8 2.2 2.0 2.2Q2.0 12.0 2.0 21.8Q11.8 21.8 21.6 21.8Q21.6 12.0 21.6 2.2Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</g>'
+        '<g opacity="0.32">'
+        '<path d="M30.1 2.2Q20.3 2.2 10.6 2.2Q10.6 12.0 10.6 21.8Q20.3 21.8 30.1 21.8Q30.1 12.0 30.1 2.2Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</g>'
+        '<g opacity="0.55">'
+        '<path d="M38.7 2.2Q28.9 2.2 19.1 2.2Q19.1 12.0 19.1 21.8Q28.9 21.8 38.7 21.8Q38.7 12.0 38.7 2.2Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</g>'
+        '<path d="M46.0 2.2Q36.2 2.2 26.4 2.2Q26.4 12.0 26.4 21.8Q36.2 21.8 46.0 21.8Q46.0 12.0 46.0 2.2Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 # Depth of field
@@ -391,6 +419,10 @@ fn fs_main(@builtin(position) fragmentPosition: vec4f) -> @location(0) vec4f {
     base_blur_coeff = 0.28
 
     class DepthOfField(PostProcessEffect):
+
+        editor_category = 'Cinematography'
+
+        frame_only = True
         """See manimlib.camera.cinematography"""
         name = "DepthOfField"
         is_group_effect = True
@@ -400,7 +432,7 @@ fn fs_main(@builtin(position) fragmentPosition: vec4f) -> @location(0) vec4f {
         # own, see Renderer.draw_overlays
         spares_overlays = True
 
-        def __init__(self, focus=None, aperture: float = 1.0, max_radius: float = 14.0):
+        def __init__(self, focus=None, aperture: Annotated[float, Range(0.0, 5.0, 0.05)] = 1.0, max_radius: Annotated[float, Range(1.0, 48.0, 1.0)] = 14.0):
             super().__init__(name="DepthOfField", allow_multiple=False)
             self.focus = focus
             self.aperture = float(aperture)
@@ -434,7 +466,7 @@ fn fs_main(@builtin(position) fragmentPosition: vec4f) -> @location(0) vec4f {
             eye = frame.get_implied_camera_location()
             return float(max(np.dot(eye - _point(self.focus), to_camera), 1e-3))
 
-        def _setup(self, processor, samples: int, color_format):
+        def _setup(self, processor, samples: UnsignedInt, color_format):
             device = processor.device
             u_usage = wgpu.BufferUsage.UNIFORM | wgpu.BufferUsage.COPY_DST
             if self.dof_buf is None:
@@ -507,7 +539,7 @@ fn fs_main(@builtin(position) fragmentPosition: vec4f) -> @location(0) vec4f {
                 dof_pipeline, dir_color_layout, dof_params_layout,
             )
 
-        def _work_views(self, processor, width: int, height: int, color_format,
+        def _work_views(self, processor, width: UnsignedInt, height: UnsignedInt, color_format,
                         dir_color_layout, dof_params_layout):
             key = (width, height, color_format)
             if self._work_size != key:
@@ -626,12 +658,24 @@ fn fs_main(@builtin(position) fragmentPosition: vec4f) -> @location(0) vec4f {
 _dof_class = None
 
 
-def DepthOfField(focus=None, aperture: float = 1.0, max_radius: float = 14.0):
+@editor_factory("vfx", category="Cinematography", frame_only=True)
+def DepthOfField(
+    focus: Vect3 | Mobject | None = None,
+    aperture: Annotated[float, Range(0.0, 5.0, 0.05)] = 1.0,
+    max_radius: Annotated[float, Range(1.0, 48.0, 1.0)] = 14.0,
+):
     """See the module's docstring"""
     global _dof_class
     if _dof_class is None:
         _dof_class = _depth_of_field_class()
     return _dof_class(focus=focus, aperture=aperture, max_radius=max_radius)
+
+
+DepthOfField.editor_thumbnail = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 54">'
+    '<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAA2CAIAAAC3LQuFAAAD3klEQVR42u3ZW0hTYRwA8O87O9txbmfTnXmfm1O3uWVhruilIqKoMMqIeigGYRHZSyVdpMTMDLpQDz0UREUoQhBkBVbQhR4iiiwhyjltLS+l6Ya5S7aLOz34ItnmzoUzq+//dLbvsv/5nbPvO+f7oNVqBShiB4YIEBACQkAICAEhIASEgFAgIASEgBDQXAucUW0JQRSUWDTFxnRKTQP6u8fd3+Po7+kOBYNz+SQXylIIDL70TbBoCxNc7jCWlVfadgxlFzl9wfHwZDhKAwDEGEyT4AaSUA10322+4fzwLn4nZvMPXk7Ybk9NvLIIwhcL9ACAZe9cIZrm/w5SUtSeYw1vFPltgRBwB6YXhaL0yM/wyM8wSNEU15zc6HZeOdXg93rj9NbSYueoY7OZGdVfkyafOlivIm97vDyPQaYy6/ZLrW2irL5AKH7NT/5gu1RTde2W3lI6d/5cSlx0XJsxdXxEo1aLRXwCmRYuWnyw8dGwN8H7MkqDB1/HV9Sd1ZvnzRGgrWrF9I/tFh1vQEqKWlnb9MoTYNrj81H/hsYLMpJMuo4+RbIrK/33qy4l+AGqrmt8Muxll9nDofHdR48nHeimSTPzy2ZjHuQOZCpf9JrMo9lmFqWBPdNQYLYkUWcJKY1VtFwp4wq0ybajf7ZROX44/cFKW1WydCQQXizMiVV6tiBLimHsgQipdCBDzz1Lr96Ci8VJAapQzTICVlIkeyC9pdTp5+HJuNcX1BQbhNehcFGtRh2/zv5cKluCswTSGUu84UnuiY6FIlqDSXig+/MSmsvvmrUsgdJUVCRKc080EgVplFpgHUaz+HxZChsgCCH4OwMC0GzMS7z+1eJcDDIHGvO4cYwHIxwD3z1uIYGWMZm/p2KVUs4YqK+nW8H8nWVmpEvw/l6HYDpSDJ4ryGLa6qQukxRhzIBcXe+L5AT3jA0kMfixVzCgjZSCXcPNcRv+ASg4MZE/6uKescLVFQmHhdHJluAHcil2batzVFpCzOxJuq3lhlYm4ZJxkZy403JdsNsnwTk7VtwqyWcG5Hjbsdj3hfVAjUFgHun9bO8SRqc0lYcBwSqXMltRvNxUv+1S62NWL/Rrc5RXqk4Io4NBIBdh+z4NcexHDAEOYWTGmmxMoHGP5+npukNnLpyzDzP6paUZ8nv1NQGfTxigKA3YrcbzsKLo6Ow4f6RmdbYCJnwx1+UqnzUddtk/APB/7Is5Ojta927fNPlNN9uYXSgnKiYGr+/c4up6D/6h+Pe3fQQCAjM2DgEAY57Rv2LjUDgggPbmUSAgBISAEBACQkAICAGhQEAICAEhoKTHL8fTKdBqtILxAAAAAElFTkSuQmCC" x="0" y="0" width="96" height="54"/>'
+    '</svg>'
+)
 
 
 # Aire
@@ -690,6 +734,10 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
 """
 
     class Haze(PostProcessEffect):
+
+        editor_category = 'Cinematography'
+
+        frame_only = True
         """See manimlib.camera.cinematography.Haze"""
         name = "Haze"
         is_group_effect = True
@@ -697,7 +745,7 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
         order = PostProcessEffect.STAGE_BLOOM + 4
         spares_overlays = True
 
-        def __init__(self, color="#c9d6e3", density: float = 0.0012, falloff: float = 120.0, reach: float = 6000.0):
+        def __init__(self, color: RGBColor = "#c9d6e3", density: Annotated[float, Range(0.0, 0.05, 0.0005)] = 0.0012, falloff: Annotated[float, Range(1.0, 1000.0, 5.0)] = 120.0, reach: Annotated[float, Range(10.0, 20000.0, 100.0)] = 6000.0):
             super().__init__(name="Haze", allow_multiple=False)
             self.color = color
             self.density = float(density)
@@ -769,7 +817,13 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
 _haze_class_made = None
 
 
-def Haze(color="#c9d6e3", density: float = 0.0012, falloff: float = 120.0, reach: float = 6000.0):
+@editor_factory("vfx", category="Cinematography", frame_only=True)
+def Haze(
+    color: RGBColor = "#c9d6e3",
+    density: Annotated[float, Range(0.0, 0.05, 0.0005)] = 0.0012,
+    falloff: Annotated[float, Range(1.0, 1000.0, 5.0)] = 120.0,
+    reach: Annotated[float, Range(10.0, 20000.0, 100.0)] = 6000.0,
+):
     """
     The air between the camera and what it sees: far things fade into `color`, more the
     further and the denser it is, `density` per meter, and less seen from high up, the air
@@ -781,6 +835,13 @@ def Haze(color="#c9d6e3", density: float = 0.0012, falloff: float = 120.0, reach
     if _haze_class_made is None:
         _haze_class_made = _haze_class()
     return _haze_class_made(color=color, density=density, falloff=falloff, reach=reach)
+
+
+Haze.editor_thumbnail = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 54">'
+    '<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAA2CAIAAAC3LQuFAAAD3klEQVR42u3ZW0hTYRwA8O87O9txbmfTnXmfm1O3uWVhruilIqKoMMqIeigGYRHZSyVdpMTMDLpQDz0UREUoQhBkBVbQhR4iiiwhyjltLS+l6Ya5S7aLOz34ItnmzoUzq+//dLbvsv/5nbPvO+f7oNVqBShiB4YIEBACQkAICAEhIASEgFAgIASEgBDQXAucUW0JQRSUWDTFxnRKTQP6u8fd3+Po7+kOBYNz+SQXylIIDL70TbBoCxNc7jCWlVfadgxlFzl9wfHwZDhKAwDEGEyT4AaSUA10322+4fzwLn4nZvMPXk7Ybk9NvLIIwhcL9ACAZe9cIZrm/w5SUtSeYw1vFPltgRBwB6YXhaL0yM/wyM8wSNEU15zc6HZeOdXg93rj9NbSYueoY7OZGdVfkyafOlivIm97vDyPQaYy6/ZLrW2irL5AKH7NT/5gu1RTde2W3lI6d/5cSlx0XJsxdXxEo1aLRXwCmRYuWnyw8dGwN8H7MkqDB1/HV9Sd1ZvnzRGgrWrF9I/tFh1vQEqKWlnb9MoTYNrj81H/hsYLMpJMuo4+RbIrK/33qy4l+AGqrmt8Muxll9nDofHdR48nHeimSTPzy2ZjHuQOZCpf9JrMo9lmFqWBPdNQYLYkUWcJKY1VtFwp4wq0ybajf7ZROX44/cFKW1WydCQQXizMiVV6tiBLimHsgQipdCBDzz1Lr96Ci8VJAapQzTICVlIkeyC9pdTp5+HJuNcX1BQbhNehcFGtRh2/zv5cKluCswTSGUu84UnuiY6FIlqDSXig+/MSmsvvmrUsgdJUVCRKc080EgVplFpgHUaz+HxZChsgCCH4OwMC0GzMS7z+1eJcDDIHGvO4cYwHIxwD3z1uIYGWMZm/p2KVUs4YqK+nW8H8nWVmpEvw/l6HYDpSDJ4ryGLa6qQukxRhzIBcXe+L5AT3jA0kMfixVzCgjZSCXcPNcRv+ASg4MZE/6uKescLVFQmHhdHJluAHcil2batzVFpCzOxJuq3lhlYm4ZJxkZy403JdsNsnwTk7VtwqyWcG5Hjbsdj3hfVAjUFgHun9bO8SRqc0lYcBwSqXMltRvNxUv+1S62NWL/Rrc5RXqk4Io4NBIBdh+z4NcexHDAEOYWTGmmxMoHGP5+npukNnLpyzDzP6paUZ8nv1NQGfTxigKA3YrcbzsKLo6Ow4f6RmdbYCJnwx1+UqnzUddtk/APB/7Is5Ojta927fNPlNN9uYXSgnKiYGr+/c4up6D/6h+Pe3fQQCAjM2DgEAY57Rv2LjUDgggPbmUSAgBISAEBACQkAICAGhQEAICAEhoKTHL8fTKdBqtILxAAAAAElFTkSuQmCC" x="0" y="0" width="96" height="54"/>'
+    '</svg>'
+)
 
 
 # Fast-spinning wheels
@@ -1001,7 +1062,8 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
 _rotational_blur_made = None
 
 
-def RotationalBlur(source, shutter: float = 0.5):
+@editor_factory("vfx", category="Blur", frame_only=True)
+def RotationalBlur(source: Mobject, shutter: Proportion = 0.5):
     """
     Motion blur of things that spin, wheels say: each blurred along the arc it turns through
     while the camera's shutter is open, `shutter` of a frame, half for a film camera's usual
@@ -1015,6 +1077,13 @@ def RotationalBlur(source, shutter: float = 0.5):
     if _rotational_blur_made is None:
         _rotational_blur_made = _rotational_blur_class()
     return _rotational_blur_made(source, shutter=shutter)
+
+
+RotationalBlur.editor_thumbnail = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+    '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+    '</svg>'
+)
 
 
 class CameraShake(Animation):
@@ -1035,7 +1104,7 @@ class CameraShake(Animation):
         frequency: float = 20.0,
         decay: float = 4.5,
         seed: int = 0,
-        run_time: float = 0.5,
+        run_time: Duration = 0.5,
         **kwargs,
     ):
         self.intensity = float(intensity)
@@ -1077,3 +1146,9 @@ class CameraShake(Animation):
         self.mobject.move_to(self._base_center)
         self.mobject.set_orientation(self._base_orientation)
         super().finish()
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '</svg>'
+    )

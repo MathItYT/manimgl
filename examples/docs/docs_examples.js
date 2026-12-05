@@ -485,6 +485,45 @@ class ContainerScene(Scene):
     ],
   },
 
+  "example:media-from-several-scenes": {
+    id: "example:media-from-several-scenes",
+    title: "Example: Several scenes playing in one",
+    activeFile: "main.py",
+    description: "Two scenes of the same file embedded side by side with VideoMobject.from_scene; the left one loops. Scrub the timeline in Visual Mode: both follow the playhead.",
+    files: [
+      {
+        path: "main.py",
+        content: `from manimlib import *
+
+
+class Orbit(Scene):
+    def construct(self):
+        sun = Dot(radius=0.3, color=YELLOW)
+        planet = Dot(radius=0.15, color=BLUE).shift(RIGHT * 2)
+        self.add(sun, planet)
+        self.play(Rotate(planet, TAU, about_point=ORIGIN), run_time=2, rate_func=linear)
+
+
+class Growth(Scene):
+    def construct(self):
+        bars = VGroup(*(Rectangle(width=0.5, height=h, fill_opacity=0.8) for h in (1, 2, 3, 2.5)))
+        bars.arrange(RIGHT, aligned_edge=DOWN).set_color_by_gradient(TEAL, GREEN)
+        self.play(LaggedStartMap(GrowFromEdge, bars, edge=DOWN), run_time=2)
+        self.wait()
+
+
+class Dashboard(Scene):
+    def construct(self):
+        left = VideoMobject.from_scene(Orbit, height=3, loop=True).to_edge(LEFT)
+        right = VideoMobject.from_scene(Growth, height=3).to_edge(RIGHT)
+        frames = VGroup(*(SurroundingRectangle(v, color=GREY_B, buff=0.05) for v in (left, right)))
+        self.add(left, right, frames)
+        self.wait(4)
+`,
+      },
+    ],
+  },
+
   "example:vfx-presets": {
     id: "example:vfx-presets",
     title: "Example: VFX and GPU Post-processing",
@@ -958,6 +997,64 @@ class CinematicShaderFillDemo(Scene):
       },
     ],
   },
+  "example:visual-mode-editor-aware": {
+    id: "example:visual-mode-editor-aware",
+    title: "Example: An editor-aware project class",
+    activeFile: "main.py",
+    description: "A Badge whose parameters, method and thumbnail Visual Mode shows like ManimGL's own: open it in Visual Mode and select a badge.",
+    files: [
+      {
+        path: "main.py",
+        content: `from manimlib import *
+from manimlib.typing import Annotated, Bounds, Example, Label, ManimColor, OneOf, PlainText, Range
+from manimlib.typing import editor_method
+
+
+class Badge(VGroup):
+    """A rounded label, listed on Visual Mode's shelf with its own thumbnail"""
+
+    def __init__(
+        self,
+        text: Annotated[PlainText, Example('"New"')] = "New",
+        color: ManimColor = TEAL,
+        corner_radius: Annotated[float, Range(0, 0.5, 0.05), Bounds(lower=0)] = 0.2,
+        width: Annotated[float | None, OneOf("size"), Label("Fixed width")] = None,
+        padding: Annotated[float, Range(0, 1, 0.05), OneOf("size")] = 0.3,
+        **kwargs,
+    ):
+        label = Text(text, font_size=32, color=color)
+        box_width = width if width is not None else label.get_width() + 2 * padding
+        box = RoundedRectangle(
+            width=box_width, height=label.get_height() + 2 * 0.2,
+            corner_radius=corner_radius, color=color,
+        ).set_fill(color, 0.15)
+        super().__init__(box, label, **kwargs)
+
+    @editor_method(category="Badge")
+    def pulse(self, factor: Annotated[float, Range(1, 2, 0.05)] = 1.2):
+        """Grows it, as an emphasis: in the editor, Apply or Animate"""
+        return self.scale(factor)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="2" y="7" width="20" height="10" rx="3" fill="#5CD0B3" fill-opacity="0.2" stroke="#5CD0B3" stroke-width="1.5"/>'
+        '<path d="M7 12h10" stroke="#5CD0B3" stroke-width="1.5" stroke-linecap="round"/>'
+        '</svg>'
+    )
+
+
+class BadgeScene(Scene):
+    def construct(self):
+        badge = Badge("New", color=TEAL)
+        wide = Badge("Fixed width", color=YELLOW, width=4).next_to(badge, DOWN, buff=0.5)
+        self.play(FadeIn(badge, shift=UP * 0.3), FadeIn(wide))
+        self.play(badge.animate.pulse(1.3))
+        self.wait()
+`,
+      },
+    ],
+  },
+
   "example:visual-mode-workflow": {
     id: "example:visual-mode-workflow",
     title: "Visual Mode Workflow: Axes, Timed Add/Remove & Custom Spline",

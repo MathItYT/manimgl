@@ -137,6 +137,36 @@ class TestVideoFromScene(unittest.TestCase):
         outer.wait(0.5, register=False)
         self.assertAlmostEqual(vid.get_time(), 0.5, places=5)
 
+    def test_two_scenes_of_a_file_play_side_by_side_and_go_back_with_a_saved_state(self):
+        # Seeking the timeline puts saved states back: the scenes played go back with them
+        outer = Scene(
+            window=None,
+            camera_config={"resolution": (160, 90), "fps": 10},
+            file_writer_config={"write_to_movie": False, "quiet": True},
+            show_animation_progress=False,
+        )
+        config = {"resolution": (160, 90), "fps": 10}
+        a = VideoMobject.from_scene(MovingDotScene, height=3, camera_config=config).to_edge(LEFT)
+        b = VideoMobject.from_scene(InteractiveInnerScene, height=3, camera_config=config).to_edge(RIGHT)
+        outer.add(a, b)
+        outer.wait(0.5, register=False)
+        state = outer.get_state()
+        frame_a = a.get_pixels().copy()
+        outer.wait(0.4, register=False)
+        self.assertAlmostEqual(a.get_time(), 0.9, places=5)
+        self.assertAlmostEqual(b.get_time(), 0.9, places=5)
+        self.assertIsNot(a.scene, b.scene)
+
+        outer.restore_state(state)
+        self.assertAlmostEqual(a.get_time(), 0.5, places=5)
+        self.assertAlmostEqual(b.get_time(), 0.5, places=5)
+        self.assertTrue(np.array_equal(frame_a, a.get_pixels()))
+        dot = [m for m in a.scene.mobjects if isinstance(m, Dot)][0]
+        self.assertAlmostEqual(dot.get_x(), 0.0, places=3)
+        # And they play on from there
+        outer.wait(0.2, register=False)
+        self.assertAlmostEqual(a.get_time(), 0.7, places=5)
+
     def test_interactive_events_forwarded_and_mapped(self):
         from manimlib.mobject.types.video_mobject import _InnerWindowProxy
 

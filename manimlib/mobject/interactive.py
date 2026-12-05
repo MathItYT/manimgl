@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Interactive'
+
 import numpy as np
 
 from manimlib.constants import FRAME_HEIGHT, FRAME_WIDTH
@@ -25,6 +28,8 @@ from manimlib.utils.space_ops import get_closest_point_on_line
 from manimlib.utils.space_ops import get_norm
 
 from typing import TYPE_CHECKING
+from manimlib.typing import PositiveFloat
+from manimlib.typing import Annotated, Kwargs
 
 if TYPE_CHECKING:
     from typing import Callable
@@ -54,6 +59,12 @@ class MotionMobject(Mobject):
             mob.move_to(point)
         return False
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M22.0 12.0Q22.0 10.0 21.2 8.2Q20.5 6.3 19.1 4.9Q17.7 3.5 15.8 2.8Q14.0 2.0 12.0 2.0Q10.0 2.0 8.2 2.8Q6.3 3.5 4.9 4.9Q3.5 6.3 2.8 8.2Q2.0 10.0 2.0 12.0Q2.0 14.0 2.8 15.8Q3.5 17.7 4.9 19.1Q6.3 20.5 8.2 21.2Q10.0 22.0 12.0 22.0Q14.0 22.0 15.8 21.2Q17.7 20.5 19.1 19.1Q20.5 17.7 21.2 15.8Q22.0 14.0 22.0 12.0Z" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class Button(Mobject):
     """
@@ -80,6 +91,12 @@ class Button(Mobject):
     def enable(self) -> None:
         self.mobject.add_mouse_press_listner(self.mob_on_mouse_press)
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M22.0 12.0Q22.0 10.0 21.2 8.2Q20.5 6.3 19.1 4.9Q17.7 3.5 15.8 2.8Q14.0 2.0 12.0 2.0Q10.0 2.0 8.2 2.8Q6.3 3.5 4.9 4.9Q3.5 6.3 2.8 8.2Q2.0 10.0 2.0 12.0Q2.0 14.0 2.8 15.8Q3.5 17.7 4.9 19.1Q6.3 20.5 8.2 21.2Q10.0 22.0 12.0 22.0Q14.0 22.0 15.8 21.2Q17.7 20.5 19.1 19.1Q20.5 17.7 21.2 15.8Q22.0 14.0 22.0 12.0Z" fill="#888888" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 # Controls
 
@@ -105,13 +122,21 @@ class ControlMobject(ValueTracker):
         # To be implemented in subclasses
         pass
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M20.0 5.2Q12.0 5.2 4.0 5.2Q4.0 13.2 4.0 21.2Q12.0 21.2 20.0 21.2Q20.0 13.2 20.0 5.2Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M20.8 13.2Q20.8 11.4 20.1 9.8Q19.5 8.2 18.2 7.0Q17.0 5.7 15.4 5.1Q13.8 4.4 12.0 4.4Q10.2 4.4 8.6 5.1Q7.0 5.7 5.8 7.0Q4.5 8.2 3.9 9.8Q3.2 11.4 3.2 13.2Q3.2 15.0 3.9 16.6Q4.5 18.2 5.8 19.4Q7.0 20.7 8.6 21.3Q10.2 22.0 12.0 22.0Q13.8 22.0 15.4 21.3Q17.0 20.7 18.2 19.4Q19.5 18.2 20.1 16.6Q20.8 15.0 20.8 13.2Z" fill="#888888" fill-opacity="0.50" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.0 2.0Q7.8 9.2 3.7 16.4Q12.0 16.4 20.3 16.4Q16.2 9.2 12.0 2.0Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class EnableDisableButton(ControlMobject):
     def __init__(
         self,
         value: bool = True,
         value_type: np.dtype = np.dtype(bool),
-        rect_kwargs: dict = {
+        rect_kwargs: Annotated[dict, Kwargs("manimlib.mobject.geometry.Rectangle")] = {
             "width": 0.5,
             "height": 0.5,
             "fill_opacity": 1.0
@@ -146,22 +171,28 @@ class EnableDisableButton(ControlMobject):
         mob.toggle_value()
         return False
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M22.0 2.0Q12.0 2.0 2.0 2.0Q2.0 12.0 2.0 22.0Q12.0 22.0 22.0 22.0Q22.0 12.0 22.0 2.0Z" fill="#888888" fill-opacity="1.00" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class Checkbox(ControlMobject):
     def __init__(
         self,
         value: bool = True,
         value_type: np.dtype = np.dtype(bool),
-        rect_kwargs: dict = {
+        rect_kwargs: Annotated[dict, Kwargs("manimlib.mobject.geometry.Rectangle")] = {
             "width": 0.5,
             "height": 0.5,
             "fill_opacity": 0.0
         },
-        checkmark_kwargs: dict = {
+        checkmark_kwargs: Annotated[dict, Kwargs("manimlib.mobject.geometry.Line", exclude=('start', 'end'))] = {
             "stroke_color": GREEN,
             "stroke_width": 6,
         },
-        cross_kwargs: dict = {
+        cross_kwargs: Annotated[dict, Kwargs("manimlib.mobject.geometry.Line", exclude=('start', 'end'))] = {
             "stroke_color": RED,
             "stroke_width": 6,
         },
@@ -221,6 +252,14 @@ class Checkbox(ControlMobject):
         cross.move_to(self.box)
         return cross
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M22.0 2.0Q12.0 2.0 2.0 2.0Q2.0 12.0 2.0 22.0Q12.0 22.0 22.0 22.0Q22.0 12.0 22.0 2.0Z" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M7.0 9.5Q8.7 13.2 10.3 17.0" fill="none" stroke="#83C167" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M10.3 17.0Q13.7 12.0 17.0 7.0" fill="none" stroke="#83C167" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class LinearNumberSlider(ControlMobject):
     def __init__(
@@ -230,12 +269,12 @@ class LinearNumberSlider(ControlMobject):
         min_value: float = -10.0,
         max_value: float = 10.0,
         step: float = 1.0,
-        rounded_rect_kwargs: dict = {
+        rounded_rect_kwargs: Annotated[dict, Kwargs("manimlib.mobject.geometry.RoundedRectangle")] = {
             "height": 0.075,
             "width": 2,
             "corner_radius": 0.0375
         },
-        circle_kwargs: dict = {
+        circle_kwargs: Annotated[dict, Kwargs("manimlib.mobject.geometry.Circle")] = {
             "radius": 0.1,
             "stroke_color": GREY_A,
             "fill_color": GREY_A,
@@ -297,6 +336,14 @@ class LinearNumberSlider(ControlMobject):
         value_nearest_to_step = self.min_value + no_of_steps * self.step
         return value_nearest_to_step
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M22.0 12.0Q22.0 11.8 21.9 11.7Q21.8 11.6 21.6 11.6Q12.0 11.6 2.4 11.6Q2.2 11.6 2.1 11.7Q2.0 11.8 2.0 12.0Q2.0 12.0 2.0 12.0Q2.0 12.2 2.1 12.3Q2.2 12.4 2.4 12.4Q12.0 12.4 21.6 12.4Q21.8 12.4 21.9 12.3Q22.0 12.2 22.0 12.0Q22.0 12.0 22.0 12.0Z" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M13.0 12.0Q13.0 11.8 12.9 11.6Q12.8 11.4 12.7 11.3Q12.6 11.2 12.4 11.1Q12.2 11.0 12.0 11.0Q11.8 11.0 11.6 11.1Q11.4 11.2 11.3 11.3Q11.2 11.4 11.1 11.6Q11.0 11.8 11.0 12.0Q11.0 12.2 11.1 12.4Q11.2 12.6 11.3 12.7Q11.4 12.8 11.6 12.9Q11.8 13.0 12.0 13.0Q12.2 13.0 12.4 12.9Q12.6 12.8 12.7 12.7Q12.8 12.6 12.9 12.4Q13.0 12.2 13.0 12.0Z" fill="#DDDDDD" fill-opacity="1.00" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M2.0 12.0Q12.0 12.0 22.0 12.0" fill="none" stroke="#888888" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class NumberLineSlider(ControlMobject):
     def __init__(
@@ -305,17 +352,17 @@ class NumberLineSlider(ControlMobject):
         value_type: type = np.float64,
         min_value: float = -10.0,
         max_value: float = 10.0,
-        step: float | None = None,
-        number_line_kwargs: dict = {
+        step: PositiveFloat | None = None,
+        number_line_kwargs: Annotated[dict, Kwargs("manimlib.mobject.number_line.NumberLine", exclude=('x_range',))] = {
             "width": 2,
         },
-        circle_kwargs: dict = {
+        circle_kwargs: Annotated[dict, Kwargs("manimlib.mobject.geometry.Circle")] = {
             "radius": 0.1,
             "stroke_color": GREY_A,
             "fill_color": GREY_A,
             "fill_opacity": 1.0
         },
-        number_line_step: float | None = None,
+        number_line_step: PositiveFloat | None = None,
         **kwargs
     ):
         nl_kwargs = dict(number_line_kwargs)
@@ -368,12 +415,40 @@ class NumberLineSlider(ControlMobject):
             return value_nearest_to_step
         return value
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M2.0 12.0Q12.0 12.0 22.0 12.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M2.0 13.0Q2.0 12.0 2.0 11.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M3.0 13.0Q3.0 12.0 3.0 11.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M4.0 13.0Q4.0 12.0 4.0 11.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M5.0 13.0Q5.0 12.0 5.0 11.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M6.0 13.0Q6.0 12.0 6.0 11.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M7.0 13.0Q7.0 12.0 7.0 11.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M8.0 13.0Q8.0 12.0 8.0 11.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M9.0 13.0Q9.0 12.0 9.0 11.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M10.0 13.0Q10.0 12.0 10.0 11.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M11.0 13.0Q11.0 12.0 11.0 11.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.0 13.0Q12.0 12.0 12.0 11.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M13.0 13.0Q13.0 12.0 13.0 11.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M14.0 13.0Q14.0 12.0 14.0 11.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M15.0 13.0Q15.0 12.0 15.0 11.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M16.0 13.0Q16.0 12.0 16.0 11.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M17.0 13.0Q17.0 12.0 17.0 11.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M18.0 13.0Q18.0 12.0 18.0 11.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M19.0 13.0Q19.0 12.0 19.0 11.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M20.0 13.0Q20.0 12.0 20.0 11.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M21.0 13.0Q21.0 12.0 21.0 11.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M22.0 13.0Q22.0 12.0 22.0 11.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M13.0 12.0Q13.0 11.8 12.9 11.6Q12.8 11.4 12.7 11.3Q12.6 11.2 12.4 11.1Q12.2 11.0 12.0 11.0Q11.8 11.0 11.6 11.1Q11.4 11.2 11.3 11.3Q11.2 11.4 11.1 11.6Q11.0 11.8 11.0 12.0Q11.0 12.2 11.1 12.4Q11.2 12.6 11.3 12.7Q11.4 12.8 11.6 12.9Q11.8 13.0 12.0 13.0Q12.2 13.0 12.4 12.9Q12.6 12.8 12.7 12.7Q12.8 12.6 12.9 12.4Q13.0 12.2 13.0 12.0Z" fill="#DDDDDD" fill-opacity="1.00" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class ColorSliders(Group):
     def __init__(
         self,
-        sliders_kwargs: dict = {},
-        rect_kwargs: dict = {
+        sliders_kwargs: Annotated[dict, Kwargs("manimlib.mobject.interactive.LinearNumberSlider", exclude=('value', 'min_value', 'max_value', 'step'))] = {},
+        rect_kwargs: Annotated[dict, Kwargs("manimlib.mobject.geometry.Rectangle")] = {
             "width": 2.0,
             "height": 0.5,
             "stroke_opacity": 1.0
@@ -473,19 +548,26 @@ class ColorSliders(Group):
         rgba = self.get_value()
         return rgba[3]
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<polygon points="5,5 19,5 19,2 5,2" fill="#94A3B8" fill-opacity="0.70" stroke="#94A3B8" stroke-width="0.8"/>'
+        '<polygon points="5,21 6,22 6,22 12,22 12,22 18,22 18,22 19,21 19,7 18,7 12,7 12,7 6,7 5,7" fill="#94A3B8" fill-opacity="0.70" stroke="#94A3B8" stroke-width="0.8"/>'
+        '</svg>'
+    )
+
 
 class Textbox(ControlMobject):
     def __init__(
         self,
         value: str = "",
         value_type: np.dtype = np.dtype(object),
-        box_kwargs: dict = {
+        box_kwargs: Annotated[dict, Kwargs("manimlib.mobject.geometry.Rectangle")] = {
             "width": 2.0,
             "height": 1.0,
             "fill_color": DEFAULT_MOBJECT_COLOR,
             "fill_opacity": 1.0,
         },
-        text_kwargs: dict = {
+        text_kwargs: Annotated[dict, Kwargs("manimlib.mobject.svg.text_mobject.Text", exclude=('text',))] = {
             "color": BLUE
         },
         text_buff: float = MED_SMALL_BUFF,
@@ -516,13 +598,13 @@ class Textbox(ControlMobject):
         cls,
         value: str = "",
         value_type: np.dtype = np.dtype(object),
-        box_kwargs: dict = {
+        box_kwargs: Annotated[dict, Kwargs("manimlib.mobject.geometry.Rectangle")] = {
             "width": 2.0,
             "height": 1.0,
             "fill_color": DEFAULT_MOBJECT_COLOR,
             "fill_opacity": 1.0,
         },
-        text_kwargs: dict = {
+        text_kwargs: Annotated[dict, Kwargs("manimlib.mobject.svg.text_mobject.Text", exclude=('text',))] = {
             "color": BLUE
         },
         text_buff: float = MED_SMALL_BUFF,
@@ -631,25 +713,31 @@ class Textbox(ControlMobject):
             mob.set_value(new_value)
             return False
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M22.0 7.0Q12.0 7.0 2.0 7.0Q2.0 12.0 2.0 17.0Q12.0 17.0 22.0 17.0Q22.0 12.0 22.0 7.0Z" fill="#FFFFFF" fill-opacity="1.00" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class ControlPanel(Group):
     def __init__(
         self,
         *controls: ControlMobject,
-        panel_kwargs: dict = {
+        panel_kwargs: Annotated[dict, Kwargs("manimlib.mobject.geometry.Rectangle")] = {
             "width": FRAME_WIDTH / 4,
             "height": MED_SMALL_BUFF + FRAME_HEIGHT,
             "fill_color": GREY_C,
             "fill_opacity": 1.0,
             "stroke_width": 0.0
         },
-        opener_kwargs: dict = {
+        opener_kwargs: Annotated[dict, Kwargs("manimlib.mobject.geometry.Rectangle")] = {
             "width": FRAME_WIDTH / 8,
             "height": 0.5,
             "fill_color": GREY_C,
             "fill_opacity": 1.0
         },
-        opener_text_kwargs: dict = {
+        opener_text_kwargs: Annotated[dict, Kwargs("manimlib.mobject.svg.text_mobject.Text")] = {
             "text": "Control Panel",
             "font_size": 20
         },
@@ -689,20 +777,20 @@ class ControlPanel(Group):
     async def create(
         cls,
         *controls: ControlMobject,
-        panel_kwargs: dict = {
+        panel_kwargs: Annotated[dict, Kwargs("manimlib.mobject.geometry.Rectangle")] = {
             "width": FRAME_WIDTH / 4,
             "height": MED_SMALL_BUFF + FRAME_HEIGHT,
             "fill_color": GREY_C,
             "fill_opacity": 1.0,
             "stroke_width": 0.0
         },
-        opener_kwargs: dict = {
+        opener_kwargs: Annotated[dict, Kwargs("manimlib.mobject.geometry.Rectangle")] = {
             "width": FRAME_WIDTH / 8,
             "height": 0.5,
             "fill_color": GREY_C,
             "fill_opacity": 1.0
         },
-        opener_text_kwargs: dict = {
+        opener_text_kwargs: Annotated[dict, Kwargs("manimlib.mobject.svg.text_mobject.Text")] = {
             "text": "Control Panel",
             "font_size": 20
         },
@@ -794,3 +882,25 @@ class ControlPanel(Group):
         factor = 10 * offset[1]
         self.controls.set_y(self.controls.get_y() + factor)
         return False
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M16 2Q12 2 8 2Q8 11 8 21Q12 21 16 21Q16 11 16 2Z" fill="#888888" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M14 21Q12 21 10 21Q10 21 10 22Q12 22 14 22Q14 21 14 21Z" fill="#888888" fill-opacity="1.00" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M11 22Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 22 11 22Q11 22 11 22Q11 22 11 22Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21ZM11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 22 11 22Q11 22 11 22Q11 22 11 22Q11 22 11 21Q11 21 11 21Q11 21 11 21Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M11 21Q11 21 11 22Q11 22 11 22Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 12 21Q12 21 12 21Q12 21 12 22Q12 22 12 22Q12 21 12 21Q12 21 12 21Q12 21 12 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Q11 21 11 21Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12 22Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 22Q12 22 12 22Q12 22 12 22Q12 22 12 22Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12 21Q12 21 12 22Q12 22 12 22Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21ZM12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 22 12 22Q12 22 12 22Q12 22 12 22Q12 22 12 21Q12 21 12 21Q12 21 12 21Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12 21Q12 21 12 21Q12 21 12 21Q12 22 12 22Q12 22 12 22Q12 22 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21ZM12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 22Q12 22 12 22Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21ZM12 22Q12 22 12 22Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 21Q12 21 12 22Q12 22 12 22Q12 22 12 22Q12 22 12 22Q12 22 12 21Q12 22 12 22Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12 21Q12 21 12 22Q12 22 13 22Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 22Q13 22 13 22Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 12 21Q12 21 12 21Q12 21 12 21Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21ZM13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 22 13 22Q13 22 13 22Q13 22 13 22Q13 22 13 22Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M13 21Q13 21 13 21Q13 21 13 21Q13 22 13 22Q13 22 13 22Q13 22 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Q13 21 13 21Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M13 12Q12 12 11 12Q11 13 11 15Q12 15 13 15Q13 13 13 12Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M13 16Q13 16 13 16Q13 16 13 16Q13 15 12 15Q12 15 12 15Q12 15 12 15Q11 15 11 16Q11 16 11 16Q11 16 11 16Q11 17 11 17Q11 17 11 17Q11 17 12 18Q12 18 12 18Q12 18 12 18Q13 17 13 17Q13 17 13 17Q13 17 13 16Z" fill="#888888" fill-opacity="0.50" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12 18Q11 19 11 20Q12 20 13 20Q13 19 12 18Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )

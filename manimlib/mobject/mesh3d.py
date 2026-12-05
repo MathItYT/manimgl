@@ -43,6 +43,9 @@ sharp edges where walls meet them.
 """
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = '3D & Meshes'
+
 import inspect
 import os
 
@@ -54,11 +57,15 @@ from manimlib.mobject.mobject import Mobject
 from manimlib.renderer.drawing import SurfaceDrawing
 from manimlib.renderer.uniform_block import COMMON_UNIFORMS
 from manimlib.renderer.uniform_block import uniform_block_dtype
+from manimlib.typing import init_redirect
 from manimlib.utils.color import color_to_rgb
+from manimlib.typing import UnsignedFloat
 
 from typing import TYPE_CHECKING
+from manimlib.typing import Vect3Array
 
 if TYPE_CHECKING:
+    from manimlib.typing import Angle, Annotated, Example, ModelPath, Widget
     from typing import Callable, Sequence
     from manimlib.mobject.materials import PBRMaterial
     from manimlib.typing import ManimColor, Self, Vect3
@@ -370,7 +377,7 @@ class Extrude(Modifier):
 
     local = True
 
-    def __init__(self, depth: float = 0.5, offset: float = 0.0):
+    def __init__(self, depth: UnsignedFloat = 0.5, offset: float = 0.0):
         self.depth = depth
         self.offset = offset
 
@@ -442,7 +449,7 @@ def _unit(v) -> np.ndarray:
 class Twist(Modifier):
     """Turned `angle` about `axis` from one end of the mesh to the other, the middle staying"""
 
-    def __init__(self, angle: float = PI / 2, axis: Vect3 = RIGHT):
+    def __init__(self, angle: Angle = PI / 2, axis: Vect3 = RIGHT):
         self.angle = angle
         self.axis = np.array(axis, dtype=np.float64)
 
@@ -468,7 +475,7 @@ class Bend(Modifier):
     the mesh staying where it is.
     """
 
-    def __init__(self, angle: float = PI / 2, axis: Vect3 = RIGHT, toward: Vect3 = OUT):
+    def __init__(self, angle: Angle = PI / 2, axis: Vect3 = RIGHT, toward: Vect3 = OUT):
         self.angle = angle
         self.axis = np.array(axis, dtype=np.float64)
         self.toward = np.array(toward, dtype=np.float64)
@@ -913,7 +920,7 @@ class _LazyStrip(object):
     """
     __slots__ = ("line", "width", "_made")
 
-    def __init__(self, line: tuple, width: float):
+    def __init__(self, line: tuple, width: UnsignedFloat):
         self.line = line
         self.width = width
         self._made = None
@@ -929,12 +936,12 @@ class _LazyStrip(object):
         return self._made[index]
 
 
-def _stroke_strip(line: tuple, width: float) -> _LazyStrip:
+def _stroke_strip(line: tuple, width: UnsignedFloat) -> _LazyStrip:
     """The strip a stroke `width` wide, in scene units, makes along a centerline, see above"""
     return _LazyStrip(line, width)
 
 
-def _make_stroke_strip(line: tuple, width: float) -> tuple:
+def _make_stroke_strip(line: tuple, width: UnsignedFloat) -> tuple:
     mid, sides, faces, frame, segments = line
     if mid is None:
         mid, sides, faces = _strip_triangles(segments)
@@ -1046,7 +1053,7 @@ def _extruded_strips(items: list, front: float, back: float, reference) -> list:
     return results
 
 
-def _extruded_strip(line: tuple, width: float, front: float, back: float, reference) -> tuple:
+def _extruded_strip(line: tuple, width: UnsignedFloat, front: float, back: float, reference) -> tuple:
     """
     A stroke extruded, `front` and `back` along its plane's normal, as triangles three corners
     each, written straight from its centerline: a tube of rectangular section, its faces, its
@@ -1460,7 +1467,14 @@ class TriangleMesh(Mobject):
         ("rgba", np.float32, (4,)),
     ])
 
-    def __init__(self, vertices, faces, uv=None, colors=None, **kwargs):
+    def __init__(
+        self,
+        vertices: Annotated[Vect3Array, Example("[[-1, -1, 0], [1, -1, 0], [0, 1, 0]]")],
+        faces: Annotated[Any, Example("[[0, 1, 2]]")],
+        uv=None,
+        colors=None,
+        **kwargs
+    ):
         self.faces = np.asarray(faces, dtype=np.int64).reshape(-1, 3)
         vertices = np.asarray(vertices, dtype=np.float64)
         self.uv = np.zeros((len(vertices), 2)) if uv is None else np.asarray(uv, dtype=np.float64)
@@ -1484,6 +1498,14 @@ class TriangleMesh(Mobject):
         result.faces = self.faces
         result.uv = self.uv
         return result
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<circle cx="2.7" cy="21.3" r="1.2" fill="#FFFFFF"/>'
+        '<circle cx="21.3" cy="21.3" r="1.2" fill="#FFFFFF"/>'
+        '<circle cx="12.0" cy="2.7" r="1.2" fill="#FFFFFF"/>'
+        '</svg>'
+    )
 
 
 def _triangle_parts(source: Mobject, cache, used) -> list:
@@ -1563,6 +1585,7 @@ _DEPTH_ONLY, _NEAREST_COLOR = _pipeline_states()
 _ANCHOR_STEP = 0.01
 
 
+@init_redirect("load_model", label="Load model file", arg_map={"source": "path"})
 class Mesh3D(Mobject):
     """
     A mobject made solid and reshaped in 3D by a stack of modifiers, see the module's docstring.
@@ -1601,10 +1624,10 @@ class Mesh3D(Mobject):
 
     def __init__(
         self,
-        source: Mobject,
+        source: Annotated[Mobject | ModelPath, Widget("code"), Example("Sphere(radius=1.2)")],
         *modifiers: Modifier,
         detail: float | None = None,
-        smooth_angle: float = 40 * DEGREES,
+        smooth_angle: Angle = 40 * DEGREES,
         shading: tuple[float, float, float] = (0.3, 0.2, 0.4),
         depth_test: bool = True,
         sort_to_camera: bool = False,
@@ -2163,6 +2186,12 @@ class Mesh3D(Mobject):
         )
         return result
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<polygon points="2.0,11.9 2.0,12.5 2.0,12.7 2.1,13.3 2.2,13.9 2.2,14.1 2.4,14.7 2.5,15.3 2.8,15.8 2.8,16.0 3.1,16.5 3.4,17.0 3.5,17.2 3.8,17.7 4.1,18.2 4.3,18.3 4.6,18.8 5.0,19.2 5.2,19.3 5.6,19.7 5.8,19.8 6.2,20.1 6.4,20.3 6.8,20.5 7.0,20.7 7.4,20.9 7.6,21.0 7.8,21.1 8.2,21.3 8.4,21.3 8.6,21.4 9.0,21.5 9.2,21.6 9.4,21.7 9.7,21.7 10.0,21.8 10.2,21.8 10.4,21.9 10.6,21.9 10.8,21.9 11.0,22.0 11.2,22.0 11.5,22.0 11.7,22.0 11.9,22.0 12.2,22.0 12.4,22.0 12.6,22.0 12.9,22.0 13.1,21.9 13.3,21.9 13.5,21.9 13.7,21.9 13.9,21.8 14.2,21.7 14.4,21.7 14.7,21.6 14.9,21.6 15.1,21.5 15.5,21.4 15.7,21.3 15.8,21.2 16.3,21.0 16.5,20.9 16.9,20.7 17.1,20.6 17.5,20.3 17.7,20.2 17.9,20.1 18.1,19.9 18.3,19.8 18.7,19.4 18.9,19.2 19.3,18.8 19.4,18.7 19.8,18.3 20.1,17.8 20.3,17.6 20.6,17.1 20.9,16.6 21.0,16.4 21.2,15.9 21.4,15.4 21.5,15.2 21.7,14.6 21.8,14.0 21.9,13.5 21.9,13.2 22.0,12.7 22.0,12.1 22.0,11.5 22.0,11.3 21.9,10.7 21.8,10.1 21.8,9.9 21.6,9.3 21.5,8.7 21.2,8.2 21.2,8.0 20.9,7.5 20.6,7.0 20.5,6.8 20.2,6.3 19.9,5.8 19.7,5.7 19.4,5.2 19.0,4.8 18.8,4.7 18.4,4.3 18.2,4.2 17.8,3.9 17.6,3.7 17.2,3.5 17.0,3.3 16.6,3.1 16.4,3.0 16.2,2.9 15.8,2.7 15.6,2.7 15.4,2.6 15.0,2.5 14.8,2.4 14.6,2.3 14.3,2.3 14.0,2.2 13.8,2.2 13.6,2.1 13.4,2.1 13.2,2.1 13.0,2.0 12.8,2.0 12.5,2.0 12.3,2.0 12.1,2.0 11.8,2.0 11.6,2.0 11.4,2.0 11.1,2.0 10.9,2.1 10.7,2.1 10.5,2.1 10.3,2.1 10.1,2.2 9.8,2.3 9.6,2.3 9.3,2.4 9.1,2.4 8.9,2.5 8.5,2.6 8.3,2.7 8.2,2.8 7.7,3.0 7.5,3.1 7.1,3.3 6.9,3.4 6.5,3.7 6.3,3.8 6.1,3.9 5.9,4.1 5.7,4.2 5.3,4.6 5.1,4.8 4.7,5.2 4.6,5.3 4.2,5.7 3.9,6.2 3.7,6.4 3.4,6.9 3.1,7.4 3.0,7.6 2.8,8.1 2.6,8.6 2.5,8.8 2.3,9.4 2.2,10.0 2.1,10.5 2.1,10.8 2.0,11.3" fill="#888888" fill-opacity="1.00" stroke="#888888" stroke-width="0.8"/>'
+        '</svg>'
+    )
+
 
 class SourceAnimation(Animation):
     """
@@ -2212,6 +2241,12 @@ class SourceAnimation(Animation):
         # is not in it; the mesh stays
         pass
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5 M12 12v9 M12 12L4 7.5" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class AnimateModifier(Animation):
     """
@@ -2242,3 +2277,9 @@ class AnimateModifier(Animation):
     def create_starting_mobject(self) -> Mobject:
         # Nothing to keep a copy of: the modifier is what changes
         return self.mobject
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5 M12 12v9 M12 12L4 7.5" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        '</svg>'
+    )

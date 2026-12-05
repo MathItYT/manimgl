@@ -23,10 +23,12 @@ from manimlib.renderer.pipeline import COLOR_FORMAT
 from manimlib.renderer.pipeline import DEPTH_STENCIL_FORMAT
 from manimlib.renderer.renderer import Renderer
 from manimlib.utils.color import color_to_rgba
+from manimlib.typing import UnsignedFloat, UnsignedInt
 
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from manimlib.typing import Opacity
     from typing import Any, Callable, Iterable, Optional, Sequence
     from manimlib.typing import ManimColor, Vect3
     from manimlib.window import Window
@@ -256,14 +258,14 @@ class Camera(object):
         resolution=DEFAULT_RESOLUTION,
         fps: int = 30,
         background_color: ManimColor = BLACK,
-        background_opacity: float = 1.0,
+        background_opacity: Opacity = 1.0,
         light_source_position: Vect3 = np.array([-10, 10, 10]),
         bundle_draws: bool = True,
         draw_together: bool = True,
         # Although vector graphics handle antialiasing fine
         # without multisampling, for 3d scenes one might want
         # to set samples to be greater than 0.
-        samples: int = 0,
+        samples: UnsignedInt = 0,
         vfx: Optional[Iterable[Any]] = None,
         post_process: Optional[Iterable[Any]] = None,
         gpu: Optional[Gpu] = None,
@@ -565,7 +567,7 @@ class Camera(object):
         )
         self.reflection_meshes = [m for m in meshes if getattr(m, "reflected", True)] if has_reflective else []
 
-    def set_shadow_map_size(self, size: int) -> None:
+    def set_shadow_map_size(self, size: UnsignedInt) -> None:
         """
         How many texels a side the shadow maps have: more for sharp shadows over a big scene,
         a city say, at some cost; 1024 unless set
@@ -680,7 +682,7 @@ class Camera(object):
         self.frame.remove_mask(mask)
         return self
 
-    def set_gaussian_blur(self, radius: float = 12.0, downscale: float = 1.0) -> Camera:
+    def set_gaussian_blur(self, radius: UnsignedFloat = 12.0, downscale: float = 1.0) -> Camera:
         self.frame.set_gaussian_blur(radius=radius, downscale=downscale)
         return self
 
@@ -690,7 +692,7 @@ class Camera(object):
 
     def set_vignette(
         self,
-        radius: float = 0.5,
+        radius: UnsignedFloat = 0.5,
         softness: float = 0.45,
         intensity: float = 0.7,
         center: Sequence[float] = (0.5, 0.5),
@@ -706,7 +708,7 @@ class Camera(object):
     def set_drop_shadow(
         self,
         offset: Sequence[float] = (6.0, -6.0),
-        radius: float = 12.0,
+        radius: UnsignedFloat = 12.0,
         opacity: float = 0.75,
         color: Sequence[float] | str | None = None,
         shadow_only: bool = False,
@@ -723,7 +725,7 @@ class Camera(object):
 
     def set_glow(
         self,
-        radius: float = 30.0,
+        radius: UnsignedFloat = 30.0,
         intensity: float = 1.5,
         threshold: float = 0.0,
         softness: float = 0.5,
@@ -739,7 +741,7 @@ class Camera(object):
         self,
         intensity: float = 0.6,
         speed: float = 8.0,
-        slice_height: float = 16.0,
+        slice_height: UnsignedFloat = 16.0,
     ) -> Camera:
         self.frame.set_glitch(intensity=intensity, speed=speed, slice_height=slice_height)
         return self
@@ -789,5 +791,5 @@ class Camera(object):
 
 # Mostly just defined so old scenes don't break
 class ThreeDCamera(Camera):
-    def __init__(self, samples: int = 4, **kwargs):
+    def __init__(self, samples: UnsignedInt = 4, **kwargs):
         super().__init__(samples=samples, **kwargs)

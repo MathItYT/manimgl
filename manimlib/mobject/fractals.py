@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Fractals'
+
 import numpy as np
 
 from manimlib.constants import BLACK
@@ -8,10 +11,13 @@ from manimlib.mobject.mobject import Mobject
 from manimlib.utils.color import color_to_rgba
 from manimlib.renderer.uniform_block import COMMON_UNIFORMS
 from manimlib.renderer.uniform_block import uniform_block_dtype
+from manimlib.typing import UnsignedFloat, UnsignedInt
 
 from typing import TYPE_CHECKING
+from manimlib.typing import Annotated, Example
 
 if TYPE_CHECKING:
+    from manimlib.typing import Opacity
     from typing import Iterable, Sequence
     from manimlib.mobject.coordinate_systems import CoordinateSystem
     from manimlib.typing import ManimColor, Self, Vect3
@@ -41,7 +47,7 @@ def coefficients_to_roots(coefs: Iterable[complex]) -> np.ndarray:
     return np.roots(coefs[::-1])
 
 
-def as_complex_pairs(values: Iterable[complex], length: int) -> np.ndarray:
+def as_complex_pairs(values: Iterable[complex], length: UnsignedInt) -> np.ndarray:
     """
     Complex numbers as the rows of an array a uniform block has room for, which holds four
     floats to a row whatever it is asked for, see uniform_block_dtype.
@@ -53,7 +59,7 @@ def as_complex_pairs(values: Iterable[complex], length: int) -> np.ndarray:
     return result
 
 
-def as_color_rows(colors: Sequence[ManimColor], length: int, opacity: float = 1.0):
+def as_color_rows(colors: Sequence[ManimColor], length: UnsignedInt, opacity: float = 1.0):
     """Colors as the rows of such an array, the last of them repeated to fill it"""
     if len(colors) == 0:
         colors = [BLACK]
@@ -77,7 +83,7 @@ class PlaneFractal(Mobject):
     # shader, six of the vertices drawn doing that and the rest collapsing
     verts_per_record: int = 6
 
-    def __init__(self, plane: CoordinateSystem, **kwargs):
+    def __init__(self, plane: Annotated[CoordinateSystem, Example("ComplexPlane()")], **kwargs):
         super().__init__(**kwargs)
         self.plane = plane
         self.match_plane(plane)
@@ -86,7 +92,7 @@ class PlaneFractal(Mobject):
         super().init_data(length=4)
         self.data["point"] = [UL, DL, UR, DR]
 
-    def match_plane(self, plane: CoordinateSystem) -> Self:
+    def match_plane(self, plane: Annotated[CoordinateSystem, Example("ComplexPlane()")]) -> Self:
         """Covers the plane, and reads a pixel's place on screen as a place on it"""
         self.set_scale_factor(plane.get_x_unit_size())
         self.set_offset(plane.n2p(0))
@@ -101,7 +107,7 @@ class PlaneFractal(Mobject):
         self.set_uniform(offset=offset)
         return self
 
-    def set_n_steps(self, n_steps: int) -> Self:
+    def set_n_steps(self, n_steps: UnsignedInt) -> Self:
         self.set_uniform(n_steps=float(n_steps))
         return self
 
@@ -111,6 +117,15 @@ class PlaneFractal(Mobject):
         there is no color per point either, the data being nothing but the four corners.
         """
         return self
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<circle cx="2.1" cy="7.0" r="1.2" fill="#94A3B8"/>'
+        '<circle cx="2.1" cy="17.0" r="1.2" fill="#94A3B8"/>'
+        '<circle cx="21.9" cy="7.0" r="1.2" fill="#94A3B8"/>'
+        '<circle cx="21.9" cy="17.0" r="1.2" fill="#94A3B8"/>'
+        '</svg>'
+    )
 
 
 class MandelbrotFractal(PlaneFractal):
@@ -132,11 +147,11 @@ class MandelbrotFractal(PlaneFractal):
 
     def __init__(
         self,
-        plane: CoordinateSystem,
+        plane: Annotated[CoordinateSystem, Example("ComplexPlane()")],
         colors: Sequence[ManimColor] = MANDELBROT_COLORS,
-        n_steps: int = 300,
+        n_steps: UnsignedInt = 300,
         parameter: complex = 0j,
-        opacity: float = 1.0,
+        opacity: Opacity = 1.0,
         mandelbrot: bool = True,
         **kwargs
     ):
@@ -160,6 +175,15 @@ class MandelbrotFractal(PlaneFractal):
         self.set_uniform(opacity=opacity)
         return self
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<circle cx="2.1" cy="7.0" r="1.2" fill="#94A3B8"/>'
+        '<circle cx="2.1" cy="17.0" r="1.2" fill="#94A3B8"/>'
+        '<circle cx="21.9" cy="7.0" r="1.2" fill="#94A3B8"/>'
+        '<circle cx="21.9" cy="17.0" r="1.2" fill="#94A3B8"/>'
+        '</svg>'
+    )
+
 
 class JuliaFractal(MandelbrotFractal):
     """
@@ -169,9 +193,9 @@ class JuliaFractal(MandelbrotFractal):
 
     def __init__(
         self,
-        plane: CoordinateSystem,
+        plane: Annotated[CoordinateSystem, Example("ComplexPlane()")],
         parameter: complex = 0j,
-        n_steps: int = 100,
+        n_steps: UnsignedInt = 100,
         **kwargs
     ):
         super().__init__(
@@ -180,6 +204,15 @@ class JuliaFractal(MandelbrotFractal):
 
     def set_c(self, c: complex) -> Self:
         return self.set_parameter(c)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<circle cx="2.1" cy="7.0" r="1.2" fill="#94A3B8"/>'
+        '<circle cx="2.1" cy="17.0" r="1.2" fill="#94A3B8"/>'
+        '<circle cx="21.9" cy="7.0" r="1.2" fill="#94A3B8"/>'
+        '<circle cx="21.9" cy="17.0" r="1.2" fill="#94A3B8"/>'
+        '</svg>'
+    )
 
 
 class NewtonFractal(PlaneFractal):
@@ -210,14 +243,14 @@ class NewtonFractal(PlaneFractal):
 
     def __init__(
         self,
-        plane: CoordinateSystem,
+        plane: Annotated[CoordinateSystem, Example("ComplexPlane()")],
         coefs: Sequence[complex] = (-1.0, 0.0, 0.0, 1.0),
         roots: Sequence[complex] | None = None,
         colors: Sequence[ManimColor] = NEWTON_ROOT_COLORS,
-        n_steps: int = 30,
+        n_steps: UnsignedInt = 30,
         julia_highlight: float = 0.0,
         saturation_factor: float = 0.0,
-        opacity: float = 1.0,
+        opacity: Opacity = 1.0,
         black_for_cycles: bool = False,
         is_parameter_space: bool = False,
         **kwargs
@@ -258,7 +291,7 @@ class NewtonFractal(PlaneFractal):
         self.set_uniform(colors=as_color_rows(colors, MAX_DEGREE))
         return self
 
-    def set_julia_highlight(self, radius: float) -> Self:
+    def set_julia_highlight(self, radius: UnsignedFloat) -> Self:
         """
         How far around each pixel to look for the basin boundary, which above zero shows
         only that boundary and leaves the middle of each basin transparent.
@@ -280,6 +313,15 @@ class NewtonFractal(PlaneFractal):
     def set_opacity(self, opacity: float, recurse: bool = True) -> Self:
         return self.set_opacities(*MAX_DEGREE * [opacity])
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<circle cx="2.1" cy="7.0" r="1.2" fill="#94A3B8"/>'
+        '<circle cx="2.1" cy="17.0" r="1.2" fill="#94A3B8"/>'
+        '<circle cx="21.9" cy="7.0" r="1.2" fill="#94A3B8"/>'
+        '<circle cx="21.9" cy="17.0" r="1.2" fill="#94A3B8"/>'
+        '</svg>'
+    )
+
 
 class MetaNewtonFractal(NewtonFractal):
     """
@@ -290,9 +332,9 @@ class MetaNewtonFractal(NewtonFractal):
 
     def __init__(
         self,
-        plane: CoordinateSystem,
+        plane: Annotated[CoordinateSystem, Example("ComplexPlane()")],
         fixed_roots: Sequence[complex] = (-1, 1),
-        n_steps: int = 300,
+        n_steps: UnsignedInt = 300,
         black_for_cycles: bool = True,
         **kwargs
     ):
@@ -310,3 +352,12 @@ class MetaNewtonFractal(NewtonFractal):
         # The pixel stands for the third root, which no uniform holds
         self.set_uniform(n_roots=3.0)
         return self
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<circle cx="2.1" cy="7.0" r="1.2" fill="#94A3B8"/>'
+        '<circle cx="2.1" cy="17.0" r="1.2" fill="#94A3B8"/>'
+        '<circle cx="21.9" cy="7.0" r="1.2" fill="#94A3B8"/>'
+        '<circle cx="21.9" cy="17.0" r="1.2" fill="#94A3B8"/>'
+        '</svg>'
+    )

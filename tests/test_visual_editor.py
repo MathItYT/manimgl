@@ -659,22 +659,23 @@ def test_animation_mobject_compatibility_fallbacks_and_guards():
     assert "FadeIn(key_light)" not in r2["source"]
     assert "self.add(key_light)" in r2["source"]
 
-    # Explicitly applying ShowCreation to a Sphere returns a clear compatibility error
+    # Explicitly applying Write, whose signature asks for a VMobject, to a Sphere returns a clear
+    # compatibility error (ShowCreation's asks for any Mobject, and does draw a Sphere)
     r3 = apply_visual_operation(r2["source"], {
         "op": "add_animation",
         "target": "ball",
-        "animation": "ShowCreation",
+        "animation": "Write",
     })
     assert r3["ok"] is False
     assert "VMobject" in r3["error"]
 
-    # Custom animation inheriting from ShowCreation or annotating mobject: Mesh3D
+    # Custom animation inheriting from Write or annotating mobject: Mesh3D
     custom_src = '''from manimlib import *
 
 class Planet(Sphere):
     pass
 
-class MyDraw(ShowCreation):
+class MyDraw(Write):
     pass
 
 class MeshTwist(Animation):
@@ -695,7 +696,7 @@ class CustomCompatScene(InteractiveScene):
     twist_info = next(a for a in discovered["animations"] if a["name"] == "MeshTwist")
     assert twist_info["requires_type"] == "Mesh3D"
 
-    # MyDraw (custom ShowCreation subclass) rejected on Planet (custom Sphere subclass)
+    # MyDraw (custom Write subclass) rejected on Planet (custom Sphere subclass)
     r4 = apply_visual_operation(custom_src, {
         "op": "add_animation",
         "target": "p",

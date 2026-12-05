@@ -23,8 +23,10 @@ from manimlib.animation.animation import Animation
 from manimlib.mobject.mobject import Group, Mobject
 from manimlib.utils.color import color_to_rgba, rgb_to_hex
 from manimlib.utils.rate_functions import smooth
+from manimlib.typing import Annotated, Example
 
 if TYPE_CHECKING:
+    from manimlib.typing import Duration, RateFunction
     pass
 
 T = TypeVar("T")
@@ -421,8 +423,8 @@ class StateAnimation(Animation):
         self,
         state: State[Any],
         target: Any,
-        run_time: float = 1.0,
-        rate_func: Callable[[float], float] = smooth,
+        run_time: Duration = 1.0,
+        rate_func: RateFunction = smooth,
         **kwargs,
     ):
         self.state = state
@@ -467,6 +469,12 @@ class StateAnimation(Animation):
             self.state.set(rgb_to_hex(rgba[:3]))
         else:
             self.state.set(self.target_value if alpha >= 0.5 else self._start_value)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '</svg>'
+    )
 
 
 def bind(mobject: Mobject, **bindings: State[Any] | Computed[Any] | Callable[[], Any]) -> list[Effect]:
@@ -555,7 +563,7 @@ class ReactiveGroup(Group):
 
     def __init__(
         self,
-        builder: Callable[[], Mobject | list[Mobject] | tuple[Mobject, ...]],
+        builder: Annotated[Callable[[], Mobject | list[Mobject] | tuple[Mobject, ...]], Example("lambda: VGroup(Square(), Circle()).arrange(RIGHT)")],
         keep_position: bool = True,
         **kwargs,
     ):
@@ -579,3 +587,10 @@ class ReactiveGroup(Group):
 
     def dispose(self) -> None:
         self._effect.dispose()
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M11.4 7.3Q6.7 7.3 2.0 7.3Q2.0 12.0 2.0 16.7Q6.7 16.7 11.4 16.7Q11.4 12.0 11.4 7.3Z" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M22.0 12.0Q22.0 11.1 21.6 10.2Q21.3 9.3 20.6 8.7Q20.0 8.0 19.1 7.7Q18.2 7.3 17.3 7.3Q16.4 7.3 15.5 7.7Q14.6 8.0 14.0 8.7Q13.3 9.3 12.9 10.2Q12.6 11.1 12.6 12.0Q12.6 12.9 12.9 13.8Q13.3 14.7 14.0 15.3Q14.6 16.0 15.5 16.3Q16.4 16.7 17.3 16.7Q18.2 16.7 19.1 16.3Q20.0 16.0 20.6 15.3Q21.3 14.7 21.6 13.8Q22.0 12.9 22.0 12.0Z" fill="none" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )

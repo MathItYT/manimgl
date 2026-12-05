@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Text & Math'
+
 from functools import reduce
 import operator as op
 import re
@@ -9,10 +12,12 @@ from manimlib.mobject.svg.svg_mobject import SVGMobject
 from manimlib.mobject.svg.tex_mobject import get_tex_mob_scale_factor
 from manimlib.mobject.types.vectorized_mobject import VGroup
 from manimlib.utils.tex_file_writing import latex_to_svg
+from manimlib.typing import UnsignedFloat
 
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from manimlib.typing import CompilableText, FontSize, Opacity, StrokeWidth
     from typing import Iterable, List, Dict
     from manimlib.typing import ManimColor
 
@@ -22,14 +27,14 @@ class SingleStringTex(SVGMobject):
 
     def __init__(
         self,
-        tex_string: str,
-        height: float | None = None,
+        tex_string: CompilableText,
+        height: UnsignedFloat | None = None,
         fill_color: ManimColor = DEFAULT_MOBJECT_COLOR,
-        fill_opacity: float = 1.0,
-        stroke_width: float = 0,
+        fill_opacity: Opacity = 1.0,
+        stroke_width: StrokeWidth = 0,
         svg_default: dict = dict(fill_color=DEFAULT_MOBJECT_COLOR),
         path_string_config: dict = dict(),
-        font_size: int = 48,
+        font_size: FontSize = 48,
         alignment: str = R"\centering",
         math_mode: bool = True,
         organize_left_to_right: bool = False,
@@ -181,7 +186,7 @@ class SingleStringTex(SVGMobject):
 class OldTex(SingleStringTex):
     def __init__(
         self,
-        *tex_strings: str,
+        *tex_strings: CompilableText,
         arg_separator: str = "",
         isolate: List[str] = [],
         tex_to_color_map: Dict[str, ManimColor] = {},
@@ -309,7 +314,7 @@ class OldTex(SingleStringTex):
     def sort_alphabetically(self) -> None:
         self.submobjects.sort(key=lambda m: m.get_tex())
 
-    def set_bstroke(self, color: ManimColor = BLACK, width: float = 4):
+    def set_bstroke(self, color: ManimColor = BLACK, width: UnsignedFloat = 4):
         self.set_stroke(color, width, background=True)
         return self
 
@@ -317,7 +322,7 @@ class OldTex(SingleStringTex):
 class OldTexText(OldTex):
     def __init__(
         self,
-        *tex_strings: str,
+        *tex_strings: CompilableText,
         math_mode: bool = False,
         arg_separator: str = "",
         **kwargs

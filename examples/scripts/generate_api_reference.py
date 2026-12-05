@@ -38,8 +38,21 @@ CATEGORY_LABELS = {
     "manimlib.event_handler": "Events & Picking",
     "manimlib.utils": "Utilities & VFX",
     "manimlib.constants": "Constants & Colors",
+    "manimlib.typing": "Editor Typing & Hints",
     "manimlib": "Core & Config",
 }
+
+# Modules not re-exported by `from manimlib import *` but meant to be imported by name,
+# listed with their whole __all__: the types and hints classes give the Visual Editor
+EXTRA_MODULES = ("manimlib.typing",)
+
+
+def module_all(mod_name: str) -> set[str]:
+    py_file = ROOT / pathlib.Path(*mod_name.split(".")).with_suffix(".py")
+    for stmt in ast.parse(py_file.read_text(encoding="utf-8")).body:
+        if isinstance(stmt, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "__all__" for t in stmt.targets):
+            return {ast.literal_eval(elt) for elt in stmt.value.elts}
+    return set()
 
 
 def is_browser_only(name: str, is_async: bool = False, mod_name: str = "") -> bool:
@@ -60,6 +73,16 @@ def categorize_module(mod_name: str) -> str:
         if mod_name == prefix or mod_name.startswith(prefix + "."):
             return label
     return "Core & Config"
+
+
+def comment_above(lines: list[str], lineno: int) -> str:
+    """The `#` comment lines right above line `lineno` (1-based), what documents a constant"""
+    out: list[str] = []
+    i = lineno - 2
+    while i >= 0 and lines[i].lstrip().startswith("#"):
+        out.insert(0, lines[i].lstrip()[1:].strip())
+        i -= 1
+    return clean_doc(" ".join(out))
 
 
 def clean_doc(doc: str | None) -> str:
@@ -205,7 +228,9 @@ def extract_module_exports(mod_name: str, allowed_names: set[str] | None = None)
     if not py_file.is_file():
         return []
 
-    tree = ast.parse(py_file.read_text(encoding="utf-8"))
+    source = py_file.read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    lines = source.splitlines()
 
     # Check if module defines static __all__
     explicit_all: set[str] | None = None
@@ -273,7 +298,7 @@ def extract_module_exports(mod_name: str, allowed_names: set[str] | None = None)
                     "category": "Constants & Colors" if mod_name == "manimlib.constants" or name.isupper() else categorize_module(mod_name),
                     "module": mod_name,
                     "signature": f"{name}{ann_str} = {val_str}",
-                    "doc": "",
+                    "doc": comment_above(lines, stmt.lineno),
                 })
     return entries
 
@@ -293,6 +318,10 @@ def main() -> None:
                 names = {a.name for a in stmt.names if not a.name.startswith("_")}
                 for entry in extract_module_exports(stmt.module, allowed_names=names):
                     by_name[entry["name"]] = entry
+
+    for mod_name in EXTRA_MODULES:
+        for entry in extract_module_exports(mod_name, allowed_names=module_all(mod_name)):
+            by_name.setdefault(entry["name"], entry)
 
     entries = sorted(by_name.values(), key=lambda e: e["name"].lower())
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Text & Math'
+
 from abc import ABC, abstractmethod
 import itertools as it
 import re
@@ -14,10 +17,13 @@ from manimlib.mobject.types.vectorized_mobject import VGroup
 from manimlib.utils.color import color_to_hex
 from manimlib.utils.color import hex_to_int
 from manimlib.utils.color import int_to_hex
+from manimlib.typing import UnsignedFloat
 
 from typing import Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from manimlib.typing import Annotated, Example
+    from manimlib.typing import StrokeWidth
     from typing import Callable
     from manimlib.typing import ManimColor, Span, Selector
 
@@ -45,11 +51,11 @@ class StringMobject(SVGMobject, ABC):
 
     def __init__(
         self,
-        string: str,
+        string: Annotated[str, Example('"text"')],
         fill_color: ManimColor = DEFAULT_MOBJECT_COLOR,
-        fill_border_width: float = 0.5,
+        fill_border_width: UnsignedFloat = 0.5,
         stroke_color: ManimColor = DEFAULT_MOBJECT_COLOR,
-        stroke_width: float | None = None,
+        stroke_width: StrokeWidth | None = None,
         color: Optional[ManimColor] = None,
         base_color: ManimColor = DEFAULT_MOBJECT_COLOR,
         isolate: Selector = (),

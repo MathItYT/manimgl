@@ -2610,6 +2610,13 @@ class SceneState():
             self.restore_mobject(mob, mob_copy)
             for mob, mob_copy in self.mobjects_to_copies.items()
         ]
+        # What keeps a clock outside its arrays, the scene a VideoMobject plays, goes to
+        # where the state has it
+        for mob in scene.mobjects:
+            for sm in mob.get_family():
+                hook = getattr(sm, "_on_state_restored", None)
+                if hook is not None:
+                    hook()
 
     @staticmethod
     def _simple_attributes(mob: Mobject) -> dict:

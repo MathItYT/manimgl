@@ -11,6 +11,9 @@ automatically updates the layout every frame!
 """
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Layout & CSS'
+
 import re
 from typing import Any, Sequence
 
@@ -40,6 +43,11 @@ from manimlib.mobject.geometry import Rectangle, RoundedRectangle
 from manimlib.mobject.mobject import Group, Mobject
 from manimlib.reactive.signals import Computed, Effect, ReactiveStore, State, batch, untrack
 from manimlib.utils.color import rgb_to_hex
+from manimlib.typing import UnsignedFloat, UnsignedInt
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from manimlib.typing import Opacity
 
 
 def _read_signal(val: Any) -> Any:
@@ -74,11 +82,19 @@ def _parse_four_sides(val: Any, viewport: tuple[float, float]) -> tuple[float, f
 class Spacer(Mobject):
     """Flexible empty space that expands inside `HStack`, `VStack`, and `FlexBox`."""
 
-    def __init__(self, min_size: float = 0.0, flex_grow: float = 1.0, **kwargs):
+    def __init__(self, min_size: UnsignedFloat = 0.0, flex_grow: float = 1.0, **kwargs):
         super().__init__(**kwargs)
         self.min_size = float(min_size)
         self.flex_grow = float(flex_grow)
         self._is_spacer = True
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="3" y="7" width="5" height="10" rx="1" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<rect x="9.5" y="7" width="5" height="10" rx="1" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<rect x="16" y="7" width="5" height="10" rx="1" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class LayoutBox(Group):
@@ -123,7 +139,7 @@ class LayoutBox(Group):
         border_width: float | str | State = 0.0,
         border_radius: float | str | State = 0.0,
         box_shadow: str | State | None = None,
-        opacity: float | State = 1.0,
+        opacity: Opacity | State = 1.0,
         flex_grow: float | State = 0.0,
         align_self: str | State | None = None,
         css_class: str | Sequence[str] | None = None,
@@ -606,7 +622,7 @@ class LayoutBox(Group):
             c.move_to(np.array([x, y, 0.0]))
         return (cw, ch)
 
-    def _parse_grid_tracks(self, spec: Any, fallback_count: int) -> list[tuple[str, float]]:
+    def _parse_grid_tracks(self, spec: Any, fallback_count: UnsignedInt) -> list[tuple[str, float]]:
         """Parse CSS `grid-template-columns` (e.g. `3`, `'1fr 2fr'`, `'repeat(3, 1fr)'`)."""
         if spec is None:
             return [("fr", 1.0)] * max(1, fallback_count)
@@ -732,8 +748,8 @@ class LayoutBox(Group):
 
     def _build_background(
         self,
-        width: float,
-        height: float,
+        width: UnsignedFloat,
+        height: UnsignedFloat,
         bg_prop: Any,
         bg_col_prop: Any,
         bg_img_prop: Any,
@@ -829,6 +845,14 @@ class LayoutBox(Group):
 
         return (shape, border_shape)
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M14.9 2.0Q12.0 2.0 9.1 2.0Q9.1 4.9 9.1 7.9Q12.0 7.9 14.9 7.9Q14.9 4.9 14.9 2.0Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M15.2 12.3Q15.2 11.7 15.0 11.1Q14.7 10.5 14.3 10.0Q13.8 9.6 13.2 9.3Q12.6 9.1 12.0 9.1Q11.4 9.1 10.8 9.3Q10.2 9.6 9.7 10.0Q9.3 10.5 9.0 11.1Q8.8 11.7 8.8 12.3Q8.8 12.9 9.0 13.5Q9.3 14.1 9.7 14.6Q10.2 15.0 10.8 15.3Q11.4 15.5 12.0 15.5Q12.6 15.5 13.2 15.3Q13.8 15.0 14.3 14.6Q14.7 14.1 15.0 13.5Q15.2 12.9 15.2 12.3Z" fill="#888888" fill-opacity="0.50" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.0 16.7Q10.5 19.4 8.9 22.0Q12.0 22.0 15.1 22.0Q13.5 19.4 12.0 16.7Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 # =====================================================================
 # Ergonomic Declarative Container Shortcuts
@@ -837,6 +861,14 @@ class LayoutBox(Group):
 class Box(LayoutBox):
     """Generic styled layout container (vertical flex by default)."""
     pass
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M14.9 2.0Q12.0 2.0 9.1 2.0Q9.1 4.9 9.1 7.9Q12.0 7.9 14.9 7.9Q14.9 4.9 14.9 2.0Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M15.2 12.3Q15.2 11.7 15.0 11.1Q14.7 10.5 14.3 10.0Q13.8 9.6 13.2 9.3Q12.6 9.1 12.0 9.1Q11.4 9.1 10.8 9.3Q10.2 9.6 9.7 10.0Q9.3 10.5 9.0 11.1Q8.8 11.7 8.8 12.3Q8.8 12.9 9.0 13.5Q9.3 14.1 9.7 14.6Q10.2 15.0 10.8 15.3Q11.4 15.5 12.0 15.5Q12.6 15.5 13.2 15.3Q13.8 15.0 14.3 14.6Q14.7 14.1 15.0 13.5Q15.2 12.9 15.2 12.3Z" fill="#888888" fill-opacity="0.50" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.0 16.7Q10.5 19.4 8.9 22.0Q12.0 22.0 15.1 22.0Q13.5 19.4 12.0 16.7Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class HStack(LayoutBox):
@@ -849,6 +881,14 @@ class HStack(LayoutBox):
         kwargs.setdefault("justify_content", "center")
         super().__init__(*children, gap=gap, **kwargs)
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M7.5 9.3Q4.7 9.3 2.0 9.3Q2.0 12.0 2.0 14.7Q4.7 14.7 7.5 14.7Q7.5 12.0 7.5 9.3Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M14.9 12.0Q14.9 11.4 14.7 10.8Q14.5 10.3 14.0 9.9Q13.6 9.4 13.0 9.2Q12.5 9.0 11.9 9.0Q11.3 9.0 10.7 9.2Q10.2 9.4 9.8 9.9Q9.3 10.3 9.1 10.8Q8.9 11.4 8.9 12.0Q8.9 12.6 9.1 13.2Q9.3 13.7 9.8 14.1Q10.2 14.6 10.7 14.8Q11.3 15.0 11.9 15.0Q12.5 15.0 13.0 14.8Q13.6 14.6 14.0 14.1Q14.5 13.7 14.7 13.2Q14.9 12.6 14.9 12.0Z" fill="#888888" fill-opacity="0.50" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M19.1 9.5Q17.7 12.0 16.3 14.5Q19.1 14.5 22.0 14.5Q20.6 12.0 19.1 9.5Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class VStack(LayoutBox):
     """Vertical declarative flex stack (`flex_direction="column"`)."""
@@ -860,6 +900,14 @@ class VStack(LayoutBox):
         kwargs.setdefault("justify_content", "center")
         super().__init__(*children, gap=gap, **kwargs)
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M14.9 2.0Q12.0 2.0 9.1 2.0Q9.1 4.9 9.1 7.7Q12.0 7.7 14.9 7.7Q14.9 4.9 14.9 2.0Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M15.1 12.3Q15.1 11.7 14.9 11.1Q14.7 10.5 14.2 10.1Q13.8 9.6 13.2 9.4Q12.6 9.1 12.0 9.1Q11.4 9.1 10.8 9.4Q10.2 9.6 9.8 10.1Q9.3 10.5 9.1 11.1Q8.9 11.7 8.9 12.3Q8.9 12.9 9.1 13.5Q9.3 14.1 9.8 14.5Q10.2 15.0 10.8 15.2Q11.4 15.4 12.0 15.4Q12.6 15.4 13.2 15.2Q13.8 15.0 14.2 14.5Q14.7 14.1 14.9 13.5Q15.1 12.9 15.1 12.3Z" fill="#888888" fill-opacity="0.50" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.0 16.9Q10.5 19.4 9.0 22.0Q12.0 22.0 15.0 22.0Q13.5 19.4 12.0 16.9Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class ZStack(LayoutBox):
     """Layered overlay stack (`display="zstack"`)."""
@@ -870,6 +918,14 @@ class ZStack(LayoutBox):
         kwargs.setdefault("justify_content", "center")
         super().__init__(*children, **kwargs)
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M21.1 2.9Q12.0 2.9 2.9 2.9Q2.9 12.0 2.9 21.1Q12.0 21.1 21.1 21.1Q21.1 12.0 21.1 2.9Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M22.0 12.0Q22.0 10.0 21.2 8.2Q20.5 6.3 19.1 4.9Q17.7 3.5 15.8 2.8Q14.0 2.0 12.0 2.0Q10.0 2.0 8.2 2.8Q6.3 3.5 4.9 4.9Q3.5 6.3 2.8 8.2Q2.0 10.0 2.0 12.0Q2.0 14.0 2.8 15.8Q3.5 17.7 4.9 19.1Q6.3 20.5 8.2 21.2Q10.0 22.0 12.0 22.0Q14.0 22.0 15.8 21.2Q17.7 20.5 19.1 19.1Q20.5 17.7 21.2 15.8Q22.0 14.0 22.0 12.0Z" fill="#888888" fill-opacity="0.50" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.0 3.8Q7.3 12.0 2.6 20.2Q12.0 20.2 21.4 20.2Q16.7 12.0 12.0 3.8Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class FlexBox(LayoutBox):
     """Full CSS Flexbox container."""
@@ -877,6 +933,14 @@ class FlexBox(LayoutBox):
     def __init__(self, *children: Mobject, **kwargs):
         kwargs.setdefault("display", "flex")
         super().__init__(*children, **kwargs)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M14.9 2.0Q12.0 2.0 9.1 2.0Q9.1 4.9 9.1 7.9Q12.0 7.9 14.9 7.9Q14.9 4.9 14.9 2.0Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M15.2 12.3Q15.2 11.7 15.0 11.1Q14.7 10.5 14.3 10.0Q13.8 9.6 13.2 9.3Q12.6 9.1 12.0 9.1Q11.4 9.1 10.8 9.3Q10.2 9.6 9.7 10.0Q9.3 10.5 9.0 11.1Q8.8 11.7 8.8 12.3Q8.8 12.9 9.0 13.5Q9.3 14.1 9.7 14.6Q10.2 15.0 10.8 15.3Q11.4 15.5 12.0 15.5Q12.6 15.5 13.2 15.3Q13.8 15.0 14.3 14.6Q14.7 14.1 15.0 13.5Q15.2 12.9 15.2 12.3Z" fill="#888888" fill-opacity="0.50" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.0 16.7Q10.5 19.4 8.9 22.0Q12.0 22.0 15.1 22.0Q13.5 19.4 12.0 16.7Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class Grid(LayoutBox):
@@ -892,6 +956,14 @@ class Grid(LayoutBox):
         kwargs.setdefault("display", "grid")
         super().__init__(*children, columns=columns, gap=gap, **kwargs)
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M10.4 3.1Q6.3 3.1 2.2 3.1Q2.2 7.2 2.2 11.4Q6.3 11.4 10.4 11.4Q10.4 7.2 10.4 3.1Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M22.0 7.2Q22.0 6.3 21.7 5.5Q21.3 4.7 20.7 4.0Q20.0 3.4 19.2 3.0Q18.4 2.7 17.5 2.7Q16.5 2.7 15.7 3.0Q14.9 3.4 14.2 4.0Q13.6 4.7 13.3 5.5Q12.9 6.3 12.9 7.2Q12.9 8.2 13.3 9.0Q13.6 9.8 14.2 10.5Q14.9 11.1 15.7 11.4Q16.5 11.8 17.5 11.8Q18.4 11.8 19.2 11.4Q20.0 11.1 20.7 10.5Q21.3 9.8 21.7 9.0Q22.0 8.2 22.0 7.2Z" fill="#888888" fill-opacity="0.50" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M6.3 13.9Q4.1 17.6 2.0 21.3Q6.3 21.3 10.6 21.3Q8.4 17.6 6.3 13.9Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class Card(LayoutBox):
     """Opinionated styled card container with rounded corners, padding, and subtle border."""
@@ -906,3 +978,13 @@ class Card(LayoutBox):
         kwargs.setdefault("border_width", 2.0)
         kwargs.setdefault("border_radius", 0.2)
         super().__init__(*children, **kwargs)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M16.4 3.0Q16.4 2.6 16.1 2.3Q15.8 2.0 15.4 2.0Q12.0 2.0 8.6 2.0Q8.2 2.0 7.9 2.3Q7.6 2.6 7.6 3.0Q7.6 12.0 7.6 21.0Q7.6 21.4 7.9 21.7Q8.2 22.0 8.6 22.0Q12.0 22.0 15.4 22.0Q15.8 22.0 16.1 21.7Q16.4 21.4 16.4 21.0Q16.4 12.0 16.4 3.0Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M16.4 3.0Q16.4 2.6 16.1 2.3Q15.8 2.0 15.4 2.0Q12.0 2.0 8.6 2.0Q8.2 2.0 7.9 2.3Q7.6 2.6 7.6 3.0Q7.6 12.0 7.6 21.0Q7.6 21.4 7.9 21.7Q8.2 22.0 8.6 22.0Q12.0 22.0 15.4 22.0Q15.8 22.0 16.1 21.7Q16.4 21.4 16.4 21.0Q16.4 12.0 16.4 3.0Z" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M14.4 3.7Q12.0 3.7 9.6 3.7Q9.6 6.1 9.6 8.6Q12.0 8.6 14.4 8.6Q14.4 6.1 14.4 3.7Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M14.7 12.2Q14.7 11.7 14.5 11.2Q14.3 10.7 13.9 10.3Q13.5 10.0 13.0 9.8Q12.5 9.6 12.0 9.6Q11.5 9.6 11.0 9.8Q10.5 10.0 10.1 10.3Q9.7 10.7 9.5 11.2Q9.3 11.7 9.3 12.2Q9.3 12.8 9.5 13.3Q9.7 13.8 10.1 14.1Q10.5 14.5 11.0 14.7Q11.5 14.9 12.0 14.9Q12.5 14.9 13.0 14.7Q13.5 14.5 13.9 14.1Q14.3 13.8 14.5 13.3Q14.7 12.8 14.7 12.2Z" fill="#888888" fill-opacity="0.50" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.0 15.9Q10.7 18.1 9.5 20.3Q12.0 20.3 14.5 20.3Q13.3 18.1 12.0 15.9Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )

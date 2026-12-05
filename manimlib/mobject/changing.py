@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Media & Shaders'
+
 import numpy as np
 
 from manimlib.constants import BLUE_B, BLUE_D, BLUE_E, GREY_BROWN, DEFAULT_MOBJECT_COLOR
@@ -9,8 +12,11 @@ from manimlib.mobject.types.vectorized_mobject import VMobject
 from manimlib.utils.rate_functions import smooth
 
 from typing import TYPE_CHECKING
+from manimlib.typing import PositiveFloat
 
 if TYPE_CHECKING:
+    from manimlib.typing import Annotated, Example
+    from manimlib.typing import Opacity, StrokeWidth
     from typing import Callable, List, Iterable
     from manimlib.typing import ManimColor, Vect3, Self
 
@@ -20,7 +26,7 @@ class AnimatedBoundary(VGroup):
         self,
         vmobject: VMobject,
         colors: List[ManimColor] = [BLUE_D, BLUE_B, BLUE_E, GREY_BROWN],
-        max_stroke_width: float = 3.0,
+        max_stroke_width: StrokeWidth = 3.0,
         cycle_rate: float = 0.5,
         back_and_forth: bool = True,
         draw_rate_func: Callable[[float], float] = smooth,
@@ -94,16 +100,23 @@ class AnimatedBoundary(VGroup):
             sm1.pointwise_become_partial(sm2, a, b)
         return self
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M22.0 12.0Q22.0 12.0 22.0 12.0Q22.0 12.0 22.0 12.0Q22.0 12.0 22.0 12.0Q22.0 12.0 22.0 12.0Q22.0 12.0 22.0 12.0Q22.0 12.0 22.0 12.0Q22.0 12.0 22.0 12.0Q22.0 12.0 22.0 12.0Q22.0 12.0 22.0 12.0Q22.0 12.0 22.0 12.0Q22.0 12.0 22.0 12.0Q22.0 12.0 22.0 12.0Q22.0 12.0 22.0 12.0Q22.0 12.0 22.0 12.0Q22.0 12.0 22.0 12.0Q22.0 12.0 22.0 12.0Z" fill="none" stroke="#29ABCA" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M22.0 12.0Q22.0 10.0 21.2 8.2Q20.5 6.3 19.1 4.9Q17.7 3.5 15.8 2.8Q14.0 2.0 12.0 2.0Q10.0 2.0 8.2 2.8Q6.3 3.5 4.9 4.9Q3.5 6.3 2.8 8.2Q2.0 10.0 2.0 12.0Q2.0 14.0 2.8 15.8Q3.5 17.7 4.9 19.1Q6.3 20.5 8.2 21.2Q10.0 22.0 12.0 22.0Q14.0 22.0 15.8 21.2Q17.7 20.5 19.1 19.1Q20.5 17.7 21.2 15.8Q22.0 14.0 22.0 12.0Z" fill="none" stroke="#888888" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class TracedPath(VMobject):
     def __init__(
         self,
-        traced_point_func: Callable[[], Vect3],
+        traced_point_func: Annotated[Callable[[], Vect3], Example('{selected}.get_center')],
         time_traced: float = np.inf,
-        time_per_anchor: float = 1.0 / 15,
+        time_per_anchor: PositiveFloat = 1.0 / 15,
         stroke_color: ManimColor = DEFAULT_MOBJECT_COLOR,
-        stroke_width: float | Iterable[float] = 2.0,
-        stroke_opacity: float = 1.0,
+        stroke_width: StrokeWidth | Iterable[float] = 2.0,
+        stroke_opacity: Opacity = 1.0,
         **kwargs
     ):
         self.stroke_config = dict(
@@ -147,6 +160,13 @@ class TracedPath(VMobject):
         self.time += dt
         return self
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M10 9l5 3-5 3z" fill="#94A3B8"/>'
+        '</svg>'
+    )
+
 
 class TracingTail(TracedPath):
     def __init__(
@@ -154,8 +174,8 @@ class TracingTail(TracedPath):
         mobject_or_func: Mobject | Callable[[], np.ndarray],
         time_traced: float = 1.0,
         stroke_color: ManimColor = DEFAULT_MOBJECT_COLOR,
-        stroke_width: float | Iterable[float] = (0, 3),
-        stroke_opacity: float | Iterable[float] = (0, 1),
+        stroke_width: StrokeWidth | Iterable[float] = (0, 3),
+        stroke_opacity: Opacity | Iterable[float] = (0, 1),
         **kwargs
     ):
         if isinstance(mobject_or_func, Mobject):
@@ -174,3 +194,10 @@ class TracingTail(TracedPath):
         curr_point = self.traced_point_func()
         n_points = int(self.time_traced / self.time_per_anchor)
         self.traced_points: list[np.ndarray] = [curr_point.copy() for _ in range(n_points)]
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M10 9l5 3-5 3z" fill="#94A3B8"/>'
+        '</svg>'
+    )

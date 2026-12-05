@@ -23,15 +23,20 @@ or a mesh moves, so a still scene pays for them once.
 """
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Lights'
+
 import numpy as np
 
 from manimlib.constants import DEGREES, IN, ORIGIN, WHITE
 from manimlib.mobject.mobject import Mobject
 from manimlib.utils.color import color_to_rgb
+from manimlib.typing import UnsignedFloat
 
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from manimlib.typing import Angle
     from manimlib.typing import ManimColor, Vect3
 
 __all__ = [
@@ -96,11 +101,18 @@ class Light(Mobject):
         for ambient light"""
         raise NotImplementedError
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<circle cx="12" cy="12" r="4" fill="#FDE047"/>'
+        '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class PointLight(Light):
     """Light from a point, every way"""
 
-    def __init__(self, position: Vect3 = ORIGIN, radius: float = 4.0, **kwargs):
+    def __init__(self, position: Vect3 = ORIGIN, radius: UnsignedFloat = 4.0, **kwargs):
         self.radius = float(radius)
         super().__init__(**kwargs)
         self.set_points(np.array([position], dtype=np.float64))
@@ -113,6 +125,12 @@ class PointLight(Light):
             [-1.0, self.radius, 0.0, 0.0],
         )
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<circle cx="12.0" cy="12.0" r="10.0" fill="#FFFFFF"/>'
+        '</svg>'
+    )
+
 
 class SpotLight(Light):
     """
@@ -124,9 +142,9 @@ class SpotLight(Light):
         self,
         position: Vect3 = ORIGIN,
         target: Vect3 = IN,
-        angle: float = 30 * DEGREES,
+        angle: Angle = 30 * DEGREES,
         softness: float = 0.5,
-        radius: float = 6.0,
+        radius: UnsignedFloat = 6.0,
         cast_shadows: bool = True,
         **kwargs,
     ):
@@ -162,6 +180,13 @@ class SpotLight(Light):
             [max(inner, outer + 1e-4), self.radius, 0.0, 0.0],
         )
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<circle cx="12.0" cy="12.7" r="9.3" fill="#FFFFFF"/>'
+        '<circle cx="12.0" cy="11.3" r="9.3" fill="#FFFFFF"/>'
+        '</svg>'
+    )
+
 
 class DirectionalLight(Light):
     """Light from far away, all of it along `direction`, as sunlight"""
@@ -182,6 +207,13 @@ class DirectionalLight(Light):
             [-1.0, 0.0, 0.0, 0.0],
         )
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<circle cx="12.0" cy="20.5" r="1.5" fill="#FFFFFF"/>'
+        '<circle cx="12.0" cy="3.5" r="1.5" fill="#FFFFFF"/>'
+        '</svg>'
+    )
+
 
 class AmbientLight(Light):
     """Light from everywhere alike, filling in what no other light reaches"""
@@ -193,13 +225,19 @@ class AmbientLight(Light):
     def record(self):
         return None
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<circle cx="12.0" cy="12.0" r="10.0" fill="#FFFFFF"/>'
+        '</svg>'
+    )
+
 
 class _EmissiveProbe(object):
     """Lightweight point-light stand-in emitted by a glowing Mesh3D"""
     __slots__ = ("position", "rgb", "radius")
     cast_shadows = False
 
-    def __init__(self, position: np.ndarray, rgb: np.ndarray, radius: float):
+    def __init__(self, position: np.ndarray, rgb: np.ndarray, radius: UnsignedFloat):
         self.position = position
         self.rgb = rgb
         self.radius = float(radius)

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Media & Shaders'
+
 import numpy as np
 
 from manimlib.constants import GREY_C, YELLOW
@@ -9,10 +12,13 @@ from manimlib.mobject.types.point_cloud_mobject import PMobject
 from manimlib.utils.iterables import resize_with_interpolation
 from manimlib.renderer.uniform_block import COMMON_UNIFORMS
 from manimlib.renderer.uniform_block import uniform_block_dtype
+from manimlib.typing import UnsignedFloat, UnsignedInt
 
 from typing import TYPE_CHECKING
+from manimlib.typing import PositiveFloat
 
 if TYPE_CHECKING:
+    from manimlib.typing import Opacity
     import numpy.typing as npt
     from typing import Sequence, Tuple
     from manimlib.typing import ManimColor, Vect3, Vect3Array, Self
@@ -43,10 +49,10 @@ class DotCloud(PMobject):
         self,
         points: Vect3Array = NULL_POINTS,
         color: ManimColor = GREY_C,
-        opacity: float = 1.0,
-        radius: float = DEFAULT_DOT_RADIUS,
+        opacity: Opacity = 1.0,
+        radius: PositiveFloat = DEFAULT_DOT_RADIUS,
         glow_factor: float = 0.0,
-        anti_alias_width: float = 2.0,
+        anti_alias_width: UnsignedFloat = 2.0,
         **kwargs
     ):
         self.radius = radius
@@ -70,14 +76,14 @@ class DotCloud(PMobject):
 
     def to_grid(
         self,
-        n_rows: int,
-        n_cols: int,
-        n_layers: int = 1,
+        n_rows: UnsignedInt,
+        n_cols: UnsignedInt,
+        n_layers: UnsignedInt = 1,
         buff_ratio: float | None = None,
         h_buff_ratio: float = 1.0,
         v_buff_ratio: float = 1.0,
         d_buff_ratio: float = 1.0,
-        height: float = DEFAULT_GRID_HEIGHT,
+        height: UnsignedFloat = DEFAULT_GRID_HEIGHT,
     ) -> Self:
         n_points = n_rows * n_cols * n_layers
         points = np.repeat(range(n_points), 3, axis=0).reshape((n_points, 3))
@@ -113,7 +119,7 @@ class DotCloud(PMobject):
     def get_radii(self) -> np.ndarray:
         return self.data["radius"]
 
-    def set_radius(self, radius: float) -> Self:
+    def set_radius(self, radius: UnsignedFloat) -> Self:
         with self.data.being_written() as data:
             data["radius"] = radius
         self.refresh_bounding_box()
@@ -161,10 +167,22 @@ class DotCloud(PMobject):
         self.apply_depth_test()
         return self
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<circle cx="12.0" cy="12.0" r="10.0" fill="#888888"/>'
+        '</svg>'
+    )
+
 
 class TrueDot(DotCloud):
     def __init__(self, center: Vect3 = ORIGIN, **kwargs):
         super().__init__(points=np.array([center]), **kwargs)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<circle cx="12.0" cy="12.0" r="10.0" fill="#888888"/>'
+        '</svg>'
+    )
 
 
 class GlowDots(DotCloud):
@@ -172,7 +190,7 @@ class GlowDots(DotCloud):
         self,
         points: Vect3Array = NULL_POINTS,
         color: ManimColor = YELLOW,
-        radius: float = DEFAULT_GLOW_DOT_RADIUS,
+        radius: PositiveFloat = DEFAULT_GLOW_DOT_RADIUS,
         glow_factor: float = 2.0,
         **kwargs,
     ):
@@ -184,7 +202,19 @@ class GlowDots(DotCloud):
             **kwargs,
         )
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<circle cx="12.0" cy="12.0" r="10.0" fill="#FFFF00"/>'
+        '</svg>'
+    )
+
 
 class GlowDot(GlowDots):
     def __init__(self, center: Vect3 = ORIGIN, **kwargs):
         super().__init__(points=np.array([center]), **kwargs)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<circle cx="12.0" cy="12.0" r="10.0" fill="#FFFF00"/>'
+        '</svg>'
+    )

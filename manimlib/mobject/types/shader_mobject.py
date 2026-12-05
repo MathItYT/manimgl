@@ -1,5 +1,9 @@
 from __future__ import annotations
+
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Media & Shaders'
 import hashlib
+import inspect
 import numpy as np
 from typing import Callable, Any
 
@@ -12,6 +16,14 @@ from manimlib.renderer.uniform_block import (
     uniform_block_dtype,
     Uniforms,
 )
+from manimlib.typing import UnsignedFloat, UnsignedInt
+from typing import TYPE_CHECKING
+from manimlib.typing import PositiveFloat
+from manimlib.typing import CompilableText
+
+if TYPE_CHECKING:
+    from manimlib.typing import Annotated, Example
+    from manimlib.typing import Vect3
 
 
 def infer_uniform_size(val: Any) -> int:
@@ -27,10 +39,27 @@ def infer_uniform_size(val: Any) -> int:
     raise TypeError(f"Unrecognized type for uniform: {type(val)}")
 
 
-def sanitize_uniform_value(val: Any, size: int) -> Any:
+def sanitize_uniform_value(val: Any, size: UnsignedInt) -> Any:
     if isinstance(val, (int, float, np.floating, np.integer)):
         return float(val)
     return np.array(val, dtype=np.float32)
+
+
+def _wgsl_error(message: str, lines: list[str], line: int | None = None) -> str:
+    """
+    A compiler message cut to what concerns the shader's author: what is wrong, and the line
+    it is on as they wrote it, not where the template put it.
+    """
+    import re
+    text = message.strip()
+    m = re.search(r"(parsing|validation) error:\s*(.+)", text)
+    what = m.group(2).splitlines()[0].strip() if m else text.splitlines()[-1].strip()
+    if line is None:
+        loc = re.search(r"wgsl:(\d+):\d+", text)
+        line = int(loc.group(1)) if loc else None
+    if line and 0 < line <= len(lines):
+        return f"WGSL: {what}, at `{lines[line - 1].strip()}`"
+    return f"WGSL: {what}"
 
 
 SHADER_MOBJECT_TEMPLATE = """
@@ -80,10 +109,10 @@ fn vs_main(@builtin(vertex_index) index: u32) -> VertexOutput {
 class ShaderMobject(Mobject):
     def __init__(
         self,
-        shader_code: str,
-        width: float = FRAME_WIDTH,
-        height: float = FRAME_HEIGHT,
-        center: np.ndarray = ORIGIN,
+        shader_code: Annotated[CompilableText, Example('"return vec4f(uv * 0.5 + 0.5, 0.5, 1.0);"')],
+        width: PositiveFloat = FRAME_WIDTH,
+        height: PositiveFloat = FRAME_HEIGHT,
+        center: Vect3 = ORIGIN,
         is_fixed_in_frame: bool = True,
         z_index: int = -10,  # Placed in the background by default
         **kwargs,
@@ -148,8 +177,69 @@ class ShaderMobject(Mobject):
         if self.dynamic_uniforms:
             self.add_updater(self._update_uniforms)
 
+    async def editor_validate(self) -> None:
+        """
+        Compile the shader as the renderer would, raising with the compiler's messages: a
+        ShaderMobject builds whatever its WGSL says, and only the gpu tells it is wrong.
+        """
+        from manimlib.renderer.gpu import Gpu
+        from manimlib.renderer.shader_source import get_shader_code
+        gpu = Gpu.current()
+        if gpu is None:
+            return
+        code = get_shader_code(
+            self.shader_file, self.data.dtype, self.uniforms.dtype,
+            tuple(self.textures), tuple(src.kind() for src in self.textures.values()),
+        )
+        device = gpu.device
+        lines = code.splitlines()
+        errors: list[str] = []
+        pushed = hasattr(device, "push_error_scope")
+        if pushed:
+            device.push_error_scope("validation")
+        try:
+            # Native wgpu raises here; a browser's reports through the compilation info
+            module = device.create_shader_module(code=code)
+            get_info = getattr(module, "get_compilation_info_sync", None)
+            try:
+                info = get_info() if get_info is not None else module.get_compilation_info()
+            except NotImplementedError:
+                info = module.get_compilation_info()
+            if inspect.isawaitable(info):
+                info = await info
+            for msg in getattr(info, "messages", info) or []:
+                if str(getattr(msg, "type", "")).endswith("error"):
+                    line = getattr(msg, "line_num", None) or getattr(msg, "lineNum", None)
+                    errors.append(_wgsl_error(str(getattr(msg, "message", msg)), lines, line))
+        except NotImplementedError:
+            pass
+        except Exception as exc:
+            errors.append(_wgsl_error(str(exc), lines))
+        finally:
+            if pushed:
+                err = device.pop_error_scope()
+                if inspect.isawaitable(err):
+                    err = await err
+                if err is not None and not errors:
+                    errors.append(_wgsl_error(str(getattr(err, "message", err)), lines))
+        if errors:
+            raise ValueError("; ".join(errors)[:400])
+
     def _register_shader_source(self, user_code: str) -> str:
         adapted_code = user_code.replace("uniforms.", "mob.")
+        if "@fragment" not in adapted_code:
+            # The body of the fragment shader alone, `return vec4f(uv.x, uv.y, 0.0, 1.0);`
+            # say: in its function, with uv (from -1 to 1 across the quad) and point at hand
+            body = "\n".join("    " + line for line in adapted_code.strip().splitlines())
+            adapted_code = (
+                "@fragment\n"
+                "fn fs_main(in: VertexOutput) -> @location(0) vec4f {\n"
+                "    clip_test(in.clip_distances);\n"
+                "    let uv = in.uv;\n"
+                "    let point = in.point;\n"
+                f"{body}\n"
+                "}\n"
+            )
         full_source = SHADER_MOBJECT_TEMPLATE.replace("///// USER_WGSL_CODE /////", adapted_code)
         digest = hashlib.sha256(full_source.encode("utf-8")).hexdigest()[:16]
         filename = f"_custom_shader_{digest}.wgsl"
@@ -167,3 +257,12 @@ class ShaderMobject(Mobject):
         size = infer_uniform_size(value)
         self.uniforms[key] = sanitize_uniform_value(value, size)
         return self
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<circle cx="2.1" cy="6.4" r="1.2" fill="#FFFFFF"/>'
+        '<circle cx="2.1" cy="17.6" r="1.2" fill="#FFFFFF"/>'
+        '<circle cx="21.9" cy="6.4" r="1.2" fill="#FFFFFF"/>'
+        '<circle cx="21.9" cy="17.6" r="1.2" fill="#FFFFFF"/>'
+        '</svg>'
+    )

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Text & Math'
+
 from manimlib.constants import MED_SMALL_BUFF, DEFAULT_MOBJECT_COLOR, GREY_C
 from manimlib.constants import DOWN, LEFT, RIGHT, UP
 from manimlib.constants import FRAME_WIDTH
@@ -7,18 +10,22 @@ from manimlib.constants import MED_LARGE_BUFF, SMALL_BUFF
 from manimlib.mobject.geometry import Line
 from manimlib.mobject.types.vectorized_mobject import VGroup
 from manimlib.mobject.svg.tex_mobject import TexText
+from manimlib.typing import FontSize, UnsignedFloat
 
 
 from typing import TYPE_CHECKING
+from manimlib.typing import StrokeStyle
 
 if TYPE_CHECKING:
+    from manimlib.typing import Annotated, Example
+    from manimlib.typing import CompilableText, FontSize
     from manimlib.typing import ManimColor, Vect3
 
 
 class BulletedList(VGroup):
     def __init__(
         self,
-        *items: str,
+        *items: Annotated[CompilableText, Example('"First item", "Second item"')],
         buff: float = MED_LARGE_BUFF,
         aligned_edge: Vect3 = LEFT,
         numbered: bool = False,
@@ -73,6 +80,13 @@ class BulletedList(VGroup):
             part.set_fill(opacity=(1.0 if i == index else opacity))
             part.scale(trg_dot_height / part[0].get_height(), about_edge=LEFT)
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<polygon points="2,10 7,10 7,10 15,10 18,10 18,10 18,9 18,8 18,8 12,7 4,7 2,7" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
+        '<polygon points="2,17 2,17 3,17 18,17 22,17 22,16 22,15 22,15 21,15 15,14 13,14 4,14 4,14 3,14 2,14 2,14" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
+        '</svg>'
+    )
+
 
 class TexTextFromPresetString(TexText):
     tex: str = ""
@@ -102,18 +116,24 @@ class TexTextFromPresetString(TexText):
         obj.set_submobjects(list(tex_mob.submobjects))
         return obj
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<text x="12" y="17" text-anchor="middle" fill="#F8FAFC" font-size="14" font-weight="700" font-family="sans-serif">T</text>'
+        '</svg>'
+    )
+
 
 class Title(TexText):
     def __init__(
         self,
-        *text_parts: str,
-        font_size: int = 72,
+        *text_parts: Annotated[CompilableText, Example('"Scene Title"')],
+        font_size: FontSize = 72,
         include_underline: bool = True,
-        underline_width: float = FRAME_WIDTH - 2,
+        underline_width: UnsignedFloat = FRAME_WIDTH - 2,
         # This will override underline_width
         match_underline_width_to_text: bool = False,
         underline_buff: float = SMALL_BUFF,
-        underline_style: dict = dict(stroke_width=2, stroke_color=GREY_C),
+        underline_style: StrokeStyle = dict(stroke_width=2, stroke_color=GREY_C),
         **kwargs
     ):
         super().__init__(*text_parts, font_size=font_size, **kwargs)
@@ -128,10 +148,10 @@ class Title(TexText):
     def _apply_title_layout(
         self,
         include_underline: bool = True,
-        underline_width: float = FRAME_WIDTH - 2,
+        underline_width: UnsignedFloat = FRAME_WIDTH - 2,
         match_underline_width_to_text: bool = False,
         underline_buff: float = SMALL_BUFF,
-        underline_style: dict = dict(stroke_width=2, stroke_color=GREY_C),
+        underline_style: StrokeStyle = dict(stroke_width=2, stroke_color=GREY_C),
     ) -> None:
         self.to_edge(UP, buff=MED_SMALL_BUFF)
         if include_underline:
@@ -148,12 +168,12 @@ class Title(TexText):
     async def create(
         cls,
         *text_parts: str,
-        font_size: int = 72,
+        font_size: FontSize = 72,
         include_underline: bool = True,
-        underline_width: float = FRAME_WIDTH - 2,
+        underline_width: UnsignedFloat = FRAME_WIDTH - 2,
         match_underline_width_to_text: bool = False,
         underline_buff: float = SMALL_BUFF,
-        underline_style: dict = dict(stroke_width=2, stroke_color=GREY_C),
+        underline_style: StrokeStyle = dict(stroke_width=2, stroke_color=GREY_C),
         **kwargs
     ) -> Title:
         import inspect, sys
@@ -182,3 +202,19 @@ class Title(TexText):
             underline_style=underline_style,
         )
         return obj
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 11 10 11Q10 11 10 11Q10 11 10 11Q10 11 10 11Q10 11 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 11 9 11Q9 11 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q10 12 10 12Q10 12 10 12Q10 12 10 12Q10 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12ZM11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 10 12Q10 12 10 12Q10 12 10 12Q11 12 11 12Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Q11 12 11 12Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12ZM12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12ZM13 12Q13 12 13 12Q13 12 13 12Q13 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M14 12Q14 12 14 11Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 14 12Q14 12 14 12Q14 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12ZM15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M2 13Q12 13 22 13" fill="none" stroke="#888888" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )

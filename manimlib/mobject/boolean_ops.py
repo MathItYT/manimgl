@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Groups & Booleans'
+
 import sys
 import numpy as np
 
@@ -95,6 +98,12 @@ class Union(VMobject):
         pathops.union(paths, outpen.getPen())
         _native_convert_skia_path_to_vmobject(outpen, self)
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M22.0 6.3Q22.0 12.0 22.0 17.7Q17.7 17.7 13.4 17.7Q12.7 18.3 11.9 18.6Q10.6 19.1 9.1 19.1Q7.7 19.1 6.4 18.6Q5.1 18.1 4.1 17.1Q3.1 16.0 2.5 14.7Q2.0 13.4 2.0 12.0Q2.0 10.6 2.5 9.3Q3.1 8.0 4.1 6.9Q5.1 5.9 6.4 5.4Q7.7 4.9 9.1 4.9Q10.6 4.9 11.9 5.4Q12.7 5.7 13.4 6.3Q17.7 6.3 22.0 6.3Z" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class Difference(VMobject):
     def __init__(self, subject: VMobject, clip: VMobject, **kwargs):
@@ -105,6 +114,12 @@ class Difference(VMobject):
         outpen = pathops.Path()
         pathops.difference([_native_convert_vmobject_to_skia_path(subject)], [_native_convert_vmobject_to_skia_path(clip)], outpen.getPen())
         _native_convert_skia_path_to_vmobject(outpen, self)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M20.0 20.0Q20.0 20.0 20.0 20.0Q19.0 20.8 17.8 21.2Q16.0 22.0 14.0 22.0Q12.0 22.0 10.2 21.2Q8.3 20.5 6.9 19.1Q5.5 17.7 4.8 15.8Q4.0 14.0 4.0 12.0Q4.0 10.0 4.8 8.2Q5.5 6.3 6.9 4.9Q8.3 3.5 10.2 2.8Q12.0 2.0 14.0 2.0Q16.0 2.0 17.8 2.8Q19.0 3.2 20.0 4.0Q17.0 4.0 14.0 4.0Q14.0 12.0 14.0 20.0Q17.0 20.0 20.0 20.0Z" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class Intersection(VMobject):
@@ -123,6 +138,12 @@ class Intersection(VMobject):
             outpen = new_outpen
         _native_convert_skia_path_to_vmobject(outpen, self)
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M17.0 12.0Q17.0 12.0 17.0 12.0Q17.0 14.5 16.0 16.8Q15.1 19.1 13.3 20.8Q12.7 21.5 12.0 22.0Q9.5 22.0 7.0 22.0Q7.0 12.0 7.0 2.0Q9.5 2.0 12.0 2.0Q12.7 2.5 13.3 3.2Q15.1 4.9 16.0 7.2Q17.0 9.5 17.0 12.0Z" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class Exclusion(VMobject):
     def __init__(self, *vmobjects: VMobject, **kwargs):
@@ -139,3 +160,9 @@ class Exclusion(VMobject):
             pathops.xor([outpen], [_native_convert_vmobject_to_skia_path(vmobjects[_i])], new_outpen.getPen())
             outpen = new_outpen
         _native_convert_skia_path_to_vmobject(outpen, self)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M16.3 12.0Q16.3 12.0 16.3 12.0Q16.3 10.6 15.7 9.3Q15.2 8.0 14.2 6.9Q13.8 6.6 13.4 6.3Q17.7 6.3 22.0 6.3Q22.0 12.0 22.0 17.7Q17.7 17.7 13.4 17.7Q13.8 17.4 14.2 17.1Q15.2 16.0 15.7 14.7Q16.3 13.4 16.3 12.0ZM13.4 6.3Q13.4 6.3 13.4 6.3Q12.0 6.3 10.6 6.3Q10.6 12.0 10.6 17.7Q12.0 17.7 13.4 17.7Q12.7 18.3 11.9 18.6Q10.6 19.1 9.1 19.1Q7.7 19.1 6.4 18.6Q5.1 18.1 4.1 17.1Q3.1 16.0 2.5 14.7Q2.0 13.4 2.0 12.0Q2.0 10.6 2.5 9.3Q3.1 8.0 4.1 6.9Q5.1 5.9 6.4 5.4Q7.7 4.9 9.1 4.9Q10.6 4.9 11.9 5.4Q12.7 5.7 13.4 6.3Z" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )

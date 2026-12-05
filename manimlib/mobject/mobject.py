@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Groups & Booleans'
+
 import copy
 from functools import wraps
 import inspect
@@ -29,6 +32,7 @@ from manimlib.renderer.texture import check_texture_filter
 from manimlib.renderer.uniform_block import COMMON_UNIFORMS
 from manimlib.renderer.uniform_block import Uniforms
 from manimlib.renderer.uniform_block import uniform_block_dtype
+from manimlib.typing import editor_method
 from manimlib.utils.structured_array import StructuredArray
 from manimlib.utils import native as native_ops
 from manimlib.utils.color import color_gradient
@@ -49,6 +53,7 @@ from manimlib.renderer.shader_source import get_colormap_code
 from manimlib.utils.space_ops import angle_of_vector
 from manimlib.utils.space_ops import get_norm
 from manimlib.utils.space_ops import rotation_matrix_transpose
+from manimlib.typing import UnsignedFloat, UnsignedInt
 
 from typing import TYPE_CHECKING
 from typing import TypeVar, Generic, Iterable
@@ -56,6 +61,7 @@ SubmobjectType = TypeVar('SubmobjectType', bound='Mobject')
 
 
 if TYPE_CHECKING:
+    from manimlib.typing import Angle, Annotated, Direction, Example, Length, Opacity, Range
     from typing import Callable, Iterator, Union, Tuple, Optional, Any, Sequence
     import numpy.typing as npt
     from manimlib.typing import ManimColor, Vect3, Vect4Array, Vect3Array, Self
@@ -101,6 +107,13 @@ class Mobject(object):
     Mathematical Object
     """
     dim: int = 3
+    # The Visual Editor's thumbnail of a bare Mobject, which draws nothing: a null layer.
+    # Not inherited (see editor_thumbnails.own_thumbnail): subclasses are drawn from themselves
+    editor_thumbnail: str = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="4" y="4" width="16" height="16" fill="none" stroke="#F87171" stroke-width="1.4" stroke-dasharray="3 2"/>'
+        '<path d="M4 4L20 20M20 4L4 20" stroke="#F87171" stroke-width="1"/></svg>'
+    )
     # What draws this kind of mobject, see drawing.Drawing
     drawing_class: type = Drawing
     shader_file: str = ""
@@ -129,7 +142,7 @@ class Mobject(object):
     def __init__(
         self,
         color: ManimColor = DEFAULT_MOBJECT_COLOR,
-        opacity: float = 1.0,
+        opacity: Opacity = 1.0,
         shading: Tuple[float, float, float] = (0.0, 0.0, 0.0),
         textures: dict[str, TextureSource] | None = None,
         texture_filter: str | None = None,
@@ -184,7 +197,7 @@ class Mobject(object):
         assert isinstance(other, int)
         return self.replicate(other)
 
-    def init_data(self, length: int = 0):
+    def init_data(self, length: UnsignedInt = 0):
         self.data: StructuredArray = StructuredArray(self.data_dtype, length)
 
     def init_uniforms(self):
@@ -256,7 +269,7 @@ class Mobject(object):
 
     def resize_points(
         self,
-        new_length: int,
+        new_length: UnsignedInt,
         resize_func: Callable[[np.ndarray, int], np.ndarray] = resize_array
     ) -> Self:
         self.data.resize(new_length, resize_func)
@@ -558,9 +571,10 @@ class Mobject(object):
 
     # Submobject organization
 
+    @editor_method(category="Layout")
     def arrange(
         self,
-        direction: Vect3 = RIGHT,
+        direction: Direction = RIGHT,
         center: bool = True,
         **kwargs
     ) -> Self:
@@ -572,8 +586,8 @@ class Mobject(object):
 
     def arrange_in_grid(
         self,
-        n_rows: int | None = None,
-        n_cols: int | None = None,
+        n_rows: UnsignedInt | None = None,
+        n_cols: UnsignedInt | None = None,
         buff: float | None = None,
         h_buff: float | None = None,
         v_buff: float | None = None,
@@ -615,7 +629,7 @@ class Mobject(object):
         self.center()
         return self
 
-    def arrange_to_fit_dim(self, length: float, dim: int, about_edge=ORIGIN) -> Self:
+    def arrange_to_fit_dim(self, length: UnsignedFloat, dim: int, about_edge=ORIGIN) -> Self:
         ref_point = self.get_bounding_box_point(about_edge)
         n_submobs = len(self.submobjects)
         if n_submobs <= 1:
@@ -631,13 +645,13 @@ class Mobject(object):
         self.move_to(ref_point, about_edge)
         return self
 
-    def arrange_to_fit_width(self, width: float, about_edge=ORIGIN) -> Self:
+    def arrange_to_fit_width(self, width: UnsignedFloat, about_edge=ORIGIN) -> Self:
         return self.arrange_to_fit_dim(width, 0, about_edge)
 
-    def arrange_to_fit_height(self, height: float, about_edge=ORIGIN) -> Self:
+    def arrange_to_fit_height(self, height: UnsignedFloat, about_edge=ORIGIN) -> Self:
         return self.arrange_to_fit_dim(height, 1, about_edge)
 
-    def arrange_to_fit_depth(self, depth: float, about_edge=ORIGIN) -> Self:
+    def arrange_to_fit_depth(self, depth: UnsignedFloat, about_edge=ORIGIN) -> Self:
         return self.arrange_to_fit_dim(depth, 2, about_edge)
 
     def sort(
@@ -895,10 +909,10 @@ class Mobject(object):
 
     def get_grid(
         self,
-        n_rows: int,
-        n_cols: int,
-        height: float | None = None,
-        width: float | None = None,
+        n_rows: UnsignedInt,
+        n_cols: UnsignedInt,
+        height: UnsignedFloat | None = None,
+        width: UnsignedFloat | None = None,
         group_by_rows: bool = False,
         group_by_cols: bool = False,
         **kwargs
@@ -1064,7 +1078,8 @@ class Mobject(object):
 
     # Transforming operations
 
-    def shift(self, vector: Vect3) -> Self:
+    @editor_method(category="Transform")
+    def shift(self, vector: Annotated[Vect3, Example("RIGHT")]) -> Self:
         vector = np.asarray(vector)
         if not vector.any():
             return self
@@ -1104,9 +1119,10 @@ class Mobject(object):
             parent.refresh_bounding_box()
         return self
 
+    @editor_method(category="Transform")
     def scale(
         self,
-        scale_factor: float | npt.ArrayLike,
+        scale_factor: Annotated[float, Range(0.1, 4.0, 0.05), Example("1.5")] | npt.ArrayLike,
         min_scale_factor: float = 1e-8,
         about_point: Vect3 | None = None,
         about_edge: Vect3 = ORIGIN
@@ -1145,7 +1161,8 @@ class Mobject(object):
         # any other changes when the size gets altered
         pass
 
-    def stretch(self, factor: float, dim: int, **kwargs) -> Self:
+    @editor_method(category="Transform")
+    def stretch(self, factor: Annotated[float, Range(0.1, 4.0, 0.05), Example("1.5")], dim: Annotated[int, Range(0, 2, 1), Example("0")], **kwargs) -> Self:
         def func(points):
             points[:, dim] *= factor
             return points
@@ -1155,9 +1172,10 @@ class Mobject(object):
     def rotate_about_origin(self, angle: float, axis: Vect3 = OUT) -> Self:
         return self.rotate(angle, axis, about_point=ORIGIN)
 
+    @editor_method(category="Transform")
     def rotate(
         self,
-        angle: float,
+        angle: Annotated[Angle, Example("PI / 2")],
         axis: Vect3 = OUT,
         about_point: Vect3 | None = None,
         **kwargs
@@ -1170,6 +1188,7 @@ class Mobject(object):
         )
         return self
 
+    @editor_method(category="Transform")
     def flip(self, axis: Vect3 = UP, **kwargs) -> Self:
         return self.rotate(TAU / 2, axis, **kwargs)
 
@@ -1238,6 +1257,7 @@ class Mobject(object):
 
     # Positioning methods
 
+    @editor_method(category="Position")
     def center(self) -> Self:
         self.shift(-self.get_center())
         return self
@@ -1258,24 +1278,27 @@ class Mobject(object):
         self.shift(shift_val)
         return self
 
+    @editor_method(category="Position")
     def to_corner(
         self,
-        corner: Vect3 = LEFT + DOWN,
+        corner: Direction = LEFT + DOWN,
         buff: float = DEFAULT_MOBJECT_TO_EDGE_BUFF
     ) -> Self:
         return self.align_on_border(corner, buff)
 
+    @editor_method(category="Position")
     def to_edge(
         self,
-        edge: Vect3 = LEFT,
+        edge: Direction = LEFT,
         buff: float = DEFAULT_MOBJECT_TO_EDGE_BUFF
     ) -> Self:
         return self.align_on_border(edge, buff)
 
+    @editor_method(category="Position")
     def next_to(
         self,
         mobject_or_point: Mobject | Vect3,
-        direction: Vect3 = RIGHT,
+        direction: Direction = RIGHT,
         buff: float = DEFAULT_MOBJECT_TO_MOBJECT_BUFF,
         aligned_edge: Vect3 = ORIGIN,
         submobject_to_align: Mobject | None = None,
@@ -1332,7 +1355,7 @@ class Mobject(object):
         # Now redundant with stretch
         return self.stretch(factor, dim)
 
-    def rescale_to_fit(self, length: float, dim: int, stretch: bool = False, **kwargs) -> Self:
+    def rescale_to_fit(self, length: UnsignedFloat, dim: int, stretch: bool = False, **kwargs) -> Self:
         old_length = self.length_over_dim(dim)
         if old_length == 0:
             return self
@@ -1342,50 +1365,52 @@ class Mobject(object):
             self.scale(length / old_length, **kwargs)
         return self
 
-    def stretch_to_fit_width(self, width: float, **kwargs) -> Self:
+    def stretch_to_fit_width(self, width: UnsignedFloat, **kwargs) -> Self:
         return self.rescale_to_fit(width, 0, stretch=True, **kwargs)
 
-    def stretch_to_fit_height(self, height: float, **kwargs) -> Self:
+    def stretch_to_fit_height(self, height: UnsignedFloat, **kwargs) -> Self:
         return self.rescale_to_fit(height, 1, stretch=True, **kwargs)
 
-    def stretch_to_fit_depth(self, depth: float, **kwargs) -> Self:
+    def stretch_to_fit_depth(self, depth: UnsignedFloat, **kwargs) -> Self:
         return self.rescale_to_fit(depth, 2, stretch=True, **kwargs)
 
-    def set_width(self, width: float, stretch: bool = False, **kwargs) -> Self:
+    @editor_method(category="Size")
+    def set_width(self, width: Annotated[Length, Example("2.0")], stretch: bool = False, **kwargs) -> Self:
         return self.rescale_to_fit(width, 0, stretch=stretch, **kwargs)
 
-    def set_height(self, height: float, stretch: bool = False, **kwargs) -> Self:
+    @editor_method(category="Size")
+    def set_height(self, height: Annotated[Length, Example("2.0")], stretch: bool = False, **kwargs) -> Self:
         return self.rescale_to_fit(height, 1, stretch=stretch, **kwargs)
 
-    def set_depth(self, depth: float, stretch: bool = False, **kwargs) -> Self:
+    def set_depth(self, depth: UnsignedFloat, stretch: bool = False, **kwargs) -> Self:
         return self.rescale_to_fit(depth, 2, stretch=stretch, **kwargs)
 
-    def set_max_width(self, max_width: float, **kwargs) -> Self:
+    def set_max_width(self, max_width: UnsignedFloat, **kwargs) -> Self:
         if self.get_width() > max_width:
             self.set_width(max_width, **kwargs)
         return self
 
-    def set_max_height(self, max_height: float, **kwargs) -> Self:
+    def set_max_height(self, max_height: UnsignedFloat, **kwargs) -> Self:
         if self.get_height() > max_height:
             self.set_height(max_height, **kwargs)
         return self
 
-    def set_max_depth(self, max_depth: float, **kwargs) -> Self:
+    def set_max_depth(self, max_depth: UnsignedFloat, **kwargs) -> Self:
         if self.get_depth() > max_depth:
             self.set_depth(max_depth, **kwargs)
         return self
 
-    def set_min_width(self, min_width: float, **kwargs) -> Self:
+    def set_min_width(self, min_width: UnsignedFloat, **kwargs) -> Self:
         if self.get_width() < min_width:
             self.set_width(min_width, **kwargs)
         return self
 
-    def set_min_height(self, min_height: float, **kwargs) -> Self:
+    def set_min_height(self, min_height: UnsignedFloat, **kwargs) -> Self:
         if self.get_height() < min_height:
             self.set_height(min_height, **kwargs)
         return self
 
-    def set_min_depth(self, min_depth: float, **kwargs) -> Self:
+    def set_min_depth(self, min_depth: UnsignedFloat, **kwargs) -> Self:
         if self.get_depth() < min_depth:
             self.set_depth(min_depth, **kwargs)
         return self
@@ -1412,16 +1437,19 @@ class Mobject(object):
         self.shift(shift_vect)
         return self
 
-    def set_x(self, x: float, direction: Vect3 = ORIGIN) -> Self:
+    @editor_method(category="Position")
+    def set_x(self, x: Annotated[float, Range(-8, 8, 0.05), Example("0.0")], direction: Vect3 = ORIGIN) -> Self:
         return self.set_coord(x, 0, direction)
 
-    def set_y(self, y: float, direction: Vect3 = ORIGIN) -> Self:
+    @editor_method(category="Position")
+    def set_y(self, y: Annotated[float, Range(-4.5, 4.5, 0.05), Example("0.0")], direction: Vect3 = ORIGIN) -> Self:
         return self.set_coord(y, 1, direction)
 
     def set_z(self, z: float, direction: Vect3 = ORIGIN) -> Self:
         return self.set_coord(z, 2, direction)
 
-    def set_z_index(self, z_index: int, recurse=True) -> Self:
+    @editor_method(category="Style", animatable=False)
+    def set_z_index(self, z_index: Annotated[int, Range(-10, 10, 1), Example("1")], recurse: bool = True) -> Self:
         for mob in self.get_family(recurse):
             mob.z_index = z_index
         return self
@@ -1432,9 +1460,10 @@ class Mobject(object):
             submob.scale(1. / factor)
         return self
 
+    @editor_method(category="Position")
     def move_to(
         self,
-        point_or_mobject: Mobject | Vect3,
+        point_or_mobject: Annotated[Vect3, Example("ORIGIN")] | Mobject,
         aligned_edge: Vect3 = ORIGIN,
         coor_mask: Vect3 = np.array([1, 1, 1])
     ) -> Self:
@@ -1562,10 +1591,11 @@ class Mobject(object):
                     data[name][:, 3] = opacity
         return self
 
+    @editor_method(category="Style")
     def set_color(
         self,
-        color: ManimColor | Iterable[ManimColor] | None,
-        opacity: float | Iterable[float] | None = None,
+        color: Annotated[ManimColor, Example("YELLOW")] | Iterable[ManimColor],
+        opacity: Opacity | Iterable[float] | None = None,
         recurse: bool = True
     ) -> Self:
         self.set_rgba_array_by_color(color, opacity, recurse=False)
@@ -1576,9 +1606,10 @@ class Mobject(object):
                 submob.set_color(color, recurse=True)
         return self
 
+    @editor_method(category="Style")
     def set_opacity(
         self,
-        opacity: float | Iterable[float] | None,
+        opacity: Annotated[Opacity, Example("0.5")] | Iterable[float] | None,
         recurse: bool = True
     ) -> Self:
         self.set_rgba_array_by_color(color=None, opacity=opacity, recurse=False)
@@ -1607,7 +1638,8 @@ class Mobject(object):
     def get_opacities(self) -> float:
         return self.data["rgba"][:, 3]
 
-    def set_color_by_gradient(self, *colors: ManimColor) -> Self:
+    @editor_method(category="Style")
+    def set_color_by_gradient(self, *colors: Annotated[ManimColor, Example("BLUE, YELLOW")]) -> Self:
         if self.has_points():
             self.set_color(colors)
         else:
@@ -1628,7 +1660,8 @@ class Mobject(object):
             mob.set_color(color)
         return self
 
-    def fade(self, darkness: float = 0.5, recurse: bool = True) -> Self:
+    @editor_method(category="Style")
+    def fade(self, darkness: Opacity = 0.5, recurse: bool = True) -> Self:
         self.set_opacity(1.0 - darkness, recurse=recurse)
 
     def get_shading(self) -> np.ndarray:
@@ -1819,7 +1852,7 @@ class Mobject(object):
         """Abbreviation for point_from_proportion"""
         return self.point_from_proportion(alpha)
 
-    def get_pieces(self, n_pieces: int) -> Group:
+    def get_pieces(self, n_pieces: UnsignedInt) -> Group:
         template = self.copy()
         template.set_submobjects([])
         alphas = np.linspace(0, 1, n_pieces + 1)
@@ -1889,10 +1922,11 @@ class Mobject(object):
     ) -> Self:
         return self.match_coord(mobject_or_point, 2, direction)
 
+    @editor_method(category="Position")
     def align_to(
         self,
-        mobject_or_point: Mobject | Vect3,
-        direction: Vect3 = ORIGIN
+        mobject_or_point: Annotated[Vect3, Example("ORIGIN")] | Mobject,
+        direction: Direction = ORIGIN
     ) -> Self:
         """
         Examples:
@@ -2108,6 +2142,7 @@ class Mobject(object):
             mob.uniforms.update(new_uniforms)
         return self
 
+    @editor_method(category="Style", animatable=False)
     def fix_in_frame(self, recurse: bool = True) -> Self:
         self.set_uniform(recurse, is_fixed_in_frame=1.0)
         return self
@@ -2478,7 +2513,7 @@ class Mobject(object):
                         delattr(mob, "_vfx_group")
         return self
 
-    def set_gaussian_blur(self, radius: float = 12.0, downscale: float = 1.0) -> Self:
+    def set_gaussian_blur(self, radius: UnsignedFloat = 12.0, downscale: float = 1.0) -> Self:
         from manimlib.utils.vfx_presets import GaussianBlur
         self.add_vfx(GaussianBlur(radius=radius, downscale=downscale))
         return self
@@ -2490,7 +2525,7 @@ class Mobject(object):
 
     def set_vignette(
         self,
-        radius: float = 0.5,
+        radius: UnsignedFloat = 0.5,
         softness: float = 0.45,
         intensity: float = 0.7,
         center: Sequence[float] = (0.5, 0.5),
@@ -2507,7 +2542,7 @@ class Mobject(object):
     def set_drop_shadow(
         self,
         offset: Sequence[float] = (6.0, -6.0),
-        radius: float = 12.0,
+        radius: UnsignedFloat = 12.0,
         opacity: float = 0.75,
         color: Sequence[float] | str | None = None,
         shadow_only: bool = False,
@@ -2526,7 +2561,7 @@ class Mobject(object):
 
     def set_glow(
         self,
-        radius: float = 30.0,
+        radius: UnsignedFloat = 30.0,
         intensity: float = 1.5,
         threshold: float = 0.0,
         softness: float = 0.5,
@@ -2543,7 +2578,7 @@ class Mobject(object):
         self,
         intensity: float = 0.6,
         speed: float = 8.0,
-        slice_height: float = 16.0,
+        slice_height: UnsignedFloat = 16.0,
     ) -> Self:
         from manimlib.utils.vfx_presets import Glitch
         self.add_vfx(Glitch(intensity=intensity, speed=speed, slice_height=slice_height))
@@ -2630,13 +2665,21 @@ class Group(Mobject, Generic[SubmobjectType]):
     def __getitem__(self, index) -> SubmobjectType:
         return super().__getitem__(index)
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M20.0 5.2Q12.0 5.2 4.0 5.2Q4.0 13.2 4.0 21.2Q12.0 21.2 20.0 21.2Q20.0 13.2 20.0 5.2Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M20.8 13.2Q20.8 11.4 20.1 9.8Q19.5 8.2 18.2 7.0Q17.0 5.7 15.4 5.1Q13.8 4.4 12.0 4.4Q10.2 4.4 8.6 5.1Q7.0 5.7 5.8 7.0Q4.5 8.2 3.9 9.8Q3.2 11.4 3.2 13.2Q3.2 15.0 3.9 16.6Q4.5 18.2 5.8 19.4Q7.0 20.7 8.6 21.3Q10.2 22.0 12.0 22.0Q13.8 22.0 15.4 21.3Q17.0 20.7 18.2 19.4Q19.5 18.2 20.1 16.6Q20.8 15.0 20.8 13.2Z" fill="#888888" fill-opacity="0.50" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.0 2.0Q7.8 9.2 3.7 16.4Q12.0 16.4 20.3 16.4Q16.2 9.2 12.0 2.0Z" fill="#888888" fill-opacity="0.50" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class Point(Mobject):
     def __init__(
         self,
         location: Vect3 = ORIGIN,
-        artificial_width: float = 1e-6,
-        artificial_height: float = 1e-6,
+        artificial_width: UnsignedFloat = 1e-6,
+        artificial_height: UnsignedFloat = 1e-6,
         **kwargs
     ):
         self.artificial_width = artificial_width
@@ -2659,6 +2702,12 @@ class Point(Mobject):
     def set_location(self, new_loc: npt.ArrayLike) -> Self:
         self.set_points(np.array(new_loc, ndmin=2, dtype=float))
         return self
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<circle cx="12.0" cy="12.0" r="10.0" fill="#FFFFFF"/>'
+        '</svg>'
+    )
 
 
 class _AnimationBuilder:
@@ -2775,6 +2824,10 @@ class Updater(object):
             return False
 
     def __call__(self, mobject: Mobject, dt: float = 0, frame_rate: float | None = None) -> None:
+        if self.is_async and hasattr(self.func, "sync_step"):
+            # Not awaited (a timeline replaying frames, say): what can be done at once
+            self.func.sync_step(mobject, dt)
+            return
         if not self.takes_dt:
             self.func(mobject)
             return

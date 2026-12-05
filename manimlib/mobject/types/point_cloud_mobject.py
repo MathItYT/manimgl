@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Media & Shaders'
+
 import numpy as np
 
 from manimlib.mobject.mobject import Mobject
@@ -97,6 +100,13 @@ class PMobject(Mobject):
         self.set_data(pmobject.data[lower_index:upper_index])
         return self
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M10 9l5 3-5 3z" fill="#94A3B8"/>'
+        '</svg>'
+    )
+
 
 class PGroup(PMobject):
     def __init__(self, *pmobs: PMobject, **kwargs):
@@ -104,3 +114,10 @@ class PGroup(PMobject):
             raise Exception("All submobjects must be of type PMobject")
         super().__init__(**kwargs)
         self.add(*pmobs)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M10 9l5 3-5 3z" fill="#94A3B8"/>'
+        '</svg>'
+    )

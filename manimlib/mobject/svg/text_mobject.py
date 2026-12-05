@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Text & Math'
+
 from contextlib import contextmanager
 import os
 from pathlib import Path
@@ -24,10 +27,14 @@ from manimlib.utils.cache import cache_on_disk
 from manimlib.utils.color import color_to_hex
 from manimlib.utils.color import int_to_hex
 from manimlib.utils.simple_functions import hash_string
+from manimlib.typing import UnsignedFloat
 
 from typing import TYPE_CHECKING
+from manimlib.typing import OneOf
 
 if TYPE_CHECKING:
+    from manimlib.typing import Annotated, Example
+    from manimlib.typing import CompilableText, FontName, FontSize
     from typing import Iterable
 
     from manimlib.mobject.types.vectorized_mobject import VGroup
@@ -59,7 +66,7 @@ def markup_to_svg(
     justify: bool = False,
     indent: float = 0,
     alignment: str = "CENTER",
-    line_width: float | None = None,
+    line_width: UnsignedFloat | None = None,
 ) -> str:
     if sys.platform == "emscripten":
         raise RuntimeError("markup_to_svg() is asynchronous in Pyodide; use await Text.create(...)")
@@ -107,7 +114,7 @@ def markup_to_svg(
 
 @lru_cache(maxsize=128)
 @cache_on_disk
-def markup_to_svg_pyodide(markup_str: str, justify: bool = False, indent: float = 0, alignment: str = "CENTER", line_width: float | None = None) -> str:
+def markup_to_svg_pyodide(markup_str: str, justify: bool = False, indent: float = 0, alignment: str = "CENTER", line_width: UnsignedFloat | None = None) -> str:
     if sys.platform != "emscripten":
         raise RuntimeError("markup_to_svg_pyodide() is only available in Pyodide; use markup_to_svg(...) instead.")
     from js import window
@@ -126,7 +133,7 @@ async def markup_to_svg_pyodide_async(
     justify: bool = False,
     indent: float = 0,
     alignment: str = "CENTER",
-    line_width: float | None = None,
+    line_width: UnsignedFloat | None = None,
 ) -> str:
     """Render text through the browser Pango worker without blocking the UI."""
     if sys.platform != "emscripten":
@@ -193,30 +200,30 @@ class MarkupText(StringMobject):
 
     def __init__(
         self,
-        text: str,
-        font_size: int = 48,
-        height: float | None = None,
+        text: Annotated[CompilableText, Example('"<b>Bold</b> and <i>italic</i>"')],
+        font_size: FontSize = 48,
+        height: UnsignedFloat | None = None,
         justify: bool = False,
         indent: float = 0,
         alignment: str = "",
-        line_width: float | None = None,
-        font: str = "",
+        line_width: UnsignedFloat | None = None,
+        font: FontName = "",
         slant: str = NORMAL,
         weight: str = NORMAL,
         gradient: Iterable[ManimColor] | None = None,
-        line_spacing_height: float | None = None,
-        text2color: dict = {},
-        text2font: dict = {},
-        text2gradient: dict = {},
-        text2slant: dict = {},
-        text2weight: dict = {},
+        line_spacing_height: Annotated[UnsignedFloat | None, OneOf("lsh")] = None,
+        text2color: Annotated[dict, OneOf("t2c")] = {},
+        text2font: Annotated[dict, OneOf("t2f")] = {},
+        text2gradient: Annotated[dict, OneOf("t2g")] = {},
+        text2slant: Annotated[dict, OneOf("t2s")] = {},
+        text2weight: Annotated[dict, OneOf("t2w")] = {},
         # For convenience, one can use shortened names
-        lsh: float | None = None,  # Overrides line_spacing_height
-        t2c: dict = {},  # Overrides text2color if nonempty
-        t2f: dict = {},  # Overrides text2font if nonempty
-        t2g: dict = {},  # Overrides text2gradient if nonempty
-        t2s: dict = {},  # Overrides text2slant if nonempty
-        t2w: dict = {},  # Overrides text2weight if nonempty
+        lsh: Annotated[UnsignedFloat | None, OneOf("lsh")] = None,  # Overrides line_spacing_height
+        t2c: Annotated[dict, OneOf("t2c")] = {},  # Overrides text2color if nonempty
+        t2f: Annotated[dict, OneOf("t2f")] = {},  # Overrides text2font if nonempty
+        t2g: Annotated[dict, OneOf("t2g")] = {},  # Overrides text2gradient if nonempty
+        t2s: Annotated[dict, OneOf("t2s")] = {},  # Overrides text2slant if nonempty
+        t2w: Annotated[dict, OneOf("t2w")] = {},  # Overrides text2weight if nonempty
         global_config: dict = {},
         local_configs: dict = {},
         disable_ligatures: bool = True,
@@ -552,11 +559,29 @@ class MarkupText(StringMobject):
     def get_text(self) -> str:
         return self.get_string()
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<polygon points="2,13 3,13 3,13 3,13 3,13 3,12 3,12 3,12 3,11 3,11 3,11 3,11 3,11 2,11" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
+        '<polygon points="3,12 3,12 3,13 3,13 3,13 3,13 3,13 4,13 4,13 4,13 4,13 4,13 4,13 4,13 4,13 4,13 4,13 4,13 4,13 4,12 4,12 4,12 4,12 4,12 4,12 4,12 4,12 4,12 4,12 4,12 4,12 4,12 4,12 4,12 4,12 4,12 4,12 4,12 4,12 4,12 3,12 3,12 3,12 3,12 3,12 3,12 3,12" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
+        '<polygon points="5,13 6,13 6,13 5,11 5,11 5,13" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
+        '<polygon points="6,12 6,12 6,13 6,13 6,13 6,13 6,13 6,13 6,13 6,13 7,13 7,11 7,11 6,12 6,12 6,12 6,12" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
+        '<polygon points="9,13 9,13 9,13 9,13 9,13 9,13 9,13 9,13 9,13 9,13 9,13 9,13 10,13 10,12 10,12 10,12 10,12 10,12 10,12 10,12 10,12 10,12 9,12 9,12 9,12 9,12 9,12 9,12 9,12 9,12 9,12 9,12 9,12 9,12 9,12 9,12 9,12" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
+        '<polygon points="10,13 11,13 11,12 11,12 11,12 11,12 11,12 11,12 11,12 11,12 10,12" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
+        '<polygon points="11,12 11,12 11,12 11,13 12,13 12,13 12,13 12,13 12,13 12,13 12,13 12,13 12,13 12,11 12,11 12,12 12,12 12,12 11,12 11,12 11,12 11,12 11,12" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
+        '<polygon points="14,12 15,13 15,13 15,13 15,13 15,13 15,13 15,13 15,13 15,13 15,13 15,13 15,13 15,13 15,11 15,11 15,11 15,11 15,11 15,11 15,11 15,11 15,11 15,11 15,11 15,11 15,11 15,11 15,11 15,11 15,11 15,11 15,11 15,11 14,12" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
+        '<polygon points="16,12 16,13 16,13 16,13 16,13 16,13 16,13 16,13 16,13 16,13 16,13 16,13 16,13 16,13 16,13 16,13 17,12 16,11 16,11 16,11 16,12" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
+        '<polygon points="17,13 17,13 17,13 17,13 17,13 17,13 17,13 17,13 17,13 17,13 17,13 17,13 18,13 18,12 17,12 17,12 17,12 17,12 17,12 17,12 17,12 17,12 17,12 17,12 17,12 17,12" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
+        '<polygon points="18,13 18,13 18,13 18,13 18,13 18,13 18,13 19,13 19,13 19,13 19,13 19,13 19,13 19,13 19,13 19,13 19,13 19,11 19,11 18,12 18,12 18,12" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
+        '<polygon points="20,12 20,13 20,13 20,13 20,13 20,13 20,13 20,13 20,13 20,13 20,13 21,13 21,13 21,13 20,11 20,11 20,11 20,11 20,11 20,11 20,11 20,11 20,11 20,11 20,11 20,11 20,11 20,11 20,11 20,11 20,11 20,11 20,11 20,12" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
+        '<polygon points="21,13 21,13 21,13 21,13 21,13 21,13 22,13 22,13 22,13 22,13 22,13 22,13 22,12 22,12 22,12 22,12 22,12 22,12 22,12 21,12 21,12 21,12 21,12 21,12 21,12 21,12 21,12 21,12 21,12" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
+        '</svg>'
+    )
+
 
 class Text(MarkupText):
     def __init__(
         self,
-        text: str,
+        text: Annotated[CompilableText, Example('"Hello ManimGL"')],
         # For backward compatibility
         isolate: Selector = (re.compile(r"\w+", re.U), re.compile(r"\S+", re.U)),
         use_labelled_svg: bool = True,
@@ -590,13 +615,30 @@ class Text(MarkupText):
     def replace_for_matching(match_obj: re.Match) -> str:
         return match_obj.group()
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M3 13Q3 12 3 11Q3 11 3 11Q3 12 3 12Q3 12 2 12Q2 12 2 11Q2 11 2 11Q2 12 2 13Q2 13 2 13Q2 13 2 12Q3 12 3 12Q3 13 3 13Q3 13 3 13Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M5 12Q4 12 4 12Q4 12 4 12Q4 12 4 12Q4 12 4 12Q4 12 4 12Q4 12 4 12Q4 12 4 12Q5 12 5 12Q5 12 5 12ZM5 12Q5 12 5 12Q5 12 5 12Q5 12 4 12Q4 12 4 12Q4 12 4 12Q4 12 4 12Q4 12 4 12Q4 12 4 12Q4 12 4 13Q4 13 4 13Q4 13 4 13Q4 13 4 13Q4 13 5 13Q5 13 5 13Q5 13 5 13Q5 13 5 13Q5 13 5 13Q4 13 4 13Q4 13 4 13Q4 13 4 13Q4 13 4 13Q4 12 4 12Q4 12 5 12Q5 12 5 12Q5 12 5 12Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M6 11Q6 12 6 13Q5 13 5 13Q5 13 5 13Q6 13 6 13Q6 13 6 13Q6 13 6 13Q6 12 6 11Q6 11 5 11Q5 11 5 11Q5 11 6 11Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M7 11Q7 12 7 13Q7 13 7 13Q7 13 7 13Q7 13 8 13Q8 13 8 13Q8 13 7 13Q7 12 7 11Q7 11 7 11Q7 11 7 11Q7 11 7 11Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M9 12Q9 12 9 12Q9 13 9 13Q9 13 9 13Q9 13 9 13Q9 13 9 13Q9 13 9 13Q9 13 9 13Q8 12 8 12Q8 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12ZM10 12Q10 12 10 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q9 12 9 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 13Q8 13 8 13Q8 13 9 13Q9 13 9 13Q9 13 9 13Q9 13 9 13Q9 13 9 13Q10 12 10 12Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M13 13Q13 12 13 11Q12 11 12 11Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 11Q12 11 11 11Q11 12 11 13Q11 13 12 13Q12 12 12 12Q12 12 12 11Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 12Q12 12 12 11Q12 12 12 12Q12 12 12 13Q13 13 13 13Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M14 12Q14 12 14 13Q14 13 14 13Q14 13 13 13Q13 13 13 13Q13 13 13 13Q13 13 13 13Q13 13 13 13Q13 13 13 12Q13 12 13 12Q13 12 13 12Q13 12 14 12Q14 12 14 12ZM14 13Q14 13 14 13Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 13 12Q13 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q14 12 14 12Q13 12 13 12Q13 12 13 12Q13 13 13 13Q13 13 13 13Q13 13 13 13Q13 13 13 13Q13 13 13 13Q14 13 14 13Q14 13 14 13Q14 13 14 13Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M15 12Q15 12 15 13Q15 13 15 13Q15 13 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 13 15 13Q16 13 16 13Q16 13 16 12Q16 12 16 12Q16 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Q15 12 15 12Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M17 11Q17 11 17 11Q17 11 17 11Q17 11 17 11Q17 11 17 11Q17 11 17 11Q17 11 17 11Q17 11 17 11Q17 11 17 11Q17 11 17 11Q17 11 17 11Q17 11 17 11Q17 11 17 11Q17 11 17 11Q17 11 17 11Q17 11 17 11Q17 11 17 11ZM17 12Q17 12 17 13Q16 13 16 13Q16 13 16 13Q17 13 17 13Q17 13 17 13Q17 13 17 13Q17 12 17 12Q17 12 16 12Q16 12 16 12Q16 12 17 12Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M19 13Q19 13 19 13Q19 12 19 12Q19 12 19 12Q19 12 19 12Q19 12 19 12Q19 12 18 12Q18 12 18 12Q18 12 18 12Q18 12 18 12Q18 12 18 12Q18 12 18 12Q18 12 18 12Q18 12 18 12Q18 12 18 12Q18 12 18 12Q18 12 18 12Q18 12 18 12Q18 12 18 13Q18 13 18 13Q18 13 18 12Q18 12 18 12Q18 12 18 12Q18 12 18 12Q18 12 18 12Q18 12 18 12Q18 12 18 12Q18 12 18 12Q18 12 18 12Q18 12 18 13Q18 13 18 13Q18 13 18 12Q18 12 18 12Q19 12 19 12Q19 12 19 12Q19 12 19 12Q19 12 19 12Q19 12 19 12Q19 12 19 12Q19 12 19 12Q19 12 19 13Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M20 11Q20 11 20 11Q20 11 20 11Q20 11 20 11Q20 11 20 11Q20 11 19 11Q19 12 19 12Q19 12 19 12Q19 12 19 12Q19 13 19 13Q19 13 20 13Q20 13 20 13Q20 13 20 13Q20 13 20 13Q20 13 20 13Q20 13 20 13Q20 12 20 12Q20 12 20 12Q20 12 20 12Q20 12 20 12Q20 12 20 13Q20 13 20 13Q20 13 20 13Q20 13 20 13Q20 13 20 13Q20 13 20 13Q20 13 20 13Q19 13 19 12Q19 12 19 12Q19 12 19 12Q19 12 20 12Q20 11 20 11Q20 11 20 11Q20 11 20 11Q20 11 20 11Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M22 13Q22 13 22 13Q22 13 21 13Q21 12 21 11Q21 11 21 11Q21 12 21 13Q21 13 22 13Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class Code(MarkupText):
     def __init__(
         self,
-        code: str,
-        font: str = "Consolas",
-        font_size: int = 24,
+        code: Annotated[CompilableText, Example('"print(42)"')],
+        font: FontName = "Consolas",
+        font_size: FontSize = 24,
         lsh: float = 1.0,
         fill_color: ManimColor = None,
         stroke_color: ManimColor = None,
@@ -620,6 +662,20 @@ class Code(MarkupText):
             fill_color=fill_color,
             **kwargs
         )
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M3 12Q3 12 3 12Q3 13 3 13Q3 13 3 13Q3 13 3 13Q3 13 3 13Q3 13 3 13Q3 13 2 13Q2 13 2 13Q2 12 2 12Q2 12 2 12Q2 12 3 12Q3 11 3 11Q3 11 3 11Q3 11 3 11Q3 11 3 11Q3 11 3 11Q3 11 3 11Q3 11 3 11Q3 11 3 11Q3 11 3 11Q3 11 3 12Q3 12 3 12Q3 12 3 12Q3 12 3 12Q3 12 3 12ZM4 12Q4 12 4 12Q4 12 4 12Q4 12 4 11Q4 11 4 11Q4 11 3 11Q3 11 3 11Q3 11 3 11Q3 11 3 11Q3 11 3 11Q3 11 3 11Q3 11 3 11Q2 11 2 11Q2 11 2 11Q2 11 2 11Q2 12 2 14Q2 14 2 14Q2 14 2 13Q2 13 2 13Q3 13 3 13Q3 13 3 13Q3 13 3 13Q3 13 3 13Q3 13 3 13Q3 13 3 13Q3 13 3 13Q4 13 4 13Q4 13 4 13Q4 12 4 12Q4 12 4 12Z" fill="#A6E22E" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M4 11Q4 12 4 13Q5 13 5 13Q5 12 5 12Q5 12 5 12Q5 12 5 12Q5 12 5 11Q5 11 5 11Q5 11 5 11Q5 11 5 11Q5 11 5 11Q5 11 5 11Q6 11 6 11Q6 11 6 11Q6 11 6 12Q6 12 6 12Q6 12 6 12Q6 12 6 11Q6 11 6 11Q6 11 6 11Q6 11 5 11Q5 11 5 11Q5 11 5 11Q5 11 5 11Q5 11 5 11Q5 11 5 11Q5 11 4 11Z" fill="#A6E22E" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M7 10Q7 10 7 10Q7 10 7 10Q7 10 7 10Q7 10 7 10Q7 10 7 10Q7 10 7 10Q7 10 7 10Q7 10 7 10Q7 10 7 10Q7 11 7 11Q7 11 7 11Q7 11 7 11Q7 11 7 11Q7 11 7 11Q7 11 7 11Q7 11 7 11Q8 11 8 11Q8 11 8 11Q8 11 8 11Q8 11 8 11Q8 11 8 11Q8 11 8 11Q8 11 8 10Q8 10 8 10Q8 10 8 10Q8 10 8 10Q8 10 8 10Q8 10 8 10Q8 10 8 10Q8 10 8 10Q8 10 8 10Q8 10 7 10ZM7 11Q7 12 7 13Q7 13 7 13Q7 13 7 13Q8 13 8 13Q8 13 8 13Q8 13 8 13Q8 12 8 11Q7 11 7 11Q7 11 7 11Q7 11 7 11Z" fill="#A6E22E" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M9 11Q9 12 9 13Q9 13 9 13Q9 12 9 12Q9 12 9 12Q9 12 10 12Q10 11 10 11Q10 11 10 11Q10 11 10 11Q10 11 10 11Q10 11 10 11Q10 11 10 11Q10 11 10 11Q10 11 10 11Q10 11 10 12Q10 12 10 12Q10 12 10 13Q10 13 11 13Q11 12 11 12Q11 12 11 11Q11 11 10 11Q10 11 10 11Q10 11 10 11Q10 11 10 11Q10 11 10 11Q10 11 10 11Q10 11 10 11Q10 11 10 11Q10 11 9 11Q9 11 9 11Q9 11 9 11Q9 11 9 11Q9 11 9 11Z" fill="#A6E22E" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M13 13Q13 13 13 13Q13 13 13 13Q13 13 13 13Q13 13 13 13Q13 13 13 13Q12 13 12 13Q12 13 12 13Q12 13 12 13Q12 12 12 12Q12 12 12 11Q13 11 13 11Q13 11 13 11Q13 11 12 11Q12 11 12 10Q12 10 12 10Q12 11 12 11Q11 11 11 11Q11 11 11 11Q11 11 12 11Q12 12 12 12Q12 13 12 13Q12 13 12 13Q12 13 12 13Q12 13 12 13Q13 13 13 13Q13 13 13 13Q13 13 13 13Q13 13 13 13Z" fill="#A6E22E" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M15 14Q15 14 15 14Q15 14 15 13Q15 13 14 13Q14 13 14 12Q14 12 14 12Q14 12 14 11Q15 11 15 10Q15 10 15 10Q15 10 15 10Q15 10 14 11Q14 11 14 11Q14 11 14 11Q14 11 14 11Q14 11 14 12Q14 12 14 12Q14 12 14 12Q14 13 14 13Q14 14 15 14Z" fill="#F8F8F2" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M17 11Q17 11 17 12Q17 12 16 12Q17 11 17 11ZM18 13Q18 12 18 12Q18 12 17 12Q17 11 17 10Q17 10 17 10Q16 11 16 12Q16 12 16 13Q16 13 17 13Q17 13 17 13Q17 13 17 13Q17 13 17 13Q18 13 18 13Z" fill="#AE81FF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M20 13Q20 13 20 13Q19 13 19 13Q19 13 19 12Q19 12 19 12Q19 12 20 12Q20 12 20 12Q20 12 20 12Q20 12 20 12Q20 12 20 11Q20 11 20 11Q20 11 20 11Q20 11 20 11Q20 11 20 11Q20 11 20 11Q20 11 20 11Q20 11 20 10Q19 10 19 10Q19 10 19 10Q19 10 19 10Q19 10 19 10Q19 10 19 10Q19 11 18 11Q18 11 18 11Q18 11 18 11Q19 11 19 11Q19 11 19 11Q19 11 19 11Q19 11 19 11Q19 11 19 11Q19 11 19 11Q19 11 19 11Q19 11 19 11Q19 11 19 11Q19 11 19 11Q20 11 20 11Q20 11 20 11Q20 11 20 11Q20 11 19 11Q19 11 19 11Q19 12 19 12Q19 12 19 12Q19 12 19 12Q19 12 19 12Q19 12 19 12Q19 12 18 13Q18 13 18 13Q19 13 20 13Z" fill="#AE81FF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M21 10Q21 10 21 10Q21 11 21 11Q22 12 22 12Q22 12 22 12Q22 13 21 13Q21 13 21 13Q21 14 21 14Q21 14 21 14Q21 14 21 14Q21 14 22 13Q22 13 22 13Q22 13 22 13Q22 13 22 13Q22 13 22 12Q22 12 22 12Q22 12 22 12Q22 11 22 11Q22 10 21 10Z" fill="#F8F8F2" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 @contextmanager

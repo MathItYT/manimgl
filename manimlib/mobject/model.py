@@ -33,6 +33,9 @@ skeletons, and its cameras can be looked through:
 """
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = '3D & Meshes'
+
 import json
 import os
 import struct
@@ -46,11 +49,13 @@ from manimlib.utils.rate_functions import linear
 from manimlib.mobject.materials import PBRMaterial
 from manimlib.mobject.mesh3d import Mesh3D, TriangleMesh
 from manimlib.mobject.mobject import Group
+from manimlib.typing import UnsignedFloat
 
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from manimlib.mobject.lights import Light
+    from manimlib.typing import Annotated, Example, ModelPath
 
 __all__ = ["load_model", "Model3D", "ClipAnimation"]
 
@@ -200,6 +205,12 @@ class Model3D(Group):
         frame.move_to(position - rotation[:, 2] * frame.get_focal_distance())
         return self
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5 M12 12v9 M12 12L4 7.5" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 def _material(trimesh_material) -> PBRMaterial:
     """A trimesh material, glTF's metallic-roughness one or an older kind, as PBRMaterial"""
@@ -339,6 +350,12 @@ class ClipAnimation(Animation):
     def create_starting_mobject(self):
         return self.mobject
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5 M12 12v9 M12 12L4 7.5" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 def _gltf_material(gltf, index: int | None) -> PBRMaterial:
     from manimlib.utils.color import rgb_to_hex
@@ -448,8 +465,8 @@ def _load_gltf(path: Path, to_scene: np.ndarray, lights: bool, light_scale: floa
 
 
 def load_model(
-    path: str,
-    height: float | None = None,
+    path: Annotated[ModelPath, Example('"model.glb"')],
+    height: UnsignedFloat | None = None,
     y_up: bool = True,
     lights: bool = True,
     light_scale: float = 0.05,
@@ -515,7 +532,7 @@ def load_model(
     return _scaled(Model3D(meshes, found_lights), height, y_up)
 
 
-def _scaled(model: Model3D, height: float | None, y_up: bool) -> Model3D:
+def _scaled(model: Model3D, height: UnsignedFloat | None, y_up: bool) -> Model3D:
     if height is not None and model.meshes:
         box = Group(*model.meshes.values())
         scale = height / max(box.get_depth() if y_up else box.get_height(), 1e-9)

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Creation'
+
 from abc import ABC, abstractmethod
 
 import numpy as np
@@ -12,10 +15,12 @@ from manimlib.utils.rate_functions import linear
 from manimlib.utils.rate_functions import double_smooth
 from manimlib.utils.rate_functions import smooth
 from manimlib.utils.simple_functions import clip
+from manimlib.typing import Duration, UnsignedInt
 
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from manimlib.typing import Duration, Proportion, RateFunction, StrokeWidth
     from typing import Callable
     from manimlib.mobject.mobject import Mobject
     from manimlib.scene.scene import Scene
@@ -46,18 +51,26 @@ class ShowPartial(Animation, ABC):
 
 
 class ShowCreation(ShowPartial):
-    def __init__(self, mobject: Mobject, lag_ratio: float = 1.0, **kwargs):
+    def __init__(self, mobject: Mobject, lag_ratio: Proportion = 1.0, **kwargs):
         super().__init__(mobject, lag_ratio=lag_ratio, **kwargs)
 
     def get_bounds(self, alpha: float) -> tuple[float, float]:
         return (0, alpha)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<path d="M14.2 5.9Q12.8 5.9 11.4 5.9Q11.4 5.9 11.4 5.9Q11.4 5.9 11.4 5.9Q11.4 5.9 11.4 5.9" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M30.1 5.9Q24.0 5.9 17.9 5.9Q17.9 12.0 17.9 18.1Q20.2 18.1 22.4 18.1Q22.4 18.1 22.4 18.1" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M46.0 5.9Q39.9 5.9 33.8 5.9Q33.8 12.0 33.8 18.1Q39.9 18.1 46.0 18.1Q46.0 12.0 46.0 5.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class Uncreate(ShowCreation):
     def __init__(
         self,
         mobject: Mobject,
-        rate_func: Callable[[float], float] = lambda t: smooth(1 - t),
+        rate_func: RateFunction = lambda t: smooth(1 - t),
         remover: bool = True,
         should_match_start: bool = True,
         **kwargs,
@@ -72,14 +85,22 @@ class Uncreate(ShowCreation):
             **kwargs,
         )
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<path d="M14.2 5.9Q8.1 5.9 2.0 5.9Q2.0 12.0 2.0 18.1Q8.1 18.1 14.2 18.1Q14.2 13.4 14.2 8.7" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M30.1 5.9Q24.0 5.9 17.9 5.9Q17.9 9.7 17.9 13.6Q17.9 13.6 17.9 13.6Q17.9 13.6 17.9 13.6" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M46.0 5.9Q46.0 5.9 46.0 5.9Q46.0 5.9 46.0 5.9Q46.0 5.9 46.0 5.9Q46.0 5.9 46.0 5.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class DrawBorderThenFill(Animation):
     def __init__(
         self,
         vmobject: VMobject,
-        run_time: float = 2.0,
-        rate_func: Callable[[float], float] = double_smooth,
-        stroke_width: float = 2.0,
+        run_time: Duration = 2.0,
+        rate_func: RateFunction = double_smooth,
+        stroke_width: StrokeWidth = 2.0,
         stroke_color: ManimColor = None,
         draw_border_animation_config: dict = {},
         fill_animation_config: dict = {},
@@ -149,14 +170,22 @@ class DrawBorderThenFill(Animation):
         else:
             submob.interpolate(outline, start, subalpha)
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<path d="M14.2 5.9Q8.1 5.9 2.0 5.9Q2.0 7.5 2.0 9.2Q2.0 9.2 2.0 9.2Q2.0 9.2 2.0 9.2" fill="none" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M30.1 5.9Q24.0 5.9 17.9 5.9Q17.9 12.0 17.9 18.1Q24.0 18.1 30.1 18.1Q30.1 12.0 30.1 5.9Z" fill="none" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M46.0 5.9Q39.9 5.9 33.8 5.9Q33.8 12.0 33.8 18.1Q39.9 18.1 46.0 18.1Q46.0 12.0 46.0 5.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class Write(DrawBorderThenFill):
     def __init__(
         self,
         vmobject: VMobject,
-        run_time: float = -1,  # If negative, this will be reassigned
-        lag_ratio: float = -1,  # If negative, this will be reassigned
-        rate_func: Callable[[float], float] = linear,
+        run_time: Duration = -1,  # If negative, this will be reassigned
+        lag_ratio: Proportion = -1,  # If negative, this will be reassigned
+        rate_func: RateFunction = linear,
         stroke_color: ManimColor = None,
         **kwargs
     ):
@@ -172,15 +201,23 @@ class Write(DrawBorderThenFill):
             **kwargs
         )
 
-    def compute_run_time(self, family_size: int, run_time: float):
+    def compute_run_time(self, family_size: UnsignedInt, run_time: Duration):
         if run_time < 0:
             return 1 if family_size < 15 else 2
         return run_time
 
-    def compute_lag_ratio(self, family_size: int, lag_ratio: float):
+    def compute_lag_ratio(self, family_size: UnsignedInt, lag_ratio: float):
         if lag_ratio < 0:
             return min(4.0 / (family_size + 1.0), 0.2)
         return lag_ratio
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<path d="M14.2 5.9Q8.1 5.9 2.0 5.9Q2.0 9.6 2.0 13.2Q2.0 13.2 2.0 13.2Q2.0 13.2 2.0 13.2" fill="none" stroke="#58C4DD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M30.1 5.9Q24.0 5.9 17.9 5.9Q17.9 12.0 17.9 18.1Q24.0 18.1 30.1 18.1Q30.1 12.0 30.1 5.9Z" fill="#58C4DD" fill-opacity="0.06" stroke="#63C8DF" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M46.0 5.9Q39.9 5.9 33.8 5.9Q33.8 12.0 33.8 18.1Q39.9 18.1 46.0 18.1Q46.0 12.0 46.0 5.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class ShowIncreasingSubsets(Animation):
@@ -208,6 +245,14 @@ class ShowIncreasingSubsets(Animation):
     def update_submobject_list(self, index: int) -> None:
         self.mobject.set_submobjects(self.all_submobs[:index])
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<path d="M14.2 5.9Q8.1 5.9 2.0 5.9Q2.0 12.0 2.0 18.1Q8.1 18.1 14.2 18.1Q14.2 12.0 14.2 5.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M30.1 5.9Q24.0 5.9 17.9 5.9Q17.9 12.0 17.9 18.1Q24.0 18.1 30.1 18.1Q30.1 12.0 30.1 5.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M46.0 5.9Q39.9 5.9 33.8 5.9Q33.8 12.0 33.8 18.1Q39.9 18.1 46.0 18.1Q46.0 12.0 46.0 5.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class ShowSubmobjectsOneByOne(ShowIncreasingSubsets):
     def __init__(
@@ -225,14 +270,22 @@ class ShowSubmobjectsOneByOne(ShowIncreasingSubsets):
         else:
             self.mobject.set_submobjects([self.all_submobs[index - 1]])
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<path d="M7.2 9.4Q4.6 9.4 2.0 9.4Q2.0 12.0 2.0 14.6Q4.6 14.6 7.2 14.6Q7.2 12.0 7.2 9.4Z" fill="#58C4DD" fill-opacity="0.60" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M30.1 12.0Q30.1 11.4 29.9 10.9Q29.7 10.4 29.3 10.0Q28.9 9.6 28.3 9.4Q27.8 9.1 27.3 9.1Q26.7 9.1 26.2 9.4Q25.6 9.6 25.2 10.0Q24.8 10.4 24.6 10.9Q24.4 11.4 24.4 12.0Q24.4 12.6 24.6 13.1Q24.8 13.6 25.2 14.0Q25.6 14.4 26.2 14.6Q26.7 14.9 27.3 14.9Q27.8 14.9 28.3 14.6Q28.9 14.4 29.3 14.0Q29.7 13.6 29.9 13.1Q30.1 12.6 30.1 12.0Z" fill="#5CD0B3" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M46.0 12.0Q46.0 11.4 45.8 10.9Q45.6 10.4 45.2 10.0Q44.8 9.6 44.2 9.4Q43.7 9.1 43.1 9.1Q42.6 9.1 42.0 9.4Q41.5 9.6 41.1 10.0Q40.7 10.4 40.5 10.9Q40.3 11.4 40.3 12.0Q40.3 12.6 40.5 13.1Q40.7 13.6 41.1 14.0Q41.5 14.4 42.0 14.6Q42.6 14.9 43.1 14.9Q43.7 14.9 44.2 14.6Q44.8 14.4 45.2 14.0Q45.6 13.6 45.8 13.1Q46.0 12.6 46.0 12.0Z" fill="#5CD0B3" fill-opacity="0.60" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class AddTextWordByWord(ShowIncreasingSubsets):
     def __init__(
         self,
         string_mobject: StringMobject,
         time_per_word: float = 0.2,
-        run_time: float = -1.0, # If negative, it will be recomputed with time_per_word
-        rate_func: Callable[[float], float] = linear,
+        run_time: Duration = -1.0, # If negative, it will be recomputed with time_per_word
+        rate_func: RateFunction = linear,
         **kwargs
     ):
         assert isinstance(string_mobject, StringMobject)
@@ -251,3 +304,9 @@ class AddTextWordByWord(ShowIncreasingSubsets):
         scene.remove(self.mobject)
         if not self.is_remover():
             scene.add(self.string_mobject)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '</svg>'
+    )

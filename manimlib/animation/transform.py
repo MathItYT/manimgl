@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Transform'
+
 import inspect
 
 import numpy as np
@@ -15,6 +18,8 @@ from manimlib.utils.paths import straight_path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from manimlib.typing import Annotated, Example, Range
+    from manimlib.typing import Angle, Duration, Vect3
     from typing import Callable
     import numpy.typing as npt
     from manimlib.scene.scene import Scene
@@ -28,8 +33,8 @@ class Transform(Animation):
         self,
         mobject: Mobject,
         target_mobject: Mobject | None = None,
-        path_arc: float | Tuple[float, float] = 0.0,
-        path_arc_axis: np.ndarray = OUT,
+        path_arc: Angle | Tuple[float, float] = 0.0,
+        path_arc_axis: Vect3 = OUT,
         path_func: Callable | None = None,
         **kwargs
     ):
@@ -123,6 +128,21 @@ class Transform(Animation):
         submob.interpolate(start, target_copy, alpha, self.path_func)
         return self
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<g opacity="0.18">'
+        '<path d="M22.3 3.1Q20.1 3.1 17.9 3.1Q15.7 3.1 13.4 3.1Q11.2 3.1 9.0 3.1Q6.8 3.1 4.6 3.1Q4.6 5.3 4.6 7.6Q4.6 9.8 4.6 12.0Q4.6 14.2 4.6 16.4Q4.6 18.7 4.6 20.9Q6.8 20.9 9.0 20.9Q11.2 20.9 13.4 20.9Q15.7 20.9 17.9 20.9Q20.1 20.9 22.3 20.9Q22.3 18.7 22.3 16.4Q22.3 14.2 22.3 12.0Q22.3 9.8 22.3 7.6Q22.3 5.3 22.3 3.1Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</g>'
+        '<g opacity="0.32">'
+        '<path d="M27.3 5.2Q25.6 4.7 23.7 4.3Q21.8 3.9 19.8 3.5Q17.8 3.2 15.6 3.0Q13.5 2.8 11.3 2.8Q10.9 4.5 10.4 6.4Q10.0 8.3 9.7 10.3Q9.4 12.4 9.2 14.5Q9.0 16.6 9.0 18.8Q10.7 19.3 12.6 19.7Q14.5 20.1 16.5 20.5Q18.5 20.8 20.6 21.0Q22.8 21.2 24.9 21.2Q25.4 19.5 25.8 17.6Q26.3 15.7 26.6 13.7Q26.9 11.6 27.1 9.5Q27.3 7.4 27.3 5.2Z" fill="#7FD2A9" fill-opacity="0.60" stroke="#D4EBE3" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</g>'
+        '<g opacity="0.55">'
+        '<path d="M40.0 10.6Q39.6 8.9 38.6 7.3Q37.6 5.8 36.1 4.6Q34.6 3.5 32.7 2.8Q30.8 2.2 28.7 2.2Q27.1 2.5 25.5 3.5Q24.0 4.5 22.8 6.1Q21.6 7.6 21.0 9.5Q20.4 11.4 20.4 13.4Q20.7 15.1 21.7 16.7Q22.7 18.2 24.3 19.4Q25.8 20.5 27.7 21.2Q29.6 21.8 31.6 21.8Q33.3 21.5 34.8 20.5Q36.4 19.5 37.6 17.9Q38.7 16.4 39.4 14.5Q40.0 12.6 40.0 10.6Z" fill="#E4F524" fill-opacity="0.60" stroke="#F6F0C0" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</g>'
+        '<path d="M43.4 12.0Q43.4 10.0 42.7 8.2Q41.9 6.3 40.5 4.9Q39.1 3.5 37.3 2.8Q35.4 2.0 33.4 2.0Q31.5 2.0 29.6 2.8Q27.8 3.5 26.4 4.9Q25.0 6.3 24.2 8.2Q23.4 10.0 23.4 12.0Q23.4 14.0 24.2 15.8Q25.0 17.7 26.4 19.1Q27.8 20.5 29.6 21.2Q31.5 22.0 33.4 22.0Q35.4 22.0 37.3 21.2Q39.1 20.5 40.5 19.1Q41.9 17.7 42.7 15.8Q43.4 14.0 43.4 12.0Z" fill="#FFFF00" fill-opacity="0.60" stroke="#FFF1B6" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class ReplacementTransform(Transform):
     replace_mobject_with_target_in_scene: bool = True
@@ -137,12 +157,42 @@ class ReplacementTransform(Transform):
         if self.mobject is not self.target_mobject and hasattr(self, "_pre_transform_mobject"):
             self.mobject.become(self._pre_transform_mobject)
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<g opacity="0.18">'
+        '<path d="M22.3 3.1Q20.1 3.1 17.9 3.1Q15.7 3.1 13.4 3.1Q11.2 3.1 9.0 3.1Q6.8 3.1 4.6 3.1Q4.6 5.3 4.6 7.6Q4.6 9.8 4.6 12.0Q4.6 14.2 4.6 16.4Q4.6 18.7 4.6 20.9Q6.8 20.9 9.0 20.9Q11.2 20.9 13.4 20.9Q15.7 20.9 17.9 20.9Q20.1 20.9 22.3 20.9Q22.3 18.7 22.3 16.4Q22.3 14.2 22.3 12.0Q22.3 9.8 22.3 7.6Q22.3 5.3 22.3 3.1Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</g>'
+        '<g opacity="0.32">'
+        '<path d="M27.3 5.2Q25.6 4.7 23.7 4.3Q21.8 3.9 19.8 3.5Q17.8 3.2 15.6 3.0Q13.5 2.8 11.3 2.8Q10.9 4.5 10.4 6.4Q10.0 8.3 9.7 10.3Q9.4 12.4 9.2 14.5Q9.0 16.6 9.0 18.8Q10.7 19.3 12.6 19.7Q14.5 20.1 16.5 20.5Q18.5 20.8 20.6 21.0Q22.8 21.2 24.9 21.2Q25.4 19.5 25.8 17.6Q26.3 15.7 26.6 13.7Q26.9 11.6 27.1 9.5Q27.3 7.4 27.3 5.2Z" fill="#7FD2A9" fill-opacity="0.60" stroke="#D4EBE3" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</g>'
+        '<g opacity="0.55">'
+        '<path d="M40.0 10.6Q39.6 8.9 38.6 7.3Q37.6 5.8 36.1 4.6Q34.6 3.5 32.7 2.8Q30.8 2.2 28.7 2.2Q27.1 2.5 25.5 3.5Q24.0 4.5 22.8 6.1Q21.6 7.6 21.0 9.5Q20.4 11.4 20.4 13.4Q20.7 15.1 21.7 16.7Q22.7 18.2 24.3 19.4Q25.8 20.5 27.7 21.2Q29.6 21.8 31.6 21.8Q33.3 21.5 34.8 20.5Q36.4 19.5 37.6 17.9Q38.7 16.4 39.4 14.5Q40.0 12.6 40.0 10.6Z" fill="#E4F524" fill-opacity="0.60" stroke="#F6F0C0" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</g>'
+        '<path d="M43.4 12.0Q43.4 10.0 42.7 8.2Q41.9 6.3 40.5 4.9Q39.1 3.5 37.3 2.8Q35.4 2.0 33.4 2.0Q31.5 2.0 29.6 2.8Q27.8 3.5 26.4 4.9Q25.0 6.3 24.2 8.2Q23.4 10.0 23.4 12.0Q23.4 14.0 24.2 15.8Q25.0 17.7 26.4 19.1Q27.8 20.5 29.6 21.2Q31.5 22.0 33.4 22.0Q35.4 22.0 37.3 21.2Q39.1 20.5 40.5 19.1Q41.9 17.7 42.7 15.8Q43.4 14.0 43.4 12.0Z" fill="#FFFF00" fill-opacity="0.60" stroke="#FFF1B6" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class TransformFromCopy(Transform):
     replace_mobject_with_target_in_scene: bool = True
 
     def __init__(self, mobject: Mobject, target_mobject: Mobject, **kwargs):
         super().__init__(mobject.copy(), target_mobject, **kwargs)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<g opacity="0.18">'
+        '<path d="M22.3 3.1Q20.1 3.1 17.9 3.1Q15.7 3.1 13.4 3.1Q11.2 3.1 9.0 3.1Q6.8 3.1 4.6 3.1Q4.6 5.3 4.6 7.6Q4.6 9.8 4.6 12.0Q4.6 14.2 4.6 16.4Q4.6 18.7 4.6 20.9Q6.8 20.9 9.0 20.9Q11.2 20.9 13.4 20.9Q15.7 20.9 17.9 20.9Q20.1 20.9 22.3 20.9Q22.3 18.7 22.3 16.4Q22.3 14.2 22.3 12.0Q22.3 9.8 22.3 7.6Q22.3 5.3 22.3 3.1Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</g>'
+        '<g opacity="0.32">'
+        '<path d="M27.3 5.2Q25.6 4.7 23.7 4.3Q21.8 3.9 19.8 3.5Q17.8 3.2 15.6 3.0Q13.5 2.8 11.3 2.8Q10.9 4.5 10.4 6.4Q10.0 8.3 9.7 10.3Q9.4 12.4 9.2 14.5Q9.0 16.6 9.0 18.8Q10.7 19.3 12.6 19.7Q14.5 20.1 16.5 20.5Q18.5 20.8 20.6 21.0Q22.8 21.2 24.9 21.2Q25.4 19.5 25.8 17.6Q26.3 15.7 26.6 13.7Q26.9 11.6 27.1 9.5Q27.3 7.4 27.3 5.2Z" fill="#7FD2A9" fill-opacity="0.60" stroke="#D4EBE3" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</g>'
+        '<g opacity="0.55">'
+        '<path d="M40.0 10.6Q39.6 8.9 38.6 7.3Q37.6 5.8 36.1 4.6Q34.6 3.5 32.7 2.8Q30.8 2.2 28.7 2.2Q27.1 2.5 25.5 3.5Q24.0 4.5 22.8 6.1Q21.6 7.6 21.0 9.5Q20.4 11.4 20.4 13.4Q20.7 15.1 21.7 16.7Q22.7 18.2 24.3 19.4Q25.8 20.5 27.7 21.2Q29.6 21.8 31.6 21.8Q33.3 21.5 34.8 20.5Q36.4 19.5 37.6 17.9Q38.7 16.4 39.4 14.5Q40.0 12.6 40.0 10.6Z" fill="#E4F524" fill-opacity="0.60" stroke="#F6F0C0" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</g>'
+        '<path d="M43.4 12.0Q43.4 10.0 42.7 8.2Q41.9 6.3 40.5 4.9Q39.1 3.5 37.3 2.8Q35.4 2.0 33.4 2.0Q31.5 2.0 29.6 2.8Q27.8 3.5 26.4 4.9Q25.0 6.3 24.2 8.2Q23.4 10.0 23.4 12.0Q23.4 14.0 24.2 15.8Q25.0 17.7 26.4 19.1Q27.8 20.5 29.6 21.2Q31.5 22.0 33.4 22.0Q35.4 22.0 37.3 21.2Q39.1 20.5 40.5 19.1Q41.9 17.7 42.7 15.8Q43.4 14.0 43.4 12.0Z" fill="#FFFF00" fill-opacity="0.60" stroke="#FFF1B6" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class MoveToTarget(Transform):
@@ -156,6 +206,12 @@ class MoveToTarget(Transform):
                 "MoveToTarget called on mobject without attribute 'target'"
             )
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '</svg>'
+    )
+
 
 class _MethodAnimation(MoveToTarget):
     def __init__(self, mobject: Mobject, methods: list[Callable], **kwargs):
@@ -164,7 +220,7 @@ class _MethodAnimation(MoveToTarget):
 
 
 class ApplyMethod(Transform):
-    def __init__(self, method: Callable, *args, **kwargs):
+    def __init__(self, method: Annotated[Callable, Example("{selected}.scale, 0.5")], *args, **kwargs):
         """
         method is a method of Mobject, *args are arguments for
         that method.  Key word arguments should be passed in
@@ -199,22 +255,38 @@ class ApplyMethod(Transform):
         method.__func__(target, *args, **method_kwargs)
         return target
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<path d="M14.2 5.9Q8.1 5.9 2.0 5.9Q2.0 12.0 2.0 18.1Q8.1 18.1 14.2 18.1Q14.2 12.0 14.2 5.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M28.4 7.6Q24.0 7.6 19.6 7.6Q19.6 12.0 19.6 16.4Q24.0 16.4 28.4 16.4Q28.4 12.0 28.4 7.6Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M43.0 8.9Q39.9 8.9 36.7 8.9Q36.7 12.0 36.7 15.1Q39.9 15.1 43.0 15.1Q43.0 12.0 43.0 8.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class ApplyPointwiseFunction(ApplyMethod):
     def __init__(
         self,
-        function: Callable[[np.ndarray], np.ndarray],
+        function: Annotated[Callable[[np.ndarray], np.ndarray], Example('lambda p: p * 1.5')],
         mobject: Mobject,
-        run_time: float = 3.0,
+        run_time: Duration = 3.0,
         **kwargs
     ):
         super().__init__(mobject.apply_function, function, run_time=run_time, **kwargs)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<path d="M12.3 7.8Q8.1 7.8 3.9 7.8Q3.9 12.0 3.9 16.2Q8.1 16.2 12.3 16.2Q12.3 12.0 12.3 7.8Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M29.3 6.7Q24.0 6.7 18.7 6.7Q18.7 12.0 18.7 17.3Q24.0 17.3 29.3 17.3Q29.3 12.0 29.3 6.7Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M46.0 5.9Q39.9 5.9 33.8 5.9Q33.8 12.0 33.8 18.1Q39.9 18.1 46.0 18.1Q46.0 12.0 46.0 5.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class ApplyPointwiseFunctionToCenter(Transform):
     def __init__(
         self,
-        function: Callable[[np.ndarray], np.ndarray],
+        function: Annotated[Callable[[np.ndarray], np.ndarray], Example('lambda p: p + UP')],
         mobject: Mobject,
         **kwargs
     ):
@@ -224,30 +296,69 @@ class ApplyPointwiseFunctionToCenter(Transform):
     def create_target(self) -> Mobject:
         return self.mobject.copy().move_to(self.function(self.mobject.get_center()))
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<g opacity="0.18">'
+        '<path d="M30.2 9.7Q24.0 9.7 17.8 9.7Q17.8 15.8 17.8 22.0Q24.0 22.0 30.2 22.0Q30.2 15.8 30.2 9.7Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</g>'
+        '<g opacity="0.32">'
+        '<path d="M30.2 7.9Q24.0 7.9 17.8 7.9Q17.8 14.0 17.8 20.2Q24.0 20.2 30.2 20.2Q30.2 14.0 30.2 7.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</g>'
+        '<g opacity="0.55">'
+        '<path d="M30.2 3.3Q24.0 3.3 17.8 3.3Q17.8 9.4 17.8 15.6Q24.0 15.6 30.2 15.6Q30.2 9.4 30.2 3.3Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</g>'
+        '<path d="M30.2 2.0Q24.0 2.0 17.8 2.0Q17.8 8.2 17.8 14.3Q24.0 14.3 30.2 14.3Q30.2 8.2 30.2 2.0Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class FadeToColor(ApplyMethod):
     def __init__(
         self,
         mobject: Mobject,
-        color: ManimColor,
+        color: Annotated[ManimColor, Example('YELLOW')],
         **kwargs
     ):
         super().__init__(mobject.set_color, color, **kwargs)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<path d="M14.2 5.9Q8.1 5.9 2.0 5.9Q2.0 12.0 2.0 18.1Q8.1 18.1 14.2 18.1Q14.2 12.0 14.2 5.9Z" fill="#62C7D0" fill-opacity="0.60" stroke="#CAEAE3" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M30.1 5.9Q24.0 5.9 17.9 5.9Q17.9 12.0 17.9 18.1Q24.0 18.1 30.1 18.1Q30.1 12.0 30.1 5.9Z" fill="#BBE75A" fill-opacity="0.60" stroke="#E8F662" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M46.0 5.9Q39.9 5.9 33.8 5.9Q33.8 12.0 33.8 18.1Q39.9 18.1 46.0 18.1Q46.0 12.0 46.0 5.9Z" fill="#FFFF00" fill-opacity="0.60" stroke="#FFFF00" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class ScaleInPlace(ApplyMethod):
     def __init__(
         self,
         mobject: Mobject,
-        scale_factor: npt.ArrayLike,
+        scale_factor: Annotated[Annotated[float, Range(0.1, 4.0, 0.05)], Example('1.5')],
         **kwargs
     ):
         super().__init__(mobject.scale, scale_factor, **kwargs)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<path d="M12.3 7.8Q8.1 7.8 3.9 7.8Q3.9 12.0 3.9 16.2Q8.1 16.2 12.3 16.2Q12.3 12.0 12.3 7.8Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M29.3 6.7Q24.0 6.7 18.7 6.7Q18.7 12.0 18.7 17.3Q24.0 17.3 29.3 17.3Q29.3 12.0 29.3 6.7Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M46.0 5.9Q39.9 5.9 33.8 5.9Q33.8 12.0 33.8 18.1Q39.9 18.1 46.0 18.1Q46.0 12.0 46.0 5.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class ShrinkToCenter(ScaleInPlace):
     def __init__(self, mobject: Mobject, **kwargs):
         super().__init__(mobject, 0, **kwargs)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<path d="M14.2 5.9Q8.1 5.9 2.0 5.9Q2.0 12.0 2.0 18.1Q8.1 18.1 14.2 18.1Q14.2 12.0 14.2 5.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M26.6 9.4Q24.0 9.4 21.4 9.4Q21.4 12.0 21.4 14.6Q24.0 14.6 26.6 14.6Q26.6 12.0 26.6 9.4Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M39.9 12.0Q39.9 12.0 39.9 12.0Q39.9 12.0 39.9 12.0Q39.9 12.0 39.9 12.0Q39.9 12.0 39.9 12.0Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class Restore(Transform):
@@ -256,11 +367,17 @@ class Restore(Transform):
             raise Exception("Trying to restore without having saved")
         super().__init__(mobject, mobject.saved_state, **kwargs)
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '</svg>'
+    )
+
 
 class ApplyFunction(Transform):
     def __init__(
         self,
-        function: Callable[[Mobject], Mobject],
+        function: Annotated[Callable[[Mobject], Mobject], Example('lambda m: m.shift(UP)')],
         mobject: Mobject,
         **kwargs
     ):
@@ -273,11 +390,26 @@ class ApplyFunction(Transform):
             raise Exception("Functions passed to ApplyFunction must return object of type Mobject")
         return target
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<g opacity="0.18">'
+        '<path d="M30.2 9.7Q24.0 9.7 17.8 9.7Q17.8 15.8 17.8 22.0Q24.0 22.0 30.2 22.0Q30.2 15.8 30.2 9.7Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</g>'
+        '<g opacity="0.32">'
+        '<path d="M30.2 7.9Q24.0 7.9 17.8 7.9Q17.8 14.0 17.8 20.2Q24.0 20.2 30.2 20.2Q30.2 14.0 30.2 7.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</g>'
+        '<g opacity="0.55">'
+        '<path d="M30.2 3.3Q24.0 3.3 17.8 3.3Q17.8 9.4 17.8 15.6Q24.0 15.6 30.2 15.6Q30.2 9.4 30.2 3.3Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</g>'
+        '<path d="M30.2 2.0Q24.0 2.0 17.8 2.0Q17.8 8.2 17.8 14.3Q24.0 14.3 30.2 14.3Q30.2 8.2 30.2 2.0Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class ApplyMatrix(ApplyPointwiseFunction):
     def __init__(
         self,
-        matrix: npt.ArrayLike,
+        matrix: Annotated[npt.ArrayLike, Example('[[0, -1], [1, 0]]')],
         mobject: Mobject,
         **kwargs
     ):
@@ -298,11 +430,19 @@ class ApplyMatrix(ApplyPointwiseFunction):
             raise Exception("Matrix has bad dimensions")
         return matrix
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<path d="M13.5 5.9Q7.8 6.2 2.0 6.6Q2.4 12.4 2.7 18.1Q8.5 17.8 14.2 17.4Q13.9 11.6 13.5 5.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M22.9 5.9Q20.4 9.5 17.9 13.1Q21.5 15.6 25.1 18.1Q27.6 14.5 30.1 10.9Q26.5 8.4 22.9 5.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M33.8 5.9Q33.8 12.0 33.8 18.1Q39.9 18.1 46.0 18.1Q46.0 12.0 46.0 5.9Q39.9 5.9 33.8 5.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class ApplyComplexFunction(ApplyMethod):
     def __init__(
         self,
-        function: Callable[[complex], complex],
+        function: Annotated[Callable[[complex], complex], Example('lambda z: z ** 2')],
         mobject: Mobject,
         **kwargs
     ):
@@ -315,11 +455,19 @@ class ApplyComplexFunction(ApplyMethod):
         self.path_arc = np.log(func1).imag
         super().init_path_func()
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<path d="M14.1 5.5Q7.9 6.1 2.3 6.7Q2.6 12.0 2.3 17.3Q7.9 17.9 14.1 18.5Q14.3 12.0 14.1 5.5Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M26.4 3.5Q20.9 9.5 21.3 15.4Q24.3 12.0 21.3 8.6Q20.9 14.5 26.4 20.5Q29.4 12.0 26.4 3.5Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M39.5 2.0Q34.5 12.0 39.5 22.0Q44.5 12.0 39.5 2.0Q34.5 12.0 39.5 22.0Q44.5 12.0 39.5 2.0Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 ###
 
 
 class CyclicReplace(Transform):
-    def __init__(self, *mobjects: Mobject, path_arc=90 * DEG, **kwargs):
+    def __init__(self, *mobjects: Mobject, path_arc: Angle = 90 * DEG, **kwargs):
         super().__init__(Group(*mobjects), path_arc=path_arc, **kwargs)
 
     def create_target(self) -> Mobject:
@@ -330,7 +478,23 @@ class CyclicReplace(Transform):
             m1.move_to(m2)
         return target
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<path d="M14.2 5.9Q8.1 5.9 2.0 5.9Q2.0 12.0 2.0 18.1Q8.1 18.1 14.2 18.1Q14.2 12.0 14.2 5.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M30.1 5.9Q24.0 5.9 17.9 5.9Q17.9 12.0 17.9 18.1Q24.0 18.1 30.1 18.1Q30.1 12.0 30.1 5.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M46.0 5.9Q39.9 5.9 33.8 5.9Q33.8 12.0 33.8 18.1Q39.9 18.1 46.0 18.1Q46.0 12.0 46.0 5.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class Swap(CyclicReplace):
     """Alternate name for CyclicReplace"""
     pass
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<path d="M14.2 5.9Q8.1 5.9 2.0 5.9Q2.0 12.0 2.0 18.1Q8.1 18.1 14.2 18.1Q14.2 12.0 14.2 5.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M30.1 5.9Q24.0 5.9 17.9 5.9Q17.9 12.0 17.9 18.1Q24.0 18.1 30.1 18.1Q30.1 12.0 30.1 5.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M46.0 5.9Q39.9 5.9 33.8 5.9Q33.8 12.0 33.8 18.1Q39.9 18.1 46.0 18.1Q46.0 12.0 46.0 5.9Z" fill="#58C4DD" fill-opacity="0.60" stroke="#C7E9F1" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )

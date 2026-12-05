@@ -18,6 +18,10 @@ from manimlib.utils.vfx_presets import (
     PREMULTIPLIED_ADDITIVE_BLEND,
     PostProcessEffect,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from manimlib.typing import Annotated, Literal, RGBColor, Range
 
 # =====================================================================
 # 1. ColorGrading (Filmic Color Grading + ACES / Reinhard Tone Mapping)
@@ -115,6 +119,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
 
 
 class ColorGrading(PostProcessEffect):
+
+
+    editor_category = 'Color & Film'
     """Filmic color grading and tone mapping post-processing pass."""
 
     name = "ColorGrading"
@@ -126,17 +133,17 @@ class ColorGrading(PostProcessEffect):
 
     def __init__(
         self,
-        exposure: float = 0.0,
-        contrast: float = 1.0,
-        saturation: float = 1.0,
-        vibrance: float = 0.0,
-        temperature: float = 0.0,
-        tint: float = 0.0,
-        gamma: float = 1.0,
+        exposure: Annotated[float, Range(-3.0, 3.0, 0.05)] = 0.0,
+        contrast: Annotated[float, Range(0.0, 2.5, 0.05)] = 1.0,
+        saturation: Annotated[float, Range(0.0, 2.5, 0.05)] = 1.0,
+        vibrance: Annotated[float, Range(-1.0, 1.0, 0.05)] = 0.0,
+        temperature: Annotated[float, Range(-1.0, 1.0, 0.05)] = 0.0,
+        tint: Annotated[float, Range(-1.0, 1.0, 0.05)] = 0.0,
+        gamma: Annotated[float, Range(0.2, 3.0, 0.05)] = 1.0,
         lift: Sequence[float] = (0.0, 0.0, 0.0),
         gain: Sequence[float] = (1.0, 1.0, 1.0),
-        tone_mapping: str = "none",
-        intensity: float = 1.0,
+        tone_mapping: Literal["none", "aces", "reinhard"] = "none",
+        intensity: Annotated[float, Range(0.0, 1.0, 0.05)] = 1.0,
     ):
         super().__init__(name="ColorGrading", allow_multiple=False)
         self.exposure = float(exposure)
@@ -279,6 +286,12 @@ class ColorGrading(PostProcessEffect):
             intensity=self.intensity,
         )
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 54">'
+        '<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAA2CAIAAAC3LQuFAAAD7ElEQVR42u3aWUwTQRgA4JntttvCLm3dggVLsRyFAiZqPR48YoxGjUYx0QeNTQjGaHyREA9CPFA08Yg++GA0HiGU6AOJoPFKPOKDDxpREyMWxFIVog20ID2QdkvXB2OCYssedVvN/E/bzuz036+dnZ2ZQqvVClDEDgwRICAEhIAQEAJCQAgIAaFAQAgIASGgVAucV21CqTQWW4xFZg2tY1l2yOPt6+780OVgwuFUvshZpIqA8Kl/5C8CmWfOrrBVftEXOP0hNzPWG2UBAHIMZq3AF1AE3dvZ1tTo7HgdvxGLZSQhF+xwpHGvLIPgfEE2AGDRa1eYZRMPpKF12+sOvlAbW4Nh4AmOLwpH2f5Rpn+UAUpDYU1Dhcd54Vh9wOeL05rd7hCpY7NZeNVfoSF/HKyZQl33+hJ8DzLPtG4+19yK6z8GJ+lEPYHQLZWh6nKLyVKeOp1LLcMOGbN+HO8z6HRyWSKBimfNmbf7yH23j+PvMsqCu5+Hlxw4abKUpQjQRp16/MvbpXkJA9LQuqW1R595g3xbfDIQWHvkTDpFJV0nX6nYptf+/q2riMQA7dhf/9DtE5bZvS/D2+oOJR3oWrFh4ptN5mlQPFDx7DnPKQMrNLMoCzqzipLb0eZTqlhFi9XpYoHW2yo/BUU92jgDoXW2ymTpKDB4Nj87VunJ6VPTZJhwIKUqrTfTJD5Ln6kMl8uTArRaS8avsE5LCQeaXlrmDITEZ9ntD+UWmqXXoXFZrSEzfp3qaXS2AhcIZDSX+Jgx8YkOhSOGZADdKeM0lrdZjAKBtFPoSJQVn2gkCrQ6ncQ6ZpWCe+UZ6UohQBBC8G8GBMBuNnCvf6kwBxMANOj14FgCjHAMDHk8UgItykjje8oyDckb6NO7zgz+c5Y/dFUF3vf+nWQ6Kgw7ZdLzPashL4uKO+T/oezD244CkhCfcRFF9EoIVEELnNxs+HW+NjnQ6LeR3AGX+IwzXB0RhpFGR6/Aq3NoYefu0GuNhJzfk3SrvdGYrhCTcQFJ3LA3SvbzucFtzI4VLSW5/IC6XrbP9fcJvlFjEJT0d7scHdLolHMYrScNK6nit6J4/mj9pnPNDwRN6Fdmqy9WHQZS7TqQGLarxy2yHTmEOISRCWuyMYG+ej2Pju/fc+LMKQe/z16YSd48WBP0+6UBigIgbDU+ASuKXa/aT++rWa7PgJx71qoc9eOGvZJ1ruTvi3W9ar+6c8v6iDtvsnt2Pkms+dZ3ZetGl+MN+I8CcvyX6/htn2FmjPm57aNR4EWpve0jERCYsHEIABgc8PwTG4fSAQG0N48CASEgBISAEBACQkAICAUCQkAICAElPb4DbhYpNRGH2bIAAAAASUVORK5CYII=" x="0" y="0" width="96" height="54"/>'
+        '</svg>'
+    )
+
 
 # =====================================================================
 # 2. AnamorphicLensFlare (Horizontal Anamorphic Highlight Streak)
@@ -334,6 +347,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
 
 
 class AnamorphicLensFlare(PostProcessEffect):
+
+
+    editor_category = 'Bloom & Light'
     """Cinematic horizontal anamorphic lens streak on bright highlights."""
 
     name = "AnamorphicLensFlare"
@@ -343,12 +359,12 @@ class AnamorphicLensFlare(PostProcessEffect):
 
     def __init__(
         self,
-        threshold: float = 0.75,
-        intensity: float = 1.4,
-        streak_length: float = 0.28,
-        tint: Sequence[float] | str = (0.55, 0.78, 1.0),
-        angle: float = 0.0,
-        samples: int = 20,
+        threshold: Annotated[float, Range(0.0, 1.0, 0.02)] = 0.75,
+        intensity: Annotated[float, Range(0.0, 5.0, 0.05)] = 1.4,
+        streak_length: Annotated[float, Range(0.02, 1.0, 0.02)] = 0.28,
+        tint: RGBColor = (0.55, 0.78, 1.0),
+        angle: Annotated[float, Range(-3.14, 3.14, 0.05)] = 0.0,
+        samples: Annotated[int, Range(4, 32, 1)] = 20,
     ):
         super().__init__(name="AnamorphicLensFlare", allow_multiple=False)
         self.threshold = float(threshold)
@@ -438,6 +454,12 @@ class AnamorphicLensFlare(PostProcessEffect):
             samples=self.samples,
         )
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 54">'
+        '<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAA2CAIAAAC3LQuFAAAFBElEQVR42u2aXUwcVRSAz5kd9of9Ybe70AWWpUBZ2GKTtlR9aKqJ0ZhGrZLIg8aa+tPYGGNi0wbTKCVQE7HqQx+aGv9a2+hDG4umpg9qjA8m/tSa1NCFIlALsRvZBdkFKvszx4eZ2T92Yf+YxeSelz1z59zJ3G/uOefecxfb29uBSWbhGAIGiAFigBggBogBYoAYICYMEAPEADFAa034nKw1Wq2zxe1sdpmtNiKa8fknR4ZuDHvCodBaHuRWg06D+GNwoYiAEIBkFYHItWXbY08/c2t942hw0RuOThAAQBlC1YP8DqPGOjk8cPrj0cGronGahwAAgNu9UJQBezzl2RurEE42VQPAzqvjIaJiAYo/yLzO+sLh7l/NzoH5EPjnpYEjIEAEwR8J+2fCoK9t7errnB59742euWCAQ0AOAAg54DhRB04FFjscP+YpkM7Lh9ymKRCiAAAkgCAACbJO0ouTEP9Mu8wGjgMCeMRm/NwXiA+Pco5BmKBKumtL+5Mnzl7g7X/OhwAw1o4Y1wEREMfmFi/qHM9+eK7RvTnlIZJ9KaRCxR1xVol6l8NmK1MVEqQTXIMIAFq2br/rYO/X3gChCI+ASNKI4t9IVBAEgkt/zd77en+Du01qF7kgEFFJEHXaKhIvv9pUnx+glLlDAGC22u579ehPok+l2MR1TGCE4uUPU3O7e9/VG01JjCSMikJq1Kr32S0pjS06TR6AEtxRnhf7X+v51huIzS2K2SS5b0pH6fLSrdl9h7vj7ZQmtCkgn7U4ljZ+4qrFwtdBLdu2/2J05D0aIhiqapYcrURyt0mX6dY9FfpCAXXs2XtzvqClzejc4qN79paKjprD4w3Vme6+tWG9XsXlAUiaelpd+URlw8pd0walBC3Q0MaXlZUkiz1kMSxvsNtizD+LbdjUNjq3mIUjpdXj2khwsW6jS3Y65aKPlVd1OSqXt3ml1lqt5vN0MaerNRCOFv6iM6GIQwakpFxsyyqXD7ideQKyrLNGhCJ88IgAFptNYTounTp74816bT6ASrXqLVwQ4LTLkb39BxtruDwATft9PFcERjwHMz6fkoB2mspz7XK/2ZAzoJvXh0y571nSuKqan/zjumJ0tBzX32DPtVdffZVx2ZSfJs3fuDbYZNAUnuabjZoJGZACbtthNebX8fHk/drKaf7f2wt1U+OFp3nT+GAkHFYmzdvV/Es11vz67rdbnJqy3FbSF86ccurVhbxxk0HzxZlTivnX+exydiY511qXG6DhK5fvDE7m7RWI0Pr3yLhnUBk6d2SRrVeUdoNumYpiaoEVAE4e7XnixNlvxA09ihVEkoNMzD65o+xiu6or3n++N6GcFtvQ42qcOhg47uCYV6ooCgkVBIpXGSg5ACytKJYh8oiRJaGAl0fBkVi5BEBORUL0H7/vu/7uQ2++fczjlcIsIgmCjALl+gbKA5f0HZWGL48cmA8GEnHLvYofiQQAsRqfqeSaJaAV6kFEAsRqhUJUHM3QlZ/f6TrwgN2EBEQCCQSIQHLEjU0Z+ZdD2lVT8X1f1/i1wSQ6BIhIitaCVuVcLE3ZbPi3y5+++FRHxFuvV0slV0hXciVqNGgevj350XOdY57fUx6i8Ga1yKvzDP9yXe7YZzYcDcvHPmY137y2j31WCRCseHAIANNTvv/FwaFygICdzTNhgBggBogBYoAYIAaIAWLCADFADBADVHL5D54e6CGhp2eNAAAAAElFTkSuQmCC" x="0" y="0" width="96" height="54"/>'
+        '</svg>'
+    )
+
 
 # =====================================================================
 # 3. Halation (35mm Film Red-Orange Highlight Bleed)
@@ -495,6 +517,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
 
 
 class Halation(PostProcessEffect):
+
+
+    editor_category = 'Bloom & Light'
     """35mm film halation: warm red-orange bloom bleeding around bright highlights."""
 
     name = "Halation"
@@ -504,10 +529,10 @@ class Halation(PostProcessEffect):
 
     def __init__(
         self,
-        threshold: float = 0.7,
-        intensity: float = 1.2,
-        radius: float = 14.0,
-        tint: Sequence[float] | str = (1.0, 0.24, 0.08),
+        threshold: Annotated[float, Range(0.0, 1.0, 0.02)] = 0.7,
+        intensity: Annotated[float, Range(0.0, 5.0, 0.05)] = 1.2,
+        radius: Annotated[float, Range(0.0, 64.0, 1.0)] = 14.0,
+        tint: RGBColor = (1.0, 0.24, 0.08),
     ):
         super().__init__(name="Halation", allow_multiple=False)
         self.threshold = float(threshold)
@@ -593,6 +618,12 @@ class Halation(PostProcessEffect):
             tint=self.tint,
         )
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 54">'
+        '<image href="data:image/png;base64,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" x="0" y="0" width="96" height="54"/>'
+        '</svg>'
+    )
+
 
 # =====================================================================
 # 4. Letterbox (Cinematic Aspect-Ratio Bars, e.g. 2.39:1 Cinemascope)
@@ -632,6 +663,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
 
 
 class Letterbox(PostProcessEffect):
+
+
+    editor_category = 'Color & Film'
     """Cinematic letterbox bars (e.g. `aspect=2.39` for Cinemascope)."""
 
     name = "Letterbox"
@@ -641,10 +675,10 @@ class Letterbox(PostProcessEffect):
 
     def __init__(
         self,
-        aspect: float = 2.39,
-        amount: float = 1.0,
-        softness: float = 0.002,
-        opacity: float = 1.0,
+        aspect: Annotated[float, Range(1.0, 3.5, 0.05)] = 2.39,
+        amount: Annotated[float, Range(0.0, 1.0, 0.05)] = 1.0,
+        softness: Annotated[float, Range(0.0, 0.05, 0.001)] = 0.002,
+        opacity: Annotated[float, Range(0.0, 1.0, 0.05)] = 1.0,
         color: Sequence[float] | str = (0.0, 0.0, 0.0, 1.0),
     ):
         super().__init__(name="Letterbox", allow_multiple=False)
@@ -737,3 +771,9 @@ class Letterbox(PostProcessEffect):
             opacity=self.opacity,
             color=self.color,
         )
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 54">'
+        '<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAA2CAIAAAC3LQuFAAAD5UlEQVR42u2aS0wTQRjHZ7bbbgu7tHULFizFUihUMAHr46AYYzRqNAKJHjQ2IRqj8aIhvkIQUDRRjB48GI2PEEr0YCJifCU+4sGDRtTEiAWxVoVIAy1IH0C7pevBmOCD0t2tW9D5n3Z3vpn99rf7zezMNwAgISEhISEh/aOCFosFUYgiDCFAgBAgBAgBQoCmrXBO1oRcrs8z63NNKlrDsuyg29PT1fGx086EQlP5IYtJBQHhU9/wXwRkKppXZq3o1RodvqCLGeuOsAAAKQbTVuGLKYLu7rjR1Ohofx29EbN5OC4PbLcnxW4sgeCcMR0AUPLaGWLZ+ANS0ZodVTUvlPqWQAi4A+OLQhG2b5TpG2WAXJdTWV/mdpw/Vuf3eqO0ZrPZBdKxWs2c7FepyO8H62ZQ1z3eOPdBpiLL5rPNLbj2U2CSIPrgD95S6LZeumYwF06d4FJKsFp92vfjAzqNRiqJJ6C84vkL9x657/LG+F1GWHD3y9CyQw0Gc8EUAbRRoxx/entOVtwAqWjN8oNHn3kCXFt80u9ff+R0MkUlnE62XLZdq/71rSuI+ADaWV330OXl59m93qHtVbUJB3Q1T/f7xSbTLCgcUN68+c8pHcvXswgLOtJyExtoiyjFREVLlclCAZVbKz4HBP3aOPzBUmtFoujIMHgmO32i0obZM5MkGH9AckVSd6pBuJdeQwEulSYE0Fo1Gd2gVE3xBzR7ToHDHxTuZZcvmJljEp8OjUsO6lKj2+yZRafLcJ6A9KZ8LzMm3NHBUFiXCEB3CmIay2+Y9TwBqWfQ4Qgr3NFwBKg1GpHpmBSy2I3nJsv5AIIQgukpCIDNpIvd/mJOBsYD0IDHjWNxYIRjYNDtFhNQSUoS1yorVCRnQJ/fdaRwn7P8IVRleM/7d6LRUWDYSYOWa636rDQq6pD/h7KPb9uNJCHc41yK6BYRUBnNc3Kz4ef52uSARkeGM/udwj1OcbaHGUYcOloZvieD5ld3p1atJ6Tc/qRbbI36ZJkQj40k0WprFO3zaY1tzJ5I1/IzuQHqfNm2wNfDu6PGIMjv63La28WhUxjDaD2pLKSC24riuaN1m842P+A1oV+drryw9TAQK+tAYtjuDy6B7UghxCEM/7YmOyGgrx73o+PV+06cPmnndu8lqeTNmsqAzycOoAgA/Fbj47Ci2Pmq7dSBypXaFBhzZK3JUD6u3y9acCU+L9b5qu3Kri3lYVfWZH12NkmsG+m5vG2j0/4GgP9v+8v4tM8QM8b8SPuoZHju1E77iLo/aHziEAAw0O+eFolDtIEK5eYRIAQIAUKAECAkJCQkJCQkpP9J3wBXNCkZRzxCRAAAAABJRU5ErkJggg==" x="0" y="0" width="96" height="54"/>'
+        '</svg>'
+    )

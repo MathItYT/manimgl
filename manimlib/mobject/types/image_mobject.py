@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Media & Shaders'
+
 import numpy as np
 from PIL import Image
 
@@ -10,10 +13,15 @@ from manimlib.utils.bezier import inverse_interpolate
 from manimlib.utils.images import get_full_raster_image_path
 from manimlib.utils.iterables import listify
 from manimlib.utils.iterables import resize_with_interpolation
+from manimlib.typing import UnsignedFloat
 
 from typing import TYPE_CHECKING
+from manimlib.typing import PositiveFloat
+from manimlib.typing import OneOf
 
 if TYPE_CHECKING:
+    from manimlib.typing import Annotated, Example
+    from manimlib.typing import ImagePath
     from typing import Sequence, Tuple
     from manimlib.renderer.texture import TextureSource
     from manimlib.typing import Vect3
@@ -32,11 +40,11 @@ class ImageMobject(Mobject):
 
     def __init__(
         self,
-        filename: str,
-        height: float = 4.0,
-        flip: bool = False,
-        mirror: bool = False,
-        flip_horizontal: bool = False,
+        filename: Annotated[ImagePath, Example('"image.png"')],
+        height: PositiveFloat = 4.0,
+        flip: Annotated[bool, OneOf("flip_horizontal")] = False,
+        mirror: Annotated[bool, OneOf("flip_horizontal")] = False,
+        flip_horizontal: Annotated[bool, OneOf("flip_horizontal")] = False,
         flip_vertical: bool = False,
         **kwargs
     ):
@@ -112,3 +120,12 @@ class ImageMobject(Mobject):
             int((ph - 1) * y_alpha),
         ))[:3]
         return np.array(rgb) / 255
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<circle cx="2.1" cy="9.4" r="1.2" fill="#94A3B8"/>'
+        '<circle cx="2.1" cy="14.6" r="1.2" fill="#94A3B8"/>'
+        '<circle cx="21.9" cy="9.4" r="1.2" fill="#94A3B8"/>'
+        '<circle cx="21.9" cy="14.6" r="1.2" fill="#94A3B8"/>'
+        '</svg>'
+    )

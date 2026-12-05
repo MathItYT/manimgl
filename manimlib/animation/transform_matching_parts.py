@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Transform'
+
 import itertools as it
 from difflib import SequenceMatcher
 
@@ -14,6 +17,7 @@ from manimlib.mobject.svg.string_mobject import StringMobject
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from manimlib.typing import Duration, Proportion
     from typing import Iterable
     from manimlib.scene.scene import Scene
 
@@ -26,8 +30,8 @@ class TransformMatchingParts(AnimationGroup):
         matched_pairs: Iterable[tuple[Mobject, Mobject]] = [],
         match_animation: type = Transform,
         mismatch_animation: type = Transform,
-        run_time: float = 2,
-        lag_ratio: float = 0,
+        run_time: Duration = 2,
+        lag_ratio: Proportion = 0,
         **kwargs,
     ):
         self.source = source
@@ -117,10 +121,32 @@ class TransformMatchingParts(AnimationGroup):
             self.source.become(self._source_starting_copy)
         scene.add(self.target)
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<path d="M7.6 9.2Q4.8 9.2 2.0 9.2Q2.0 12.0 2.0 14.8Q4.8 14.8 7.6 14.8Q7.6 12.0 7.6 9.2Z" fill="#58C4DD" fill-opacity="0.57" stroke="#C7E9F1" stroke-opacity="0.94" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M14.2 12.0Q14.2 11.4 14.0 10.8Q13.7 10.2 13.3 9.8Q12.9 9.3 12.3 9.1Q11.7 8.9 11.1 8.9Q10.5 8.9 9.9 9.1Q9.3 9.3 8.9 9.8Q8.4 10.2 8.2 10.8Q7.9 11.4 7.9 12.0Q7.9 12.6 8.2 13.2Q8.4 13.8 8.9 14.2Q9.3 14.7 9.9 14.9Q10.5 15.1 11.1 15.1Q11.7 15.1 12.3 14.9Q12.9 14.7 13.3 14.2Q13.7 13.8 14.0 13.2Q14.2 12.6 14.2 12.0Z" fill="#FFFF00" fill-opacity="0.03" stroke="#FFF1B6" stroke-opacity="0.06" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M23.5 9.2Q20.7 9.2 17.9 9.2Q17.9 12.0 17.9 14.8Q20.7 14.8 23.5 14.8Q23.5 12.0 23.5 9.2Z" fill="#58C4DD" fill-opacity="0.24" stroke="#C7E9F1" stroke-opacity="0.41" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M30.1 12.0Q30.1 11.4 29.9 10.8Q29.6 10.2 29.2 9.8Q28.7 9.3 28.2 9.1Q27.6 8.9 27.0 8.9Q26.3 8.9 25.8 9.1Q25.2 9.3 24.7 9.8Q24.3 10.2 24.1 10.8Q23.8 11.4 23.8 12.0Q23.8 12.6 24.1 13.2Q24.3 13.8 24.7 14.2Q25.2 14.7 25.8 14.9Q26.3 15.1 27.0 15.1Q27.6 15.1 28.2 14.9Q28.7 14.7 29.2 14.2Q29.6 13.8 29.9 13.2Q30.1 12.6 30.1 12.0Z" fill="#FFFF00" fill-opacity="0.36" stroke="#FFF1B6" stroke-opacity="0.59" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M39.4 9.2Q36.6 9.2 33.8 9.2Q33.8 12.0 33.8 14.8Q36.6 14.8 39.4 14.8Q39.4 12.0 39.4 9.2Z" fill="none" stroke="#58C4DD" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M46.0 12.0Q46.0 11.4 45.8 10.8Q45.5 10.2 45.1 9.8Q44.6 9.3 44.1 9.1Q43.5 8.9 42.9 8.9Q42.2 8.9 41.7 9.1Q41.1 9.3 40.6 9.8Q40.2 10.2 40.0 10.8Q39.7 11.4 39.7 12.0Q39.7 12.6 40.0 13.2Q40.2 13.8 40.6 14.2Q41.1 14.7 41.7 14.9Q42.2 15.1 42.9 15.1Q43.5 15.1 44.1 14.9Q44.6 14.7 45.1 14.2Q45.5 13.8 45.8 13.2Q46.0 12.6 46.0 12.0Z" fill="#FFFF00" fill-opacity="0.60" stroke="#FFF1B6" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class TransformMatchingShapes(TransformMatchingParts):
     """Alias for TransformMatchingParts"""
     pass
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<path d="M7.6 9.2Q4.8 9.2 2.0 9.2Q2.0 12.0 2.0 14.8Q4.8 14.8 7.6 14.8Q7.6 12.0 7.6 9.2Z" fill="#58C4DD" fill-opacity="0.57" stroke="#C7E9F1" stroke-opacity="0.94" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M14.2 12.0Q14.2 11.4 14.0 10.8Q13.7 10.2 13.3 9.8Q12.9 9.3 12.3 9.1Q11.7 8.9 11.1 8.9Q10.5 8.9 9.9 9.1Q9.3 9.3 8.9 9.8Q8.4 10.2 8.2 10.8Q7.9 11.4 7.9 12.0Q7.9 12.6 8.2 13.2Q8.4 13.8 8.9 14.2Q9.3 14.7 9.9 14.9Q10.5 15.1 11.1 15.1Q11.7 15.1 12.3 14.9Q12.9 14.7 13.3 14.2Q13.7 13.8 14.0 13.2Q14.2 12.6 14.2 12.0Z" fill="#FFFF00" fill-opacity="0.03" stroke="#FFF1B6" stroke-opacity="0.06" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M23.5 9.2Q20.7 9.2 17.9 9.2Q17.9 12.0 17.9 14.8Q20.7 14.8 23.5 14.8Q23.5 12.0 23.5 9.2Z" fill="#58C4DD" fill-opacity="0.24" stroke="#C7E9F1" stroke-opacity="0.41" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M30.1 12.0Q30.1 11.4 29.9 10.8Q29.6 10.2 29.2 9.8Q28.7 9.3 28.2 9.1Q27.6 8.9 27.0 8.9Q26.3 8.9 25.8 9.1Q25.2 9.3 24.7 9.8Q24.3 10.2 24.1 10.8Q23.8 11.4 23.8 12.0Q23.8 12.6 24.1 13.2Q24.3 13.8 24.7 14.2Q25.2 14.7 25.8 14.9Q26.3 15.1 27.0 15.1Q27.6 15.1 28.2 14.9Q28.7 14.7 29.2 14.2Q29.6 13.8 29.9 13.2Q30.1 12.6 30.1 12.0Z" fill="#FFFF00" fill-opacity="0.36" stroke="#FFF1B6" stroke-opacity="0.59" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M39.4 9.2Q36.6 9.2 33.8 9.2Q33.8 12.0 33.8 14.8Q36.6 14.8 39.4 14.8Q39.4 12.0 39.4 9.2Z" fill="none" stroke="#58C4DD" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M46.0 12.0Q46.0 11.4 45.8 10.8Q45.5 10.2 45.1 9.8Q44.6 9.3 44.1 9.1Q43.5 8.9 42.9 8.9Q42.2 8.9 41.7 9.1Q41.1 9.3 40.6 9.8Q40.2 10.2 40.0 10.8Q39.7 11.4 39.7 12.0Q39.7 12.6 40.0 13.2Q40.2 13.8 40.6 14.2Q41.1 14.7 41.7 14.9Q42.2 15.1 42.9 15.1Q43.5 15.1 44.1 14.9Q44.6 14.7 45.1 14.2Q45.5 13.8 45.8 13.2Q46.0 12.6 46.0 12.0Z" fill="#FFFF00" fill-opacity="0.60" stroke="#FFF1B6" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class TransformMatchingStrings(TransformMatchingParts):
@@ -295,7 +321,19 @@ class TransformMatchingStrings(TransformMatchingParts):
 
         return blocks
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '</svg>'
+    )
+
 
 class TransformMatchingTex(TransformMatchingStrings):
     """Alias for TransformMatchingStrings"""
     pass
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '</svg>'
+    )

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Axes & Graphs'
+
 import numpy as np
 
 from manimlib.constants import DOWN, LEFT, RIGHT, UP
@@ -16,10 +19,13 @@ from manimlib.utils.bezier import outer_interpolate
 from manimlib.utils.dict_ops import merge_dicts_recursively
 from manimlib.utils.simple_functions import fdiv
 from manimlib.utils.space_ops import rotate_vector, angle_of_vector
+from manimlib.typing import FontSize, UnsignedFloat, UnsignedInt, Annotated, ArrowTipConfig, DecimalNumberConfig, Kwargs
 
 from typing import TYPE_CHECKING
+from manimlib.typing import PositiveFloat
 
 if TYPE_CHECKING:
+    from manimlib.typing import Angle, FontSize, StrokeWidth
     from typing import Iterable, Optional, Tuple, Dict, Any
     from manimlib.typing import ManimColor, Vect3, Vect3Array, VectN, RangeSpecifier
 
@@ -29,26 +35,26 @@ class NumberLine(Line):
         self,
         x_range: RangeSpecifier = (-8, 8, 1),
         color: ManimColor = DEFAULT_LIGHT_COLOR,
-        stroke_width: float = 2.0,
+        stroke_width: StrokeWidth = 2.0,
         # How big is one one unit of this number line in terms of absolute spacial distance
-        unit_size: float = 1.0,
+        unit_size: PositiveFloat = 1.0,
         width: Optional[float] = None,
         include_ticks: bool = True,
-        tick_size: float = 0.1,
+        tick_size: PositiveFloat = 0.1,
         longer_tick_multiple: float = 1.5,
         tick_offset: float = 0.0,
         # Change name
-        big_tick_spacing: Optional[float] = None,
+        big_tick_spacing: PositiveFloat | None = None,
         big_tick_numbers: list[float] = [],
         include_numbers: bool = False,
         line_to_number_direction: Vect3 = DOWN,
         line_to_number_buff: float = MED_SMALL_BUFF,
         include_tip: bool = False,
-        tip_config: dict = dict(
+        tip_config: ArrowTipConfig = dict(
             width=0.25,
             length=0.25,
         ),
-        decimal_number_config: dict = dict(
+        decimal_number_config: DecimalNumberConfig = dict(
             num_decimal_places=0,
             font_size=36,
         ),
@@ -119,7 +125,7 @@ class NumberLine(Line):
         self.add(ticks)
         self.ticks = ticks
 
-    def get_tick(self, x: float, size: float | None = None) -> Line:
+    def get_tick(self, x: float, size: UnsignedFloat | None = None) -> Line:
         if size is None:
             size = self.tick_size
         result = Line(size * DOWN, size * UP)
@@ -238,7 +244,7 @@ class NumberLine(Line):
         self,
         x_values: Iterable[float] | None = None,
         excluding: Iterable[float] | None = None,
-        font_size: int = 24,
+        font_size: FontSize = 24,
         **kwargs
     ) -> VGroup:
         """Asynchronously create number labels in browser/Pyodide."""
@@ -262,7 +268,7 @@ class NumberLine(Line):
         self,
         x_values: Iterable[float] | None = None,
         excluding: Iterable[float] | None = None,
-        font_size: int = 24,
+        font_size: FontSize = 24,
         **kwargs
     ) -> VGroup:
         if x_values is None:
@@ -284,14 +290,37 @@ class NumberLine(Line):
         self.numbers = numbers
         return numbers
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M2.0 12.0Q12.0 12.0 22.0 12.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M2.0 12.1Q2.0 12.0 2.0 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M3.2 12.1Q3.2 12.0 3.2 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M4.5 12.1Q4.5 12.0 4.5 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M5.8 12.1Q5.8 12.0 5.8 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M7.0 12.1Q7.0 12.0 7.0 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M8.2 12.1Q8.2 12.0 8.2 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M9.5 12.1Q9.5 12.0 9.5 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M10.8 12.1Q10.8 12.0 10.8 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.0 12.1Q12.0 12.0 12.0 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M13.2 12.1Q13.2 12.0 13.2 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M14.5 12.1Q14.5 12.0 14.5 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M15.8 12.1Q15.8 12.0 15.8 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M17.0 12.1Q17.0 12.0 17.0 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M18.2 12.1Q18.2 12.0 18.2 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M19.5 12.1Q19.5 12.0 19.5 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M20.8 12.1Q20.8 12.0 20.8 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M22.0 12.1Q22.0 12.0 22.0 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class UnitInterval(NumberLine):
     def __init__(
         self,
         x_range: RangeSpecifier = (0, 1, 0.1),
-        unit_size: float = 10,
+        unit_size: PositiveFloat = 10,
         big_tick_numbers: list[float] = [0, 1],
-        decimal_number_config: dict = dict(
+        decimal_number_config: DecimalNumberConfig = dict(
             num_decimal_places=1,
         ),
         **kwargs
@@ -304,6 +333,23 @@ class UnitInterval(NumberLine):
             **kwargs
         )
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M2.0 12.0Q12.0 12.0 22.0 12.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M2.0 12.3Q2.0 12.0 2.0 11.7" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M4.0 12.2Q4.0 12.0 4.0 11.8" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M6.0 12.2Q6.0 12.0 6.0 11.8" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M8.0 12.2Q8.0 12.0 8.0 11.8" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M10.0 12.2Q10.0 12.0 10.0 11.8" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.0 12.2Q12.0 12.0 12.0 11.8" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M14.0 12.2Q14.0 12.0 14.0 11.8" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M16.0 12.2Q16.0 12.0 16.0 11.8" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M18.0 12.2Q18.0 12.0 18.0 11.8" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M20.0 12.2Q20.0 12.0 20.0 11.8" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M22.0 12.3Q22.0 12.0 22.0 11.7" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class Slider(VGroup):
     def __init__(
@@ -311,22 +357,22 @@ class Slider(VGroup):
         value_tracker: ValueTracker,
         x_range: Tuple[float, float] = (-5, 5),
         var_name: Optional[str] = None,
-        width: float = 3,
-        unit_size: float = 1,
-        arrow_width: float = 0.15,
-        arrow_length: float = 0.15,
+        width: UnsignedFloat = 3,
+        unit_size: UnsignedFloat = 1,
+        arrow_width: UnsignedFloat = 0.15,
+        arrow_length: UnsignedFloat = 0.15,
         arrow_color: ManimColor = YELLOW,
-        font_size: int = 24,
+        font_size: FontSize = 24,
         label_buff: float = SMALL_BUFF,
-        num_decimal_places: int = 2,
-        tick_size: float = 0.05,
-        number_line_config: Dict[str, Any] = dict(),
-        arrow_tip_config: Dict[str, Any] = dict(),
+        num_decimal_places: UnsignedInt = 2,
+        tick_size: UnsignedFloat = 0.05,
+        number_line_config: Annotated[Dict[str, Any], Kwargs("manimlib.mobject.number_line.NumberLine", exclude=("x_range", "width", "tick_size"))] = dict(),
+        arrow_tip_config: Annotated[Dict[str, Any], Kwargs("manimlib.mobject.geometry.ArrowTip", exclude=("width", "length", "fill_color", "angle"))] = dict(),
         decimal_config: Dict[str, Any] = dict(),
-        angle: float = 0,
+        angle: Angle = 0,
         label_direction: Optional[np.ndarray] = None,
         add_tick_labels: bool = True,
-        tick_label_font_size: int = 16,
+        tick_label_font_size: FontSize = 16,
     ):
         get_value = value_tracker.get_value
         if label_direction is None:
@@ -359,7 +405,8 @@ class Slider(VGroup):
         dec_string = f"{{:.{num_decimal_places}f}}".format(0)
         lhs = f"{var_name} = " if var_name is not None else ""
         label = Tex(lhs + dec_string, font_size=font_size)
-        label[var_name].set_fill(arrow_color)
+        if var_name is not None:
+            label[var_name].set_fill(arrow_color)
         decimal = label.make_number_changeable(dec_string)
         decimal.add_updater(lambda m: m.set_value(get_value()))
         label.add_updater(lambda m: m.next_to(tip, label_direction, label_buff))
@@ -374,22 +421,22 @@ class Slider(VGroup):
         value_tracker: ValueTracker,
         x_range: Tuple[float, float] = (-5, 5),
         var_name: Optional[str] = None,
-        width: float = 3,
-        unit_size: float = 1,
-        arrow_width: float = 0.15,
-        arrow_length: float = 0.15,
+        width: UnsignedFloat = 3,
+        unit_size: UnsignedFloat = 1,
+        arrow_width: UnsignedFloat = 0.15,
+        arrow_length: UnsignedFloat = 0.15,
         arrow_color: ManimColor = YELLOW,
-        font_size: int = 24,
+        font_size: FontSize = 24,
         label_buff: float = SMALL_BUFF,
-        num_decimal_places: int = 2,
-        tick_size: float = 0.05,
-        number_line_config: Dict[str, Any] = dict(),
-        arrow_tip_config: Dict[str, Any] = dict(),
+        num_decimal_places: UnsignedInt = 2,
+        tick_size: UnsignedFloat = 0.05,
+        number_line_config: Annotated[Dict[str, Any], Kwargs("manimlib.mobject.number_line.NumberLine", exclude=("x_range", "width", "tick_size"))] = dict(),
+        arrow_tip_config: Annotated[Dict[str, Any], Kwargs("manimlib.mobject.geometry.ArrowTip", exclude=("width", "length", "fill_color", "angle"))] = dict(),
         decimal_config: Dict[str, Any] = dict(),
         angle: float = 0,
         label_direction: Optional[np.ndarray] = None,
         add_tick_labels: bool = True,
-        tick_label_font_size: int = 16,
+        tick_label_font_size: FontSize = 16,
     ) -> Slider:
         import inspect, sys
         if sys.platform != "emscripten":
@@ -455,3 +502,9 @@ class Slider(VGroup):
         VGroup.__init__(inst, number_line, tip, label)
         inst.set_stroke(behind=True)
         return inst
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '</svg>'
+    )

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Axes & Graphs'
+
 from abc import ABC, abstractmethod
 import numbers
 
@@ -29,12 +32,15 @@ from manimlib.utils.space_ops import angle_of_vector
 from manimlib.utils.space_ops import get_norm
 from manimlib.utils.space_ops import rotate_vector
 from manimlib.utils.space_ops import normalize
+from manimlib.typing import FontSize, StrokeWidth, UnsignedFloat, UnsignedInt, AxesConfig, AxisConfig, StrokeStyle
 
 from typing import TYPE_CHECKING
+from manimlib.typing import PositiveFloat
 
 if TYPE_CHECKING:
     from typing import Callable, Iterable, Sequence, Type, TypeVar, Optional
     from manimlib.mobject.mobject import Mobject
+    from manimlib.mobject.functions import ImplicitFunction
     from manimlib.typing import ManimColor, Vect3, Vect3Array, VectN, RangeSpecifier, Self
 
     T = TypeVar("T", bound=Mobject)
@@ -61,7 +67,7 @@ class CoordinateSystem(ABC):
         self,
         x_range: RangeSpecifier = DEFAULT_X_RANGE,
         y_range: RangeSpecifier = DEFAULT_Y_RANGE,
-        num_sampled_graph_points_per_tick: int = 5,
+        num_sampled_graph_points_per_tick: UnsignedInt = 5,
     ):
         self.x_range = full_range_specifier(x_range)
         self.y_range = full_range_specifier(y_range)
@@ -167,7 +173,7 @@ class CoordinateSystem(ABC):
         point: Vect3,
         line_func: Type[T] = DashedLine,
         color: ManimColor = GREY_A,
-        stroke_width: float = 2
+        stroke_width: StrokeWidth = 2
     ) -> T:
         axis = self.get_axis(index)
         line = line_func(axis.get_projection(point), point)
@@ -224,6 +230,23 @@ class CoordinateSystem(ABC):
         )
         graph.underlying_function = function
         return graph
+
+    def get_implicit_curve(
+        self,
+        func: Callable[[float, float], float],
+        **kwargs
+    ) -> ImplicitFunction:
+        """
+        The curve func(x, y) = 0 in these coordinates, over the axes' ranges unless
+        x_range or y_range say otherwise.
+        """
+        from manimlib.mobject.functions import ImplicitFunction
+        kwargs.setdefault("x_range", tuple(self.x_range[:2]))
+        kwargs.setdefault("y_range", tuple(self.y_range[:2]))
+        curve = ImplicitFunction(func, **kwargs)
+        curve.apply_function(lambda p: self.coords_to_point(p[0], p[1]))
+        curve.underlying_function = func
+        return curve
 
     def input_to_graph_point(
         self,
@@ -427,7 +450,7 @@ class CoordinateSystem(ABC):
         self,
         x: float,
         graph: ParametricCurve,
-        length: float = 5,
+        length: UnsignedFloat = 5,
         line_func: Type[T] = Line
     ) -> T:
         line = line_func(LEFT, RIGHT)
@@ -442,7 +465,7 @@ class CoordinateSystem(ABC):
         x_range: Sequence[float] = None,
         dx: float | None = None,
         input_sample_type: str = "left",
-        stroke_width: float = 1,
+        stroke_width: StrokeWidth = 1,
         stroke_color: ManimColor = BLACK,
         fill_opacity: float = 1,
         colors: Iterable[ManimColor] = (BLUE, GREEN),
@@ -523,12 +546,12 @@ class Axes(VGroup, CoordinateSystem):
         self,
         x_range: RangeSpecifier = DEFAULT_X_RANGE,
         y_range: RangeSpecifier = DEFAULT_Y_RANGE,
-        axis_config: dict = dict(),
-        x_axis_config: dict = dict(),
-        y_axis_config: dict = dict(),
-        height: float | None = None,
-        width: float | None = None,
-        unit_size: float = 1.0,
+        axis_config: AxesConfig = dict(),
+        x_axis_config: AxisConfig = dict(),
+        y_axis_config: AxisConfig = dict(),
+        height: UnsignedFloat | None = None,
+        width: UnsignedFloat | None = None,
+        unit_size: PositiveFloat = 1.0,
         **kwargs
     ):
         CoordinateSystem.__init__(self, x_range, y_range, **kwargs)
@@ -568,7 +591,7 @@ class Axes(VGroup, CoordinateSystem):
         self,
         range_terms: RangeSpecifier,
         axis_config: dict,
-        length: float | None
+        length: UnsignedFloat | None
     ) -> NumberLine:
         axis = NumberLine(range_terms, width=length, **axis_config)
         axis.shift(-axis.n2p(0))
@@ -638,6 +661,39 @@ class Axes(VGroup, CoordinateSystem):
             self.coordinate_labels.add(labels)
         return self.coordinate_labels
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M2.0 12.0Q12.0 12.0 22.0 12.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M2.0 12.1Q2.0 12.0 2.0 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M3.2 12.1Q3.2 12.0 3.2 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M4.5 12.1Q4.5 12.0 4.5 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M5.8 12.1Q5.8 12.0 5.8 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M7.0 12.1Q7.0 12.0 7.0 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M8.2 12.1Q8.2 12.0 8.2 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M9.5 12.1Q9.5 12.0 9.5 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M10.8 12.1Q10.8 12.0 10.8 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.0 12.1Q12.0 12.0 12.0 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M13.2 12.1Q13.2 12.0 13.2 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M14.5 12.1Q14.5 12.0 14.5 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M15.8 12.1Q15.8 12.0 15.8 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M17.0 12.1Q17.0 12.0 17.0 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M18.2 12.1Q18.2 12.0 18.2 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M19.5 12.1Q19.5 12.0 19.5 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M20.8 12.1Q20.8 12.0 20.8 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M22.0 12.1Q22.0 12.0 22.0 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.0 17.0Q12.0 12.0 12.0 7.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.1 17.0Q12.0 17.0 11.9 17.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.1 15.8Q12.0 15.8 11.9 15.8" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.1 14.5Q12.0 14.5 11.9 14.5" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.1 13.2Q12.0 13.2 11.9 13.2" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.1 12.0Q12.0 12.0 11.9 12.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.1 10.8Q12.0 10.8 11.9 10.8" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.1 9.5Q12.0 9.5 11.9 9.5" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.1 8.2Q12.0 8.2 11.9 8.2" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.1 7.0Q12.0 7.0 11.9 7.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class ThreeDAxes(Axes):
     dimension: int = 3
@@ -648,9 +704,9 @@ class ThreeDAxes(Axes):
         x_range: RangeSpecifier = (-6.0, 6.0, 1.0),
         y_range: RangeSpecifier = (-5.0, 5.0, 1.0),
         z_range: RangeSpecifier = (-4.0, 4.0, 1.0),
-        z_axis_config: dict = dict(),
+        z_axis_config: AxisConfig = dict(),
         z_normal: Vect3 = DOWN,
-        depth: float | None = None,
+        depth: UnsignedFloat | None = None,
         **kwargs
     ):
         Axes.__init__(self, x_range, y_range, **kwargs)
@@ -749,6 +805,47 @@ class ThreeDAxes(Axes):
         surface.shift(self.get_origin())
         return surface
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M3.7 8.0Q12.0 12.0 20.3 16.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M3.5 8.0Q3.7 8.0 3.9 7.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M4.9 8.7Q5.1 8.6 5.3 8.6" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M6.3 9.3Q6.5 9.3 6.7 9.3" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M7.7 10.0Q7.9 10.0 8.1 9.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M9.0 10.7Q9.2 10.7 9.4 10.6" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M10.4 11.4Q10.6 11.3 10.8 11.3" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M11.8 12.0Q12.0 12.0 12.2 12.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M13.2 12.7Q13.4 12.7 13.6 12.6" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M14.6 13.4Q14.8 13.3 15.0 13.3" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M15.9 14.1Q16.1 14.0 16.3 14.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M17.3 14.7Q17.5 14.7 17.7 14.7" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M18.7 15.4Q18.9 15.4 19.1 15.3" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M20.1 16.1Q20.3 16.0 20.5 16.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M2.1 14.4Q12.0 12.0 21.9 9.6" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M2.3 14.4Q2.1 14.4 2.0 14.3" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M4.2 14.0Q4.1 13.9 4.0 13.8" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M6.2 13.5Q6.1 13.4 5.9 13.3" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M8.2 13.0Q8.1 12.9 7.9 12.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M10.2 12.5Q10.0 12.5 9.9 12.4" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.1 12.1Q12.0 12.0 11.9 11.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M14.1 11.6Q14.0 11.5 13.8 11.5" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M16.1 11.1Q15.9 11.1 15.8 11.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M18.1 10.7Q17.9 10.6 17.8 10.5" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M20.0 10.2Q19.9 10.1 19.8 10.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M22.0 9.7Q21.9 9.6 21.7 9.6" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.0 2.9Q12.0 12.0 12.0 21.1" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M11.9 2.9Q12.0 2.9 12.1 3.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M11.9 5.1Q12.0 5.2 12.1 5.3" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M11.9 7.4Q12.0 7.5 12.1 7.5" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M11.9 9.7Q12.0 9.7 12.1 9.8" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M11.9 11.9Q12.0 12.0 12.1 12.1" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M11.9 14.2Q12.0 14.3 12.1 14.3" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M11.9 16.5Q12.0 16.5 12.1 16.6" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M11.9 18.7Q12.0 18.8 12.1 18.9" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M11.9 21.0Q12.0 21.1 12.1 21.1" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class NumberPlane(Axes):
     default_axis_config: dict = dict(
@@ -767,13 +864,13 @@ class NumberPlane(Axes):
         self,
         x_range: RangeSpecifier = (-8.0, 8.0, 1.0),
         y_range: RangeSpecifier = (-4.0, 4.0, 1.0),
-        background_line_style: dict = dict(
+        background_line_style: StrokeStyle = dict(
             stroke_color=BLUE_D,
             stroke_width=2,
             stroke_opacity=1,
         ),
         # Defaults to a faded version of line_config
-        faded_line_style: dict = dict(
+        faded_line_style: StrokeStyle = dict(
             stroke_width=1,
             stroke_opacity=0.25,
         ),
@@ -848,13 +945,20 @@ class NumberPlane(Axes):
         kwargs["buff"] = 0
         return Arrow(self.c2p(0, 0), self.c2p(*coords), **kwargs)
 
-    def prepare_for_nonlinear_transform(self, num_inserted_curves: int = 50) -> Self:
+    def prepare_for_nonlinear_transform(self, num_inserted_curves: UnsignedInt = 50) -> Self:
         for mob in self.family_members_with_points():
             num_curves = mob.get_num_curves()
             if num_inserted_curves > num_curves:
                 mob.insert_n_curves(num_inserted_curves - num_curves)
             mob.make_smooth_after_applying_functions = True
         return self
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<polygon points="2,17 2,17 22,17 22,17 22,7 22,7 2,7 2,7" fill="#29ABCA" fill-opacity="0.70" stroke="#29ABCA" stroke-width="0.8"/>'
+        '<polygon points="2,17 22,17 22,7 2,7" fill="#29ABCA" fill-opacity="0.70" stroke="#29ABCA" stroke-width="0.8"/>'
+        '</svg>'
+    )
 
 
 class ComplexPlane(NumberPlane):
@@ -887,7 +991,7 @@ class ComplexPlane(NumberPlane):
         self,
         numbers: list[complex] | None = None,
         skip_first: bool = True,
-        font_size: int = 36,
+        font_size: FontSize = 36,
         **kwargs
     ) -> Self:
         if numbers is None:
@@ -915,7 +1019,7 @@ class ComplexPlane(NumberPlane):
         self,
         numbers: list[complex] | None = None,
         skip_first: bool = True,
-        font_size: int = 36,
+        font_size: FontSize = 36,
         **kwargs
     ) -> Self:
         """Browser-safe ComplexPlane coordinate labels."""
@@ -936,3 +1040,10 @@ class ComplexPlane(NumberPlane):
         self.coordinate_labels.draw_fills_together_if_disjoint()
         self.add(self.coordinate_labels)
         return self
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<polygon points="2,17 2,17 22,17 22,17 22,7 22,7 2,7 2,7" fill="#29ABCA" fill-opacity="0.70" stroke="#29ABCA" stroke-width="0.8"/>'
+        '<polygon points="2,17 22,17 22,7 2,7" fill="#29ABCA" fill-opacity="0.70" stroke="#29ABCA" stroke-width="0.8"/>'
+        '</svg>'
+    )

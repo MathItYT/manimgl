@@ -17,6 +17,9 @@ surface is, and only its color and emission show.
 """
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Materials'
+
 import hashlib
 import tempfile
 from pathlib import Path
@@ -30,6 +33,7 @@ from manimlib.utils.color import color_to_rgb
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from manimlib.typing import Opacity
     from manimlib.typing import ManimColor
 
 __all__ = ["PBRMaterial", "normal_map_from_height", "texture_path", "gradient_environment"]
@@ -121,7 +125,7 @@ class PBRMaterial(object):
         emissive_map=None,
         uv_scale: tuple[float, float] = (1.0, 1.0),
         uv_offset: tuple[float, float] = (0.0, 0.0),
-        opacity: float = 1.0,
+        opacity: Opacity = 1.0,
         alpha_cutoff: float = 0.0,
         screen_reflections: bool = True,
     ):

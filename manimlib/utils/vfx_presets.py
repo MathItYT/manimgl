@@ -8,6 +8,9 @@ is promoted to Manim's real 3D projection path.
 
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'VFX'
+
 import os
 import re
 import numpy as np
@@ -175,6 +178,9 @@ GAUSSIAN_FULL_RESOLUTION_RADIUS = 128.0
 
 
 class GaussianBlur(PostProcessEffect):
+
+
+    editor_category = 'Blur'
     name = "GaussianBlur"
     is_group_effect = True
     needs_bg = False
@@ -183,7 +189,7 @@ class GaussianBlur(PostProcessEffect):
     def is_active(self, processor: Any) -> bool:
         return self.radius > 1e-3
 
-    def __init__(self, radius: float = 12.0, downscale: float = 1.0):
+    def __init__(self, radius: Annotated[float, Range(0.0, 120.0, 0.5)] = 12.0, downscale: Annotated[float, Range(0.1, 1.0, 0.05)] = 1.0):
         super().__init__(name="GaussianBlur", allow_multiple=False)
         self.radius = float(radius)
         self.downscale = min(max(float(downscale), 0.1), 1.0)
@@ -323,6 +329,12 @@ class GaussianBlur(PostProcessEffect):
     def __deepcopy__(self, memo: dict) -> GaussianBlur:
         return self.copy()
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 54">'
+        '<image href="data:image/png;base64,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" x="0" y="0" width="96" height="54"/>'
+        '</svg>'
+    )
+
 
 # =====================================================================
 # Preset: Film Grain
@@ -384,6 +396,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
 
 
 class Grain(PostProcessEffect):
+
+
+    editor_category = 'Color & Film'
     name = "Grain"
     needs_bg = False
     order = PostProcessEffect.STAGE_FILTER
@@ -392,7 +407,7 @@ class Grain(PostProcessEffect):
     def is_active(self, processor: Any) -> bool:
         return self.intensity > 1e-4
 
-    def __init__(self, intensity: float = 0.08, speed: float = 24.0, colored: bool = False):
+    def __init__(self, intensity: Annotated[float, Range(0.0, 0.5, 0.01)] = 0.08, speed: Annotated[float, Range(0.0, 60.0, 1.0)] = 24.0, colored: bool = False):
         super().__init__(name="Grain", allow_multiple=False)
         self.intensity = float(intensity)
         self.speed = float(speed)
@@ -462,6 +477,12 @@ class Grain(PostProcessEffect):
     def __deepcopy__(self, memo: dict) -> Grain:
         return self.copy()
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 54">'
+        '<image href="data:image/png;base64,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" x="0" y="0" width="96" height="54"/>'
+        '</svg>'
+    )
+
 
 # =====================================================================
 # Preset: Vignette
@@ -515,6 +536,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
 
 
 class Vignette(PostProcessEffect):
+
+
+    editor_category = 'Color & Film'
     name = "Vignette"
     needs_bg = False
     order = PostProcessEffect.STAGE_FILTER
@@ -522,9 +546,9 @@ class Vignette(PostProcessEffect):
 
     def __init__(
         self,
-        radius: float = 0.5,
-        softness: float = 0.45,
-        intensity: float = 0.7,
+        radius: Annotated[float, Range(0.0, 1.5, 0.02)] = 0.5,
+        softness: Annotated[float, Range(0.01, 1.5, 0.02)] = 0.45,
+        intensity: Annotated[float, Range(0.0, 1.0, 0.05)] = 0.7,
         center: Sequence[float] = (0.5, 0.5),
         color: Sequence[float] | str | None = None,
         keep_circular: bool = True,
@@ -635,6 +659,12 @@ class Vignette(PostProcessEffect):
     def __deepcopy__(self, memo: dict) -> Vignette:
         return self.copy()
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 54">'
+        '<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAA2CAIAAAC3LQuFAAAFCElEQVR42u3aXWhbVRwA8P//5ObepEma3iZt05rWJf3Q0jLUPvjgLA4nrMzNKVb8oCKTgS9DmSAizK/pi4qIT4ooZX0QFMSJWl/GxvDBF4eMlXbrF87arWts+r0kTc/fh3Nvkq5NmrTxppPzJ1wO4eTknt/9n3PPzQl2dHSAjOzBJIEEkkASSAJJIAkkgSSQDAkkgSSQBNppoRRU266qtaHwHeFG3V/FmG0+Ojs5NvznlaGVRGInd3K3y6EAXFiK/YdAdeHGzv0HZmrDk0k2hco1xc4Uu6baq7u0B8qd/onL35/qHR24mLuR1tblonR4cLAs/8o2hE92VSdW+cHLf68QFR+ozO3e98RTI3rwDFdscwmbptnsyBgDxhKEN2LJ6cQSOIJNx08ejox+/v7bi/PzOVrr6xvcpk5PT2tB9R/xuhggQ9znLeufXSryHFQVbOh4/qXzTJ+Kc2RMvIAxRAZohKg5thj/0Rk88uW3odb2nTO4vDZ2or4aERjisYCuK6yYQP66YO3DB/+YjYFJg4whMmRCh4GpI4IT9E/OPXTig1Br2w4B6vZ7hQ5DYAC94UDRgBxlZQ17u0aWEpDKmoz0EUYAcIsRAPw6vXjo3Y9dHk/JdcIO9WhARwAEQECR9iHNXhyg+zr3DszHISNxwEgcBEQAFIcNP/vLtbmjb7xVcqCv7wpCWgfEiX9U78PtA+k1gRF7OTBEw50hExNOygiy8gBwgqHq5tIOtPs9TqNknq9IIkTscGnbBWpq3z2T4EaypLImo2waZY3RxfhjPS+USkdl+Gm4du17KMYaA3i1psLBcOtANkWZdniz0Zh5Iy5Jrq+ZD7UpdntJgA7o7jSMyWNeU0SATpdj60Ae3ReJJ8Uck04ZyJhyNksfEcML8fqmFut1fIrt9WDVmuTJKAmpZytdvvxu+RtUcul6jBMY87D5BWmifJMzmkgGSwH0c9ud69/ENI4ow3sB7xaBNM3BN16R49rLsUkkOeh+v8U6LU41/8q7VNtWgBARbs9AgL6WYP71j1W6cAtAsdjNLHM8pQ55PeYxiEYiVgI9WF5W6EfaVaVgoKVoVNwFyXz2JQAgAgIgyl9IV5WJkSuW6TgZ+zCU9UmCAAiIzA6IrhBRt0d1YIFAC9F//JpCZLRJoiWTB1JYm0WzR/vLQqDDPk8OnVRJIFFaDe7VlMKAVpPJqticIUypJjPKmZcke5SPDyRXVqzRCajKK3W+HDoZLiQuNTcKtEdlFVjgSnrk0sVKldF6mlRCbZZEjW7tdF+vZelzurVhsyrG4OIA6UFBxAEI6BknKwwoOnW9aWUeOBFxIg7EiRMREfEMnaz5wxDuvjE8PjhgjU577mWxeb4ERic4ACfgRFwYEXCiGizwF8UL58+2Pf7cUJwT58Q5EQfO09kERARItOHTxv5a7xdH3gGrdh3cjL08dj3XBCQyhYADcaJVMo7Gi8MqAQNigDx/oNjy8tWz/YeefPqnSIw4B25IAedEnDhHZo7otUZ7qtw/vHl8aWHBGiAO8NvCcpFWUQX+ohiZnDjz3Tf3VDhSOmTqgDncbhlZXXXecydfs2xwlX5fbHri6u+nPuvk0RqN0dokEsMttVYKu7VHb0589WL3+OAl+B8F5vkv18xtn2VUuLntozu15p297WMREKzbOLTZlLmZ6G2xcWgdEMi9eRkSSAJJIAkkgSSQBJJAMiSQBJJAEqjk8S/6LEwGRcfA3AAAAABJRU5ErkJggg==" x="0" y="0" width="96" height="54"/>'
+        '</svg>'
+    )
+
 # =====================================================================
 # Preset: Alpha & Luminance Masking (Chained Multi-Masking)
 # =====================================================================
@@ -693,6 +723,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
 
 
 class Mask(PostProcessEffect):
+
+
+    editor_category = 'Mask & Key'
     name = "Mask"
     is_group_effect = True
     allow_multiple = True
@@ -704,7 +737,7 @@ class Mask(PostProcessEffect):
         mask: Mobject | Sequence[Mobject],
         invert: bool = False,
         use_luminance: bool = False,
-        mode: str = "intersect",
+        mode: Literal["intersect", "subtract"] = "intersect",
     ):
         super().__init__(name="Mask", allow_multiple=True)
         if isinstance(mask, (list, tuple)):
@@ -821,6 +854,12 @@ class Mask(PostProcessEffect):
 
     def __deepcopy__(self, memo: dict) -> Mask:
         return self.copy()
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '</svg>'
+    )
 
 
 # =====================================================================
@@ -962,6 +1001,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
 
 
 class Glow(PostProcessEffect):
+
+
+    editor_category = 'Bloom & Light'
     name = "Glow"
     is_group_effect = True
     needs_bg = False
@@ -972,11 +1014,11 @@ class Glow(PostProcessEffect):
 
     def __init__(
         self,
-        radius: float = 30.0,
-        intensity: float = 1.5,
-        threshold: float = 0.0,
-        softness: float = 0.5,
-        color: Sequence[float] | str | None = None,
+        radius: Annotated[float, Range(0.0, 120.0, 1.0)] = 30.0,
+        intensity: Annotated[float, Range(0.0, 6.0, 0.05)] = 1.5,
+        threshold: Annotated[float, Range(0.0, 1.0, 0.02)] = 0.0,
+        softness: Annotated[float, Range(0.0, 1.0, 0.05)] = 0.5,
+        color: RGBColor = None,
     ):
         super().__init__(name="Glow", allow_multiple=False)
         self.radius = float(radius)
@@ -1127,6 +1169,12 @@ class Glow(PostProcessEffect):
     def __deepcopy__(self, memo: dict) -> Glow:
         return self.copy()
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 54">'
+        '<image href="data:image/png;base64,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" x="0" y="0" width="96" height="54"/>'
+        '</svg>'
+    )
+
 
 # =====================================================================
 # Preset: Cyberpunk Glitch
@@ -1239,6 +1287,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
 
 
 class Glitch(PostProcessEffect):
+
+
+    editor_category = 'Distortion'
     name = "Glitch"
     is_group_effect = False
     needs_bg = False
@@ -1247,7 +1298,7 @@ class Glitch(PostProcessEffect):
     def is_active(self, processor: Any) -> bool:
         return self.intensity > 1e-4
 
-    def __init__(self, intensity: float = 0.6, speed: float = 8.0, slice_height: float = 16.0):
+    def __init__(self, intensity: Annotated[float, Range(0.0, 2.0, 0.05)] = 0.6, speed: Annotated[float, Range(0.0, 30.0, 0.5)] = 8.0, slice_height: Annotated[float, Range(2.0, 128.0, 1.0)] = 16.0):
         super().__init__(name="Glitch", allow_multiple=False)
         self.intensity = float(intensity)
         self.speed = float(speed)
@@ -1317,6 +1368,12 @@ class Glitch(PostProcessEffect):
     def __deepcopy__(self, memo: dict) -> Glitch:
         return self.copy()
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 54">'
+        '<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAA2CAIAAAC3LQuFAAAFkUlEQVR42u2aa2xURRSAz8zc3e3uXso+WlraLX23FFTAtqkS0UYrIKC8StKIUVAwokFq0vKOYoJolCjVqJGEJgaN/NCERP6I/jBKCCoEJSEUChS0bQD7lO3u3sfM8Qc+aGnL7W659THza7N3zp1zv5nzmDNDSktLQbahG5UIJCAJSAKSgCQgCUgCkoBkk4AkIAnI9qbEIYOI134QQiSgP1caparPl1MyNSM7xzsuWde0K21tF5pOXmn9RQjxjyWlAharnh6dN2sajUvJmwNK8qoz762sWrAE1VTs04kpABEJkHLKkhwtEOv67psv93/Weamd0SEN1uMxsrMBwAGQEMreXmht5ZRa9Az4PDoWli/4YkHNprplFMVoAyKkaGLmkvot473pJGqQnuh1QwOYAsJaDpCc2yv1ssrAmWON77yN0fCg2sdiME1V6t4vB3ghbjrt7c5Vz2xAaLbY32Ga3X4XRCPlhnH/jFlfHf3aRcmoOWnC2NKKe558Y7ePBmnUIEPLU4F3RbEkr+ypXR8EsopMMfhEKWirGRLEOSZdkZcH82sChlFb85w7NVMIMTqACGNLymdWrFlPOsLE2lvQEJO5e86GrSlZhaYQY+593IY+JTsIaX/US0Oatm9jQ3hcYDQAETI7LaNi7Sa83qasWDwX5UxduGEL+ib8FenGJnnhfL7DuTQ9H2bN/dvihMjzpfARTt4ggPKcrrL6zdgRjkMzbopu4Vq58okIc44hoKoI1k3Ph+ra6//M0PX3al/tSw4mBojSO6eXjfemx63cLOZsD5VkpIVMPjaGxkwzI+gAyBrE7ji/OzPXEBg/oHyHs7hmOUaNuPUTAlXF/fCyxbrTNQZ4EGfrZE1JHlSvuvHhBMPYtmqT8Kda9wC0v/MhuS63LxBKUMlKhyuaM1kkee3n4zCNggwV1NuGTB1Nc17xdN1yOtYPEBLiK5mKET1BLYXANh1CyX6brYwI8RAqj2XnwdzqofoETPPZ6qeT07KEtUXUD5CHMX/RZDQT/SqOGCUslBPi9u5AHozglvICqN44fLeQpu2tfzOs+kcMyAUkyR8AMQoRGinzBQNI7KsWUMGDKgVIsdLZKURxMM1KvjbAB/2LN+hVfVA7LR+q11rpPFHXG9Zuj1gI+f0ARYWIdXUCJaPhDnhPZxexK6VWuDlpghNYrnURD+f3TSrUb6bhQEDdZ5qIkqhdMELcyFtbflZsWY4EYLZOVxflwuIV1qVSDWPzijoaSB8+5NMB4af31EnqSTQJVijJdELrbz2M2uGDnIZemKmCb9pIBZM5f2RKqTZsyB/4AS2xSG9Xa4Iaf2tonounaazPDt+MOI8oj2YVQNWikcr6THP1opUp6dnDbNAGAmo2jdOffETcjkSWT7cZ/Xzfpy5TtwHQA2G+sbQAquvjE8/QtMa6nX1D7/KVG5O84z8eLe67pNJgfEMe5npmW9OBX9s8t96+GOdpPgXAD1os7pckobgjkHb2apcymMKDVBSbDf34669U7tzNR76hT1KoyrU9exrd3IBbnzFQgLMez7rzp6BhXSLv8QlkaL3kinjgcnvg3ddmbN6mn+uwPoyL0cM8fHDHy6S3g9jing3GjlyNjE4oZHQkJVch9h459MP2F1mKanXtOOgJFj2446WO9hZ7gtcYH/ugEB8fOfTTxdXL1m/1eNOHKYAolHzvAm/zscZdb6EeHZYOB0hkwk2CdteYyPC3XBGRMFZWVrFw+ePeQJYZ1tAU1zZrjFGHSznhBOX08f17P2y7cF5hdOhjNaO4WAA4ElRX00jzWbRzhRIr14AREQhxud25JVMnFRYl+/yc885Lly80nWxrOSc4h/9uI3Hck5ZHzzeD+j/gIm93SEASkAQkAUlAEpAEJAFJBBKQBCQBjWH7HXxOF/AIWCZkAAAAAElFTkSuQmCC" x="0" y="0" width="96" height="54"/>'
+        '</svg>'
+    )
+
 
 # =====================================================================
 # Preset: Trajectory-Aware Motion Blur
@@ -1385,6 +1442,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
 
 
 class MotionBlur(PostProcessEffect):
+
+
+    editor_category = 'Blur'
     name = "MotionBlur"
     is_group_effect = False
     needs_bg = False
@@ -1396,9 +1456,9 @@ class MotionBlur(PostProcessEffect):
     def __init__(
         self,
         direction: Sequence[float] | None = None,
-        strength: float = 1.0,
+        strength: Annotated[float, Range(0.0, 3.0, 0.05)] = 1.0,
         auto_direction: bool | None = None,
-        max_blur: float = 0.25,
+        max_blur: Annotated[float, Range(0.01, 1.0, 0.02)] = 0.25,
         mobject: Mobject | None = None,
     ):
         super().__init__(
@@ -2532,6 +2592,12 @@ class MotionBlur(PostProcessEffect):
     ) -> MotionBlur:
         return self.copy()
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 54">'
+        '<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAA2CAIAAAC3LQuFAAAD7ElEQVR42u3aWUwTQRgA4JntttvCLm3dggVLsRyFAiZqPR48YoxGjUYx0QeNTQjGaHyREA9CPFA08Yg++GA0HiGU6AOJoPFKPOKDDxpREyMWxFIVog20ID2QdkvXB2OCYssedVvN/E/bzuz036+dnZ2ZQqvVClDEDgwRICAEhIAQEAJCQAgIAaFAQAgIASGgVAucV21CqTQWW4xFZg2tY1l2yOPt6+780OVgwuFUvshZpIqA8Kl/5C8CmWfOrrBVftEXOP0hNzPWG2UBAHIMZq3AF1AE3dvZ1tTo7HgdvxGLZSQhF+xwpHGvLIPgfEE2AGDRa1eYZRMPpKF12+sOvlAbW4Nh4AmOLwpH2f5Rpn+UAUpDYU1Dhcd54Vh9wOeL05rd7hCpY7NZeNVfoSF/HKyZQl33+hJ8DzLPtG4+19yK6z8GJ+lEPYHQLZWh6nKLyVKeOp1LLcMOGbN+HO8z6HRyWSKBimfNmbf7yH23j+PvMsqCu5+Hlxw4abKUpQjQRp16/MvbpXkJA9LQuqW1R595g3xbfDIQWHvkTDpFJV0nX6nYptf+/q2riMQA7dhf/9DtE5bZvS/D2+oOJR3oWrFh4ptN5mlQPFDx7DnPKQMrNLMoCzqzipLb0eZTqlhFi9XpYoHW2yo/BUU92jgDoXW2ymTpKDB4Nj87VunJ6VPTZJhwIKUqrTfTJD5Ln6kMl8uTArRaS8avsE5LCQeaXlrmDITEZ9ntD+UWmqXXoXFZrSEzfp3qaXS2AhcIZDSX+Jgx8YkOhSOGZADdKeM0lrdZjAKBtFPoSJQVn2gkCrQ6ncQ6ZpWCe+UZ6UohQBBC8G8GBMBuNnCvf6kwBxMANOj14FgCjHAMDHk8UgItykjje8oyDckb6NO7zgz+c5Y/dFUF3vf+nWQ6Kgw7ZdLzPashL4uKO+T/oezD244CkhCfcRFF9EoIVEELnNxs+HW+NjnQ6LeR3AGX+IwzXB0RhpFGR6/Aq3NoYefu0GuNhJzfk3SrvdGYrhCTcQFJ3LA3SvbzucFtzI4VLSW5/IC6XrbP9fcJvlFjEJT0d7scHdLolHMYrScNK6nit6J4/mj9pnPNDwRN6Fdmqy9WHQZS7TqQGLarxy2yHTmEOISRCWuyMYG+ej2Pju/fc+LMKQe/z16YSd48WBP0+6UBigIgbDU+ASuKXa/aT++rWa7PgJx71qoc9eOGvZJ1ruTvi3W9ar+6c8v6iDtvsnt2Pkms+dZ3ZetGl+MN+I8CcvyX6/htn2FmjPm57aNR4EWpve0jERCYsHEIABgc8PwTG4fSAQG0N48CASEgBISAEBACQkAICAUCQkAICAElPb4DbhYpNRGH2bIAAAAASUVORK5CYII=" x="0" y="0" width="96" height="54"/>'
+        '</svg>'
+    )
+
 # =====================================================================
 # Preset: Dynamic Zoom Blur
 # =====================================================================
@@ -2598,6 +2664,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
 
 
 class ZoomBlur(PostProcessEffect):
+
+
+    editor_category = 'Blur'
     name = "ZoomBlur"
     is_group_effect = False
     needs_bg = False
@@ -2608,13 +2677,13 @@ class ZoomBlur(PostProcessEffect):
 
     def __init__(
         self,
-        strength: float = 1.0,
+        strength: Annotated[float, Range(0.0, 3.0, 0.05)] = 1.0,
         center: Sequence[float] | None = None,
         uv_center: Sequence[float] | None = None,
-        decay: float = 0.98,
-        mode: str = "auto",
+        decay: Annotated[float, Range(0.8, 1.0, 0.005)] = 0.98,
+        mode: Literal["auto", "outward", "inward", "both"] = "auto",
         auto_scale: bool = True,
-        max_blur: float = 0.45,
+        max_blur: Annotated[float, Range(0.05, 1.0, 0.02)] = 0.45,
         mobject: Mobject | None = None,
     ):
         super().__init__(name="ZoomBlur", allow_multiple=False)
@@ -2816,6 +2885,12 @@ class ZoomBlur(PostProcessEffect):
     def __deepcopy__(self, memo: dict) -> ZoomBlur:
         return self.copy()
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 54">'
+        '<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAA2CAIAAAC3LQuFAAAD7ElEQVR42u3aWUwTQRgA4JntttvCLm3dggVLsRyFAiZqPR48YoxGjUYx0QeNTQjGaHyREA9CPFA08Yg++GA0HiGU6AOJoPFKPOKDDxpREyMWxFIVog20ID2QdkvXB2OCYssedVvN/E/bzuz036+dnZ2ZQqvVClDEDgwRICAEhIAQEAJCQAgIAaFAQAgIASGgVAucV21CqTQWW4xFZg2tY1l2yOPt6+780OVgwuFUvshZpIqA8Kl/5C8CmWfOrrBVftEXOP0hNzPWG2UBAHIMZq3AF1AE3dvZ1tTo7HgdvxGLZSQhF+xwpHGvLIPgfEE2AGDRa1eYZRMPpKF12+sOvlAbW4Nh4AmOLwpH2f5Rpn+UAUpDYU1Dhcd54Vh9wOeL05rd7hCpY7NZeNVfoSF/HKyZQl33+hJ8DzLPtG4+19yK6z8GJ+lEPYHQLZWh6nKLyVKeOp1LLcMOGbN+HO8z6HRyWSKBimfNmbf7yH23j+PvMsqCu5+Hlxw4abKUpQjQRp16/MvbpXkJA9LQuqW1R595g3xbfDIQWHvkTDpFJV0nX6nYptf+/q2riMQA7dhf/9DtE5bZvS/D2+oOJR3oWrFh4ptN5mlQPFDx7DnPKQMrNLMoCzqzipLb0eZTqlhFi9XpYoHW2yo/BUU92jgDoXW2ymTpKDB4Nj87VunJ6VPTZJhwIKUqrTfTJD5Ln6kMl8uTArRaS8avsE5LCQeaXlrmDITEZ9ntD+UWmqXXoXFZrSEzfp3qaXS2AhcIZDSX+Jgx8YkOhSOGZADdKeM0lrdZjAKBtFPoSJQVn2gkCrQ6ncQ6ZpWCe+UZ6UohQBBC8G8GBMBuNnCvf6kwBxMANOj14FgCjHAMDHk8UgItykjje8oyDckb6NO7zgz+c5Y/dFUF3vf+nWQ6Kgw7ZdLzPashL4uKO+T/oezD244CkhCfcRFF9EoIVEELnNxs+HW+NjnQ6LeR3AGX+IwzXB0RhpFGR6/Aq3NoYefu0GuNhJzfk3SrvdGYrhCTcQFJ3LA3SvbzucFtzI4VLSW5/IC6XrbP9fcJvlFjEJT0d7scHdLolHMYrScNK6nit6J4/mj9pnPNDwRN6Fdmqy9WHQZS7TqQGLarxy2yHTmEOISRCWuyMYG+ej2Pju/fc+LMKQe/z16YSd48WBP0+6UBigIgbDU+ASuKXa/aT++rWa7PgJx71qoc9eOGvZJ1ruTvi3W9ar+6c8v6iDtvsnt2Pkms+dZ3ZetGl+MN+I8CcvyX6/htn2FmjPm57aNR4EWpve0jERCYsHEIABgc8PwTG4fSAQG0N48CASEgBISAEBACQkAICAUCQkAICAElPb4DbhYpNRGH2bIAAAAASUVORK5CYII=" x="0" y="0" width="96" height="54"/>'
+        '</svg>'
+    )
+
 
 # =====================================================================
 # Preset: Chromatic Aberration
@@ -2863,6 +2938,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
 
 
 class ChromaticAberration(PostProcessEffect):
+
+
+    editor_category = 'Distortion'
     name = "ChromaticAberration"
     is_group_effect = False
     needs_bg = False
@@ -2871,7 +2949,7 @@ class ChromaticAberration(PostProcessEffect):
     def is_active(self, processor: Any) -> bool:
         return abs(self.offset) > 1e-4
 
-    def __init__(self, offset: float = 0.02):
+    def __init__(self, offset: Annotated[float, Range(-0.1, 0.1, 0.002)] = 0.02):
         super().__init__(name="ChromaticAberration", allow_multiple=False)
         self.offset = float(offset)
         self._initialized = False
@@ -2929,6 +3007,12 @@ class ChromaticAberration(PostProcessEffect):
 
     def __deepcopy__(self, memo: dict) -> ChromaticAberration:
         return self.copy()
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 54">'
+        '<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAA2CAIAAAC3LQuFAAAFV0lEQVR42u2aX2xTVRzHf+fc23v7v123dWUrHV03urUICQuaoC8mBBONMUKMIYFgVIgkKgk8SCBmEqbxRYxiMkKixvgAalAJbwaCL2qiwQTHxsayITCgY2VAt669f845PhQW2drSu1vupjm/x/bc9nc/93vO95zf76LOzk7gUTowR8ABcUAcEAfEAXFAHBAHxIMD4oA4IMtDNDSaUkoZMAAABMAwAowQQmiR3yRjjDEGABjjRwKIUkoY0gGLgru1I9qaXOGvrWOM3U7fGh0auNj7FyFUwPBQUpTS6sjeyH1SXe/0e2yM/Xxn2omrrSDGmE5ZXnDGW1du3rH5Rig2PKmkNHKTMgGAYBR8RnzSI9deHfjhqy+Hes8JAi5DJ5kUdN1lVvNitq+PVM4olNcOx5YA+NrPXyXqmCAIVQNEKVWZYAut7t6z9awv8lNW9aezLgAHFGYZAGUor13La3/bw227u19MDx/q2qvkcqWkpOuuo0d3mwS0adNHAJlK5aNqq0L+exfaA9/m026hSos0Y2wa2SMrXn7rs/dPiSEtq9YCYAAyQ6cwDIAAYAB9SjnrCL/x9YnI8g5KyCJZepo0vTvWBOADgK5Wl8vVpOqkOoCmQW5JbFy/b8u5VCYAIDzIpUg2AJhB//W76/YfbG5PLAZGSNWea2n89ye/dwQnpGBhwTYFSCUUx5/f+N7W0VtZB0Dl90oBroxPbfjgU4csG8qj+vKhNCqibaGagnxmYqXNpRgRES6qzNsNq/fvePp0KiMCGDUeBtB34+6OAx8iVVtAQIGscmx1fBYdADjZXnvH3lj5wysCKEeFx+oTf3jCUeN07q/dMBBsa0okWZV83XACuh4JOEt9+6zkyWl0/oAmG1a9un3taNaUANQp5aXXtiNNXxBAwbx2JBGdK59C9Cz36q5whZsyPNfahUDsan203XSWmWhSXIg9NlO1teHa8mNesfunCZ4PIIUJSVEenlIU04len1QaOqyeZYyxJVTf1xwqJZ9CvNNi93ua9QqsdjYgVfLE41JGI+YXWE3VWxIrmLV+X5PNn3giWZ5OIX6JB246IoYBEdEZbHDrtAoWzSjU1NWBhV5PCfG7pcrHPy7aH7pvLDIPF//pvKR8cuo3q9oAvBWOP97mmXAuMwZI0KfHUpMirgIkhOF2Og1W0aaa3lHngXulmEpz3CA5y1v+bECSOjk4qHptgs10xjZJHOk/jwyenue9Nteq2ifxCIDb0IUfx+zUvayM5c8GJCPSpysxtyybTrrRI49d6EPYkqKlpq2PBAtzwGhxaZvDly1t+XhuLYpMDC8dvzRgOmfvpT6dWXTsagS6K1wPMJ9i085m3OCNlrL8IuQ8Y+e+OPJr2CWZmWWSW/7u8yPMJloAyJ1Tf1yTAJCNVpBnIJxZ7i5l+UUAOTDpHe9fMzl6ab41fYyg/ebQtX4r5hclpMlfOHbZTfyM+JTsU4odjMSiNl8z9mdXz5ldB7YNpDI2AEMHKgSQXOLr2bSHSTYLHAwjFLDbd46kAFKmjm8AQ8Xsr7gmJQFnB08eP+DqPvj68QspoeKSEAZYWu/+fu/bOUXBlvgXYPxbJluV2hMWsYGKohOUkd5j7+7siYW8EwDkYbsLBEARJBp9p7p2XR7ot4jOfcnjakTRHTIu869Olr98/tihN/et01M2l3QLgAIID5JCAAIABRDdcmdu9PCWF65cvGAlnUdOv/xbrkXbPnc1gu+3fbyS2La42z6PFtCcxqFjpnEIABPj6cXfOLQC0H+99Wxdbx4/8Oz+z1z42x0cEAfEAXFAHBAHxAFxQBwBB8QBcUALGP8ACM4xkML9KOIAAAAASUVORK5CYII=" x="0" y="0" width="96" height="54"/>'
+        '</svg>'
+    )
 
 
 VFX = PostProcessEffect
@@ -3204,8 +3288,20 @@ class VFXAnimation(Animation):
             for key, value in params.items():
                 setattr(target, key, value)
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '</svg>'
+    )
+
 
 class LiquidGlass(PostProcessEffect):
+
+
+    editor_category = 'Refraction'
+
+
+    frame_safe = False
     name = "LiquidGlass"
     is_group_effect = False
     needs_bg = True                       # Needs the background snapshot (bg_view)
@@ -3229,29 +3325,29 @@ class LiquidGlass(PostProcessEffect):
 
     def __init__(
         self,
-        power: float = 3.0,
-        refraction_power: float = 1.0,
+        power: Annotated[float, Range(1.1, 10.0, 0.1)] = 3.0,
+        refraction_power: Annotated[float, Range(0.0, 4.0, 0.05)] = 1.0,
         a: float = 0.7,
         b: float = 2.3,
         c: float = 5.2,
         d: float = 6.9,
-        blur_radius: float = 2.0,
-        blur_iterations: int = 1,
+        blur_radius: Annotated[float, Range(0.0, 30.0, 0.5)] = 2.0,
+        blur_iterations: Annotated[int, Range(0, 6, 1)] = 1,
         blur_downscale: float = 0.5,
-        noise: float = 0.06,
+        noise: Annotated[float, Range(0.0, 0.5, 0.01)] = 0.06,
         glow_weight: float = 0.25,
         glow_bias: float = 0.0,
         glow_edge0: float = 0.5,
         glow_edge1: float = -0.5,
-        opacity: float = 1.0,
+        opacity: Annotated[float, Range(0.0, 1.0, 0.05)] = 1.0,
         show_mobject: bool = False,
         clip_to_layer: bool = False,
-        inner_shadow_opacity: float = 0.15,
+        inner_shadow_opacity: Opacity = 0.15,
         inner_shadow_width: float = 0.2,
         inner_shadow_color: Any = "#000000",
-        highlight: float = 0.08,
+        highlight: Annotated[float, Range(0.0, 1.0, 0.02)] = 0.08,
         highlight_size: float = 0.75,
-        zoom: float = 1.1,
+        zoom: Annotated[float, Range(0.5, 2.5, 0.05)] = 1.1,
     ):
         """
         inner_shadow_opacity: how opaque the shadow along the inside of the rim is, at the rim
@@ -3709,6 +3805,12 @@ class LiquidGlass(PostProcessEffect):
     def __deepcopy__(self, memo: dict) -> LiquidGlass:
         return self.copy()
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 54">'
+        '<image href="data:image/png;base64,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" x="0" y="0" width="96" height="54"/>'
+        '</svg>'
+    )
+
 
 DROP_SHADOW_PASS1_WGSL = """
 @group(0) @binding(0) var in_tex: texture_2d<f32>;
@@ -3834,6 +3936,12 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
 
 
 class DropShadow(PostProcessEffect):
+
+
+    editor_category = 'Shadow'
+
+
+    frame_safe = False
     name = "DropShadow"
     is_group_effect = True
     needs_bg = False
@@ -3844,10 +3952,10 @@ class DropShadow(PostProcessEffect):
 
     def __init__(
         self,
-        offset: Sequence[float] = (6.0, -6.0),
-        radius: float = 12.0,
-        opacity: float = 0.75,
-        color: Sequence[float] | str | None = None,
+        offset: tuple[float, float] = (6.0, -6.0),
+        radius: Annotated[float, Range(0.0, 64.0, 1.0)] = 12.0,
+        opacity: Annotated[float, Range(0.0, 1.0, 0.05)] = 0.75,
+        color: RGBColor = None,
         shadow_only: bool = False,
     ):
         super().__init__(name="DropShadow", allow_multiple=False)
@@ -3998,6 +4106,12 @@ class DropShadow(PostProcessEffect):
     def __deepcopy__(self, memo: dict) -> DropShadow:
         return self.copy()
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 54">'
+        '<image href="data:image/png;base64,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" x="0" y="0" width="96" height="54"/>'
+        '</svg>'
+    )
+
 
 # =====================================================================
 # Preset: Custom WGSL Post-Processing Shader
@@ -4037,6 +4151,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
 
 
 class CustomVFX(PostProcessEffect):
+
+
+    editor_category = 'Custom Shader'
     """Custom WGSL post-processing effect for mobjects or for the final frame."""
     name = "CustomVFX"
     is_group_effect = True
@@ -4048,7 +4165,7 @@ class CustomVFX(PostProcessEffect):
         self,
         fragment_wgsl: str,
         uniforms: Sequence[float] | np.ndarray | Callable[[Any], Sequence[float] | np.ndarray] | None = None,
-        order: int = PostProcessEffect.STAGE_FILTER,
+        order: Annotated[int, Range(0, 200, 5)] = PostProcessEffect.STAGE_FILTER,
         needs_bg: bool = False,
         name: str = "CustomVFX",
         allow_multiple: bool = True,
@@ -4190,6 +4307,12 @@ struct CustomParams {{
     def __deepcopy__(self, memo: dict) -> CustomVFX:
         return self.copy()
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '</svg>'
+    )
+
 
 # =====================================================================
 # Preset: Chroma Key
@@ -4271,6 +4394,9 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
 
 
 class ChromaKey(PostProcessEffect):
+
+
+    editor_category = 'Mask & Key'
     name = "ChromaKey"
     needs_bg = False
     order = PostProcessEffect.STAGE_MASK + 5
@@ -4278,10 +4404,10 @@ class ChromaKey(PostProcessEffect):
 
     def __init__(
         self,
-        color: Sequence[float] | str = "#00FF00",
-        similarity: float = 0.3,
-        smoothness: float = 0.1,
-        spill: float = 0.5,
+        color: RGBColor = "#00FF00",
+        similarity: Annotated[float, Range(0.0, 1.0, 0.02)] = 0.3,
+        smoothness: Annotated[float, Range(0.0, 1.0, 0.02)] = 0.1,
+        spill: Annotated[float, Range(0.0, 1.0, 0.05)] = 0.5,
     ):
         super().__init__(name="ChromaKey", allow_multiple=True)
         self.color = color
@@ -4380,6 +4506,12 @@ class ChromaKey(PostProcessEffect):
     def __deepcopy__(self, memo: dict) -> ChromaKey:
         return self.copy()
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 54">'
+        '<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAA2CAIAAAC3LQuFAAAD0UlEQVR42u3ZWUwTQRgA4Jnd7bHQ7cEWBCkt1NoDOSTV+ATGI1GjRkV8wwdJjAQSITEqmoAREzUYEzRifDA8iIkPImqMZ6JGH4yGRBFUqnKKBokt4la5um194EXFlr2yBTL/07Y7M539OsfODHS73QBF5MAQAQJCQAgIASEgBISAEBAKBISAEBACmm1B8EqtUqst9kyLzWGgE8Ph8LDPO/Cxs/fDu8Dk5Gx+yDwNqYLwuX9UQF7IcbvDkesuLC7x0a4+hmUmQ4EgAAAocKBT4VYdQQ22tzQ1dr17Hb0Qly0oyQN3duHcE+MQPMuxAgDy23snw2HpW5CeNpZVHX1L2h/4g2Dor5YSCALvaNA7GgTAkVN+upB5e/5E9U+GiVJaUz0jUmdnpZZX+nV6zdTFpgSqxcdIPAY5cpeV1DffZxd99s/w5/cz7GPoKLtwy+rMnj2dS4djR8xJU9cHTUajApcSyLl0eUFF3ZPP4xzLCoXBw/6x9VVnrc6sWQK0w6j78+PtTItkQHrauGHfqZdDvEffF4MTO2oa4ikq5jpWtXJ3suHfPkGqpAEqP3zsKee28088+jRWWlUbc6ArDtP0Ly/ZU6F4IGfe8g6VTXDNQmHQp8+ObUdbQZGRbhXo4sUCbS8u+eIXNSX3Mey24pJY6SgxeNaaEuluXfqCOBwTDqQm44b0DvG1HE/LIxSKmABtNGiiJ9hioIQDZbiy+hhWfC17frDmRQ75dWgCrzIlRk9TmUqnKAmBQJbFLn8gJL6iIxPBNFsMgO4s4TSX33CZBQIZEmhWiiUBGwIG2iizjp1Uck+cHa8WAgQhBHMzIABNdhP39BdtCzEBQMM+L4FLUF0CA999XjmB8rVxfLOs1Wt4A/V/7KQUEuwT6VX4QNd72XRIDDuVkcw31zFLEhV1yv/Pvd7ON+laQnyNrTriU7d8QFtpgYubor/XazMDjY+NLhiR4MHUA6/YQEAenWQlUbmQFpa3NNlgVin4vUlfu9yYSokah9K1xPXLjbI1n5vc5uxIcdWZxg/I86o1e6JL8O9hEKSPdPR43sijk8Vhtp4x3BqS345iw/HqXfXNwhb0q83kuT01QK5TBw2GVfR8FVmOAkICQnbanmxEoBGf9+7p/QdOnGlo47dNuSJFdbW2/JffLw9QCABhu/ES7Ch62lrrDlWsNKm596w1FvLeyb2yda7Yn4t52lobK4vWEd2mmcZsi5ZYFX5/vnRzj6cDzKOY/8c+MgGBaQeHAACf99ucODiUDwigs3kUCAgBISAEhIAQEAJCQCgQEAJCQAgo5vEbrnwkMsnPqG4AAAAASUVORK5CYII=" x="0" y="0" width="96" height="54"/>'
+        '</svg>'
+    )
+
 
 # Aliases
 Blur = GaussianBlur
@@ -4399,3 +4531,7 @@ from manimlib.utils.cinematic_vfx import (  # noqa: E402, F401
     Halation,
     Letterbox,
 )
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from manimlib.typing import Annotated, Literal, Opacity, RGBColor, Range

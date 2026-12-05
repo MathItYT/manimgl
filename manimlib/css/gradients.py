@@ -14,6 +14,7 @@ import numpy as np
 from manimlib.utils.color import color_to_rgba
 
 if TYPE_CHECKING:
+    from manimlib.typing import Angle
     from manimlib.mobject.mobject import Mobject
     from manimlib.mobject.types.vectorized_mobject import VMobject
 
@@ -306,7 +307,7 @@ class LinearGradient(Gradient):
     def __init__(
         self,
         stops: Sequence[ColorStop | str | tuple[str, float]],
-        angle: float = 180.0,
+        angle: Angle = 180.0,
         repeating: bool = False,
     ):
         self.angle = float(angle)
@@ -382,7 +383,7 @@ class ConicGradient(Gradient):
     def __init__(
         self,
         stops: Sequence[ColorStop | str | tuple[str, float]],
-        from_angle: float = 0.0,
+        from_angle: Angle = 0.0,
         center: tuple[float, float] = (0.5, 0.5),
         repeating: bool = False,
     ):

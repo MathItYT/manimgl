@@ -75,10 +75,13 @@ export const QUICKSTART_STEPS = [
     body: `
       <p>Switch between <strong>Code</strong> and <strong>Visual</strong> in the top bar at any time with <strong>100% lossless AST sync</strong> (custom helpers, loops, comments and external libraries like <code>pandas</code> are preserved verbatim).</p>
       <ul>
-        <li><strong>Drag &amp; Drop Palette:</strong> drag shapes, 3D meshes, lights, text, <strong>Axes / NumberLine</strong>, and <strong>Graphs</strong> (choose <em>Standalone</em> or bind directly to an axis to generate <code>ax.get_graph(...)</code> / <code>ax.get_parametric_curve(...)</code>), animations, VFX, or your own custom project classes onto the live WebGPU canvas or timeline tracks.</li>
+        <li><strong>Drag &amp; Drop Palette:</strong> every shape, 3D mesh, light, text, <strong>Axes / NumberLine</strong>, <strong>Graph</strong>, animation and VFX has its own thumbnail, and so do your project's classes. Drop a mobject where you want it on the canvas or a timeline track.</li>
+        <li><strong>Drop onto an object:</strong> an animation or VFX dropped on a mobject applies to it (hold <code>Alt</code> for the part under the pointer). For a transformation such as <code>Transform</code>, you then <strong>click the target object</strong>, and <code>Transform(sq, c)</code> is written. Press <code>Esc</code> to cancel.</li>
+        <li><strong>Typed inspector:</strong> each parameter gets the right control (sliders, colors, fonts, directions, dropdowns, nested configs like <code>axis_config</code>) and previews live before you <strong>Apply</strong>. The <strong>Methods</strong> card lists every method, inherited ones included, to apply or animate.</li>
+        <li><strong>Pen tool (<code>P</code>):</strong> draw Bézier paths like in Illustrator, and get a <code>PenPath</code> back in your code.</li>
         <li><strong>Direct Canvas Manipulation:</strong> hover over mobjects to highlight and click <strong>children &amp; grandchildren</strong> (<code>eq[0][2]</code>) directly; drag the gizmo to move, <code>Shift+Wheel</code> to scale, drag the rotate handle or press <code>Alt+X/Y/Z+Wheel</code> for 3D rotation, <code>Delete</code> to destroy, and <code>Ctrl+Z/Y</code> to undo/redo.</li>
         <li><strong>Multi-Track Timeline:</strong> scrub or click <strong>Play / Pause</strong> (enabled once the initial render pass finishes), toggle the <strong>Magnet</strong> for grid/angle/clip snapping, and drag declarations (<code>mob = ...</code>), <code>self.add(..., at=t)</code>, <code>self.remove(..., at=t)</code>, or <code>self.play_background(..., at=t)</code> clips horizontally to retime them.</li>
-        <li><strong>Pro Tools:</strong> live-validated <code>Text</code>/<code>MarkupText</code>/<code>Typst</code>/<code>Tex</code>/<code>Code</code> editor (with bundled <code>Consolas</code>), <strong>Axes &amp; NumberLine</strong> coordinate numbers &amp; custom positioned labels, <strong>Typst → Typst Equation Morph</strong> (part-by-part mapping, <code>from_copy</code>, <code>path_arc</code>/<code>path_func</code>), <strong>Keyframe Animator</strong>, and an interactive <strong>Cubic-Bezier Spline Editor</strong> for custom <code>rate_func</code>s.</li>
+        <li><strong>Pro Tools:</strong> live-validated <code>Text</code>/<code>MarkupText</code>/<code>Typst</code>/<code>Tex</code>/<code>Code</code> editor (with bundled <code>Consolas</code>), <strong>Axes &amp; NumberLine</strong> coordinate numbers &amp; custom labels (one row each: type <code>π</code>, <code>2π</code> or <code>1.5</code>), <strong>Typst → Typst Equation Morph</strong> (part-by-part mapping, <code>from_copy</code>, <code>path_arc</code>/<code>path_func</code>), <strong>Keyframe Animator</strong>, and an interactive <strong>Cubic-Bezier Spline Editor</strong> for custom <code>rate_func</code>s.</li>
       </ul>
     `,
   },
@@ -235,6 +238,7 @@ export const DOCS_SECTIONS = [
       <h2>3. Multiple Scenes in One File</h2>
       <p>When a <code>.py</code> file defines more than one class inheriting from <code>Scene</code>, a dropdown selector appears next to <strong>Run</strong> (ignoring the library's own scenes such as <code>ThreeDScene</code>). Try adding this example:</p>
       <div class="doc-example" data-example-id="example:scenes-multiple"></div>
+      <p>The other scenes of the file can also play <strong>inside</strong> the selected one, each as a <code>VideoMobject.from_scene(OtherScene)</code>. Several can play at once, and in Visual Mode the timeline rewinds and replays them with the scene that holds them (see <strong>Images, SVG and Video</strong>).</p>
 
       <h3>Python scripts without scenes</h3>
       <p>A file doesn't need a <code>Scene</code> to run. If it defines none, <strong>Run</strong> executes it as a plain Python script: nothing is drawn on the canvas, and everything it prints (<code>print()</code>, <code>sys.stderr</code>) appears in the <strong>Output</strong> panel below the canvas. Scripts can import your project's modules, read and write project files, and use ManimGL objects (for example to measure a <code>Text</code>). <code>if __name__ == "__main__":</code> blocks run as usual, and <code>sys.exit(0)</code> ends the script cleanly.</p>
@@ -267,6 +271,11 @@ print(f"mean = {data.mean():.3f}, std = {data.std():.3f}")</code></pre>
           <tr><td><code>Shift+P</code></td><td>Canvas</td><td>Show / hide the performance overlay (FPS)</td></tr>
           <tr><td><code>Shift+G</code></td><td>Canvas</td><td>Show / hide preview-only safe-zone guides</td></tr>
           <tr><td><code>Shift+R</code> / <code>M</code> / <code>O</code></td><td>Canvas</td><td>Record interaction / play back / generate code</td></tr>
+          <tr><td><code>P</code></td><td>Visual Mode canvas</td><td>Pen tool on / off</td></tr>
+          <tr><td><code>Enter</code> / double-click, <code>Backspace</code></td><td>Pen tool</td><td>Finish the path open / remove its last anchor</td></tr>
+          <tr><td><code>Alt</code> (hold)</td><td>Visual Mode drop or target pick</td><td>Aim at the part under the pointer (<code>eq[0][2]</code>) instead of the whole object</td></tr>
+          <tr><td><code>Esc</code></td><td>Visual Mode</td><td>Cancel picking a transformation's target, or end the pen path</td></tr>
+          <tr><td><code>Ctrl+Z</code> / <code>Ctrl+Y</code></td><td>Visual Mode</td><td>Undo / redo a visual edit</td></tr>
         </tbody>
       </table>
     `,
@@ -280,8 +289,11 @@ print(f"mean = {data.mean():.3f}, std = {data.std():.3f}")</code></pre>
 
       <h2>1. Drag-and-Drop Shelf &amp; Axis-Bound Graphs</h2>
       <ul>
-        <li><strong>Objects, Animations, VFX &amp; Scripts:</strong> drag mobjects onto the canvas or any timeline track, or drag animations and VFX directly onto a layer track at the exact second you want.</li>
-        <li><strong>Automatic Custom Class Discovery:</strong> any subclass of <code>Mobject</code>, <code>Animation</code>, <code>CustomVFX</code>, <code>SceneTask</code>, or <code>Material</code> defined across your project's <code>.py</code> files appears automatically in the gallery and auto-imports when dropped.</li>
+        <li><strong>Thumbnails:</strong> every mobject, animation and VFX on the shelf shows its own thumbnail: shapes in their colors, animations as frames of the motion, VFX rendered on a few shapes.</li>
+        <li><strong>Objects, Animations, VFX &amp; Scripts:</strong> drag mobjects onto the canvas or any timeline track. Drop an animation or VFX <strong>onto a mobject on the canvas</strong> and it applies to that mobject; the hovered object lights up and the status bar says <em>Apply FadeIn to sq</em> before you let go. A VFX dropped on empty canvas goes to the camera (<code>self.frame</code>). Drop on a layer track instead to place it at an exact second. Clicking a chip applies it to the selected object.</li>
+        <li><strong>Whole object or a part:</strong> a drop applies to the whole object. Hold <code>Alt</code> to aim at the part under the pointer (<code>eq[0][2]</code>).</li>
+        <li><strong>Transformations pick their target:</strong> <code>Transform</code>, <code>ReplacementTransform</code>, <code>TransformFromCopy</code>, <code>FadeTransform</code>, <code>TransformMatchingShapes</code>/<code>Strings</code>/<code>Tex</code> and the like turn one object into another. Drop one on the source and a banner asks for the target: <strong>click the other object</strong> on the canvas (or its layer) and <code>Transform(sq, c)</code> is written. <code>Esc</code> or <em>Cancel</em> backs out. If the scene has no other object, it transforms into a shifted copy.</li>
+        <li><strong>Automatic Custom Class Discovery:</strong> any subclass of <code>Mobject</code>, <code>Animation</code>, <code>CustomVFX</code>, <code>SceneTask</code>, or <code>Material</code> defined across your project's <code>.py</code> files appears automatically in the gallery, with its own thumbnail (see section 5), and auto-imports when dropped.</li>
         <li><strong>Axis-Bound Graphs:</strong> when your scene has an <code>Axes</code>, <code>ThreeDAxes</code>, <code>NumberPlane</code>, or <code>ComplexPlane</code>, use the <strong>Graph Axis Target</strong> selector (or drop directly onto an axis on the canvas/timeline) so dragging <code>FunctionGraph</code> or <code>ParametricCurve</code> generates <code>ax.get_graph(...)</code> or <code>ax.get_parametric_curve(...)</code> automatically.</li>
       </ul>
 
@@ -291,22 +303,66 @@ print(f"mean = {data.mean():.3f}, std = {data.std():.3f}")</code></pre>
         <li><strong>Live GPU Preview:</strong> drag the move handle to reposition (updates <code>.move_to(...)</code> in place), hold <code>Shift+Wheel</code> to scale, and drag the rotate handle (with <code>X</code>/<code>Y</code>/<code>Z</code> axis pills) or hold <code>Alt+X/Y/Z+Wheel</code> to rotate in 3D.</li>
         <li><strong>Magnet Snapping:</strong> toggle the <strong>Magnet</strong> button in the timeline bar to snap positions (0.25u grid), scale (<code>1×</code>), notable angles (<code>0°</code>, <code>±30°</code>, <code>±45°</code>, <code>±60°</code>, <code>±90°</code>, <code>±180°</code>), and timeline clip edges.</li>
         <li><strong>Undo / Redo &amp; Cascading Delete:</strong> press <code>Ctrl+Z</code> / <code>Ctrl+Y</code> to undo/redo visual edits, and <code>Delete</code> / <code>Backspace</code> to cleanly remove an object along with its animations, VFX, and tasks.</li>
+        <li><strong>Pen tool:</strong> press <code>P</code> or the <strong>Pen tool</strong> button at the head of the Shapes shelf.
+          <ul>
+            <li>Click to place a corner; drag to pull out smooth, mirrored handles (<code>Alt</code> breaks them into a cusp, <code>Shift</code> snaps to 45°).</li>
+            <li>Click the first anchor to close the path (closed paths are filled). <code>Enter</code> or a double-click ends it open, and <code>Backspace</code> removes the last anchor.</li>
+            <li>The path is written as <code>PenPath([(x, y), ((x, y), handle_in, handle_out), ...], closed=True)</code>.</li>
+            <li>Select a <code>PenPath</code> later to drag its anchors and handles; double-click an anchor to switch between smooth and corner.</li>
+          </ul>
+        </li>
       </ul>
 
-      <h2>3. Multi-Track Continuous Timeline</h2>
+      <h2>3. Inspector: Parameters, Construction &amp; Methods</h2>
+      <ul>
+        <li><strong>Parameters, one control each:</strong> the controls come from the class's own type hints (see section 5):
+          <ul>
+            <li>sliders for numbers and angles (bounded where a value must be positive, such as radii and widths);</li>
+            <li>swatches for colors, a font picker, direction pickers for points;</li>
+            <li>dropdowns for choices and rate functions;</li>
+            <li>text boxes that validate <code>SVGMobject</code>/<code>ShaderMobject</code> source as you type.</li>
+          </ul>
+          Every edit <strong>previews live</strong> on the canvas; <strong>Apply</strong> writes it to your code, and <code>↺</code> returns a parameter to its default. Parameters that exclude each other (such as <code>width</code> or <code>height</code> or <code>scale_factor</code>) are flagged when two are set.</li>
+        <li><strong>Configs are typed too:</strong> dictionaries such as <code>axis_config</code>, <code>x_axis_config</code>, <code>y_axis_config</code>, <code>tip_config</code> or <code>background_line_style</code> open as nested fields with the arguments of what they configure. For example, <code>axis_config</code> offers <code>NumberLine</code>'s, without the range and length that <code>Axes</code> sets itself. Coloring the axes red writes <code>Axes(axis_config=dict(color=RED))</code>.</li>
+        <li><strong>Construction:</strong> a class built in more than one way shows a selector. For example, a <code>FunctionGraph</code> can be standalone or built with <code>ax.get_graph(...)</code>, and a <code>VideoMobject</code> from a file or with <code>VideoMobject.from_scene(...)</code>. Switching rewrites the call and keeps the arguments both ways share.</li>
+        <li><strong>Methods:</strong> every method the editor offers, <strong>inherited ones included</strong> (an <code>Axes</code> lists <code>Mobject</code>'s and <code>VMobject</code>'s too), grouped by category with typed arguments. <strong>Apply</strong> adds <code>mob.method(...)</code>; <strong>Animate</strong> adds <code>self.play(mob.animate.method(...))</code>.</li>
+        <li><strong>Scenes in scenes:</strong> for <code>VideoMobject.from_scene</code>, the <code>scene</code> parameter is a dropdown of the file's other scenes (the one being edited is left out, as it would play itself).</li>
+      </ul>
+
+      <h2>4. Multi-Track Continuous Timeline</h2>
       <ul>
         <li><strong>Play / Pause &amp; Scrubbing:</strong> Visual Mode automatically runs your scene so the timeline snapshots are ready. The Play/Pause button stays disabled during the initial render pass and activates as soon as the scene finishes, letting you scrub, pause, and replay freely.</li>
         <li><strong>Drag Clips &amp; Declarations in Time:</strong> drag any declaration (<code>mob = ...</code>), <code>self.add(..., at=t)</code>, <code>self.remove(..., at=t)</code>, <code>self.play(...)</code>, or <code>self.play_background(..., at=t)</code> clip horizontally to retime it, and drag the right edge of animation/wait clips to resize duration.</li>
+        <li><strong>Embedded scenes follow the playhead:</strong> scrubbing back and forth also rewinds and replays every <code>VideoMobject.from_scene(...)</code>, so each one shows the frame of its own scene at that moment.</li>
       </ul>
 
-      <h2>4. Typography, Axes Numbers, Equation Morph, Keyframes &amp; Splines</h2>
+      <h2>5. Typography, Axes Numbers, Equation Morph, Keyframes &amp; Splines</h2>
       <ul>
         <li><strong>Live-Validated Text Editor:</strong> edit <code>Text</code>, <code>MarkupText</code>, <code>Typst</code>, <code>TypstText</code>, <code>Tex</code>, <code>TexText</code>, and <code>Code</code> (with bundled <code>Consolas</code> and the full font registry). The <strong>Apply Text</strong> button validates Pango/Typst/XML live and highlights syntax errors in red before patching your code.</li>
-        <li><strong>Axes &amp; NumberLine Numbers:</strong> configure automatic coordinate numbers (<code>add_coordinate_labels</code> / <code>add_numbers</code> with custom <code>x_values</code>, <code>y_values</code>, <code>excluding</code>, <code>font_size</code>, decimals) and place <strong>custom positioned labels</strong> (e.g. <code>PI: pi</code>, <code>-PI/2: -pi/2</code>) via <code>n2p</code> or <code>c2p</code>.</li>
+        <li><strong>Axes &amp; NumberLine Numbers:</strong> configure automatic coordinate numbers (<code>add_coordinate_labels</code> / <code>add_numbers</code> with custom <code>x_values</code>, <code>y_values</code>, <code>excluding</code>, <code>font_size</code>, decimals) and place <strong>custom positioned labels</strong>, one row each, with a <em>position</em> field (or <em>x</em> and <em>y</em> for a 2D point) and a <em>label</em> field. Positions take <code>π</code>, <code>2π</code>, <code>-π/2</code>, <code>τ</code>, <code>½</code> or <code>1.5</code> as you would write them. A blank label shows the position itself. <code>Enter</code> starts the next row, and <code>×</code> removes one. They are placed with <code>n2p</code> or <code>c2p</code>.</li>
         <li><strong>Two-Mobject Transform &amp; Typst → Typst Equation Morph:</strong> choose any source and target equations, inspect hoverable parts <code>[i] → [j]</code>, enable <strong>Transform from copy</strong> to keep the original equation on screen, and tune <code>path_arc</code>, <code>path_func</code>, <code>key_map</code>, <code>run_time</code>, and <code>rate_func</code>.</li>
         <li><strong>Keyframe Animator &amp; Cubic-Bezier Spline Editor:</strong> animate position, scale, rotation, color, and opacity at any playhead time, and design custom easing curves (with overshoot support and draggable <code>P1</code>/<code>P2</code> handles) that generate reusable Python <code>rate_func</code> functions.</li>
       </ul>
       <div class="doc-example" data-example-id="example:visual-mode-workflow"></div>
+
+      <h2>6. Making Your Own Classes Editor-Aware</h2>
+      <p>Your project's classes join the shelf on their own. To give them the same inspector as ManimGL's, describe their parameters with the hints in <code>manimlib.typing</code> (all of them are in the <strong>API Reference</strong>, category <em>Editor Typing &amp; Hints</em>). They are only annotations: the class runs exactly the same on desktop.</p>
+      <table>
+        <thead><tr><th>Hint</th><th>What the editor does</th></tr></thead>
+        <tbody>
+          <tr><td><code>ManimColor</code>, <code>Point3D</code>, <code>Angle</code>, <code>FontName</code>, <code>RateFunction</code>, <code>CompilableText</code>…</td><td>Type aliases that pick the control: swatches, direction picker, angle slider, font picker, rate-function dropdown, validated source box</td></tr>
+          <tr><td><code>PositiveFloat</code>, <code>UnsignedFloat</code>, <code>PositiveInt</code>, <code>Opacity</code></td><td>Numbers with bounds, rejected live when out of range</td></tr>
+          <tr><td><code>Annotated[float, Range(0, 2, 0.05)]</code></td><td>The slider's span and step (<code>strict=True</code> also forbids typing beyond it)</td></tr>
+          <tr><td><code>Bounds(lower=0, exclusive=True)</code></td><td>Hard limits apart from the slider</td></tr>
+          <tr><td><code>OneOf("size")</code></td><td>Parameters that cannot be set together, flagged when two are</td></tr>
+          <tr><td><code>Kwargs(Target, exclude=(...))</code></td><td>A config dict shown as <code>Target</code>'s own arguments (as <code>AxisConfig</code> does for <code>NumberLine</code>)</td></tr>
+          <tr><td><code>Example('"text"')</code>, <code>Label("…")</code>, <code>Hidden</code></td><td>What a required argument is filled with when dropped, the name shown, or leaving it out</td></tr>
+          <tr><td><code>@editor_method(category=...)</code></td><td>Lists a method on the <strong>Methods</strong> card, to apply or animate</td></tr>
+          <tr><td><code>@init_redirect("Owner.method")</code></td><td>Declares another way of building the class (as <code>ax.get_graph</code> builds a <code>FunctionGraph</code>, or <code>VideoMobject.from_scene</code> a <code>VideoMobject</code>) for the <strong>Construction</strong> selector</td></tr>
+          <tr><td><code>editor_thumbnail = '&lt;svg viewBox="0 0 24 24"&gt;…&lt;/svg&gt;'</code></td><td>The class's thumbnail on the shelf (a class without one is drawn from itself the first time it is shown)</td></tr>
+        </tbody>
+      </table>
+      <div class="doc-example" data-example-id="example:visual-mode-editor-aware"></div>
     `,
   },
   {
@@ -336,6 +392,16 @@ print(f"mean = {data.mean():.3f}, std = {data.std():.3f}")</code></pre>
 
       <h2>Example: Geometry, <code>VGroup</code>, <code>Brace</code> and <code>SurroundingRectangle</code></h2>
       <div class="doc-example" data-example-id="example:mobjects-layout-geometry"></div>
+
+      <h2>Paths, Marks and Bubbles</h2>
+      <ul>
+        <li><code>PenPath(nodes, closed=False)</code>: a Bézier path described as a pen tool draws it. Each node is an anchor <code>(x, y)</code> for a corner, or <code>((x, y), handle_in, handle_out)</code> for a smooth point (<code>None</code> keeps a side straight). Visual Mode's pen tool writes these for you.</li>
+        <li><code>Checkmark()</code> and <code>Exmark()</code>: filled vector glyphs (green and red by default), sized by <code>height</code>, with no LaTeX needed.</li>
+        <li><code>SpeechBubble</code> and <code>ThoughtBubble</code>: their bodies are drawn as vector shapes, with no SVG files needed.</li>
+      </ul>
+      <pre><code class="lang-python">path = PenPath([(-2, -1), ((0, 1.5), (-1, 1.5), (1, 1.5)), (2, -1)], closed=True)
+path.set_fill(BLUE, 0.5)
+marks = VGroup(Checkmark(height=0.6), Exmark(height=0.6)).arrange(RIGHT)</code></pre>
 
       <h2>Boolean Operations on 2D Shapes</h2>
       <p>Combine any pair of closed <code>VMobject</code>s using <code>Union</code>, <code>Intersection</code>, <code>Difference</code> and <code>Exclusion</code>:</p>
@@ -383,6 +449,7 @@ print(f"mean = {data.mean():.3f}, std = {data.std():.3f}")</code></pre>
         <li><code>axes.get_graph(func, x_range=..., color=...)</code> plots smooth adaptive functions.</li>
         <li><code>axes.get_area_under_graph(...)</code> and <code>axes.get_riemann_rectangles(...)</code> visualize integrals.</li>
         <li><code>axes.add_coordinate_labels()</code> adds numeric labels to the axes.</li>
+        <li>Style the axes with <code>axis_config</code> (both axes), <code>x_axis_config</code> and <code>y_axis_config</code> (one each). They take <code>NumberLine</code>'s arguments (<code>color</code>, <code>stroke_width</code>, <code>include_tip</code>, <code>tick_size</code>…). Example: <code>Axes(axis_config=dict(color=GREY_B), y_axis_config=dict(include_tip=False))</code>. <code>NumberPlane</code>'s grid lines take <code>background_line_style=dict(stroke_color=..., stroke_width=...)</code>.</li>
       </ul>
       <div class="doc-example" data-example-id="example:coords-axes-graphs"></div>
 
@@ -425,6 +492,14 @@ print(f"mean = {data.mean():.3f}, std = {data.std():.3f}")</code></pre>
       <h2><code>VideoMobject</code> and Nested Scenes (<code>from_scene</code>)</h2>
       <p><code>VideoMobject("clip.mp4")</code> plays videos directly in the scene with speed and audio control. In addition, <code>VideoMobject.from_scene(OtherScene)</code> lets you embed a complete ManimGL scene (even an interactive one) as an object inside another scene:</p>
       <div class="doc-example" data-example-id="example:media-video-from-scene"></div>
+      <h3>Several scenes at once</h3>
+      <p>A file can embed as many of its other scenes as it likes, and each plays on its own clock, in step with the scene that holds them:</p>
+      <ul>
+        <li><code>loop=True</code> replays a scene when it ends; otherwise it holds its last frame. <code>playback_speed</code> plays it faster, slower or (with a negative value) backwards. <code>auto_play=False</code> starts it paused.</li>
+        <li>On the timeline, seeking or stepping through the past rewinds each embedded scene with it, and playing on resumes them from there.</li>
+        <li>In Visual Mode each one is a <code>VideoMobject</code> built with <em>Play a scene</em>, and its <code>scene</code> parameter is a dropdown of the file's other scenes.</li>
+      </ul>
+      <div class="doc-example" data-example-id="example:media-from-several-scenes"></div>
     `,
   },
   {
@@ -595,7 +670,7 @@ print(f"mean = {data.mean():.3f}, std = {data.std():.3f}")</code></pre>
           <tr><td><strong>Audio, SFX and Whisper</strong></td><td>Basic <code>add_sound</code> on export</td><td><code>Sound</code> (synthesis and DSP), <code>SoundClip</code>, <code>register_sfx</code>/<code>add_sfx</code> library, live mixing and playback, transcription with <code>faster-whisper</code> (<code>Transcript</code>, <code>wait_for_word</code>) and <code>Subtitles</code></td></tr>
           <tr><td><strong>Timeline and Production</strong></td><td>Linear playback</td><td><strong>Navigable timeline</strong> (<code>p</code>, chapters, range export, erase future), interactive recording (<code>Shift+R/M/O</code>), <code>SceneTask</code>, performance overlay (<code>Shift+P</code>), <code>PresentationScene</code>, 2D/3D picking, incremental rendering, quality profiles, GPU encoding, <strong>vertical aspect/safe-zone presets</strong> (<code>--aspect</code>, <code>--safe_zones</code>, <code>Shift+G</code>) and <strong>in-browser video/PNG export</strong></td></tr>
           <tr><td><strong>Physics, Reactive, Layouts &amp; Manim CSS</strong></td><td>Manual positioning &amp; 2-color fills</td><td><strong>Spring physics</strong> (<code>SpringTracker</code>, <code>SpringAnimation</code>, <code>CameraShake</code>), <strong>Reactive State</strong> (<code>State</code>, <code>Computed</code>, <code>Effect</code>, <code>ReactiveStore</code>), <strong>Declarative Layouts</strong> (<code>HStack</code>, <code>VStack</code>, <code>ZStack</code>, <code>FlexBox</code>, <code>Grid</code>, <code>Card</code>), <strong>Manim CSS</strong> (W3C selectors, <code>var()</code>, <code>calc()</code>, <code>@media</code>), <strong>GPU WGSL ShaderFill</strong> gradients/images with interpolation, Rust SVG gradients/patterns, and <strong>Cinematic VFX</strong> (<code>ColorGrading</code>, <code>AnamorphicLensFlare</code>, <code>Halation</code>, <code>Letterbox</code>)</td></tr>
-          <tr><td><strong>Visual Mode</strong></td><td>Code-only workflow</td><td>Built-in <strong>lossless AST Visual Mode</strong>: drag-and-drop shapes &amp; axis-bound graphs, live WebGPU gizmo (move/scale/3D rotate), deep submobject selection, multi-track timeline (<code>self.add/remove(..., at=t)</code>, <code>play_background</code>), live-validated Typst/Pango/Code editor, Axes/NumberLine custom numbers, <strong>Typst → Typst Equation Morph</strong>, <strong>Keyframe Animator</strong>, and <strong>Cubic-Bezier Spline</strong> <code>rate_func</code> editor</td></tr>
+          <tr><td><strong>Visual Mode</strong></td><td>Code-only workflow</td><td>Built-in <strong>lossless AST Visual Mode</strong>: drag-and-drop shelf with thumbnails, animations &amp; VFX dropped onto the object they apply to (transformations pick their target with a click), a <strong>typed live-preview inspector</strong> (parameters, configs like <code>axis_config</code>, construction alternatives, inherited methods) driven by <code>manimlib.typing</code> hints your own classes can use, an Illustrator-like <strong>pen tool</strong> (<code>PenPath</code>), axis-bound graphs, live WebGPU gizmo (move/scale/3D rotate), deep submobject selection, multi-track timeline (<code>self.add/remove(..., at=t)</code>, <code>play_background</code>), live-validated Typst/Pango/Code editor, Axes/NumberLine custom numbers, <strong>Typst → Typst Equation Morph</strong>, <strong>Keyframe Animator</strong>, and <strong>Cubic-Bezier Spline</strong> <code>rate_func</code> editor</td></tr>
         </tbody>
       </table>
     `,

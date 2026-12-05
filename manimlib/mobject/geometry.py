@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = '2D Geometry'
+
 import math
 
 import numpy as np
@@ -27,10 +30,15 @@ from manimlib.utils.space_ops import normalize
 from manimlib.utils.space_ops import rotate_vector
 from manimlib.utils.space_ops import rotation_matrix_transpose
 from manimlib.utils.space_ops import rotation_between_vectors
+from manimlib.typing import UnsignedFloat
 
 from typing import TYPE_CHECKING
+from manimlib.typing import PositiveFloat, PositiveInt
 
 if TYPE_CHECKING:
+    from manimlib.typing import Annotated, Bounds, Example, Proportion, Range, Widget
+    from manimlib.typing import PathNode, Sequence
+    from manimlib.typing import Angle, Opacity, StrokeWidth
     from typing import Iterable, Optional, Tuple
     from manimlib.typing import ManimColor, Vect3, Vect3Array, Self
 
@@ -201,6 +209,12 @@ class TipableVMobject(VMobject):
         start, end = self.get_start_and_end()
         return get_norm(start - end)
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '</svg>'
+    )
+
 
 class Arc(TipableVMobject):
     '''
@@ -226,10 +240,10 @@ class Arc(TipableVMobject):
 
     def __init__(
         self,
-        start_angle: float = 0,
-        angle: float = TAU / 4,
-        radius: float = 1.0,
-        n_components: Optional[int] = None,
+        start_angle: Angle = 0,
+        angle: Angle = TAU / 4,
+        radius: PositiveFloat = 1.0,
+        n_components: PositiveInt | None = None,
         arc_center: Vect3 = ORIGIN,
         **kwargs
     ):
@@ -271,6 +285,12 @@ class Arc(TipableVMobject):
         self.shift(point - self.get_arc_center())
         return self
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M22.0 22.0Q22.0 18.0 20.5 14.3Q19.0 10.7 16.1 7.9Q13.3 5.0 9.7 3.5Q6.0 2.0 2.0 2.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class ArcBetweenPoints(Arc):
     '''
@@ -295,15 +315,21 @@ class ArcBetweenPoints(Arc):
 
     def __init__(
         self,
-        start: Vect3,
-        end: Vect3,
-        angle: float = TAU / 4,
+        start: Annotated[Vect3, Example('LEFT * 2')],
+        end: Annotated[Vect3, Example('RIGHT * 2')],
+        angle: Angle = TAU / 4,
         **kwargs
     ):
         super().__init__(angle=angle, **kwargs)
         if angle == 0:
             self.set_points_as_corners([LEFT, RIGHT])
         self.put_start_and_end_on(start, end)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M2.0 9.9Q4.0 11.9 6.6 13.0Q9.2 14.1 12.0 14.1Q14.8 14.1 17.4 13.0Q20.0 11.9 22.0 9.9" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class CurvedArrow(ArcBetweenPoints):
@@ -329,12 +355,19 @@ class CurvedArrow(ArcBetweenPoints):
 
     def __init__(
         self,
-        start_point: Vect3,
-        end_point: Vect3,
+        start_point: Annotated[Vect3, Example('LEFT * 2')],
+        end_point: Annotated[Vect3, Example('RIGHT * 2')],
         **kwargs
     ):
         super().__init__(start_point, end_point, **kwargs)
         self.add_tip()
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M2.0 9.7Q3.7 11.6 6.1 12.8Q8.5 14.0 11.1 14.2Q13.8 14.3 16.3 13.5Q18.8 12.6 20.8 10.9" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M22.0 9.7Q21.1 10.0 20.1 10.3Q20.8 10.9 21.4 11.5Q21.7 10.6 22.0 9.7Z" fill="#DDDDDD" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class CurvedDoubleArrow(CurvedArrow):
@@ -360,12 +393,20 @@ class CurvedDoubleArrow(CurvedArrow):
 
     def __init__(
         self,
-        start_point: Vect3,
-        end_point: Vect3,
+        start_point: Annotated[Vect3, Example('LEFT * 2')],
+        end_point: Annotated[Vect3, Example('RIGHT * 2')],
         **kwargs
     ):
         super().__init__(start_point, end_point, **kwargs)
         self.add_tip(at_start=True)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M3.1 11.7Q5.0 13.3 7.4 14.1Q9.8 14.9 12.3 14.7Q14.8 14.6 17.1 13.4Q19.3 12.3 21.0 10.4" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M22.0 9.1Q21.2 9.5 20.3 9.9Q21.0 10.4 21.7 10.9Q21.8 10.0 22.0 9.1Z" fill="#DDDDDD" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M2.0 10.4Q2.2 11.3 2.5 12.2Q3.1 11.7 3.7 11.1Q2.9 10.8 2.0 10.4Z" fill="#DDDDDD" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class Circle(Arc):
@@ -388,7 +429,7 @@ class Circle(Arc):
 
     def __init__(
         self,
-        start_angle: float = 0,
+        start_angle: Angle = 0,
         stroke_color: ManimColor = RED,
         color: Optional[ManimColor] = None,
         **kwargs
@@ -422,6 +463,12 @@ class Circle(Arc):
     def get_radius(self) -> float:
         return get_norm(self.get_start() - self.get_center())
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M22.0 12.0Q22.0 10.0 21.2 8.2Q20.5 6.3 19.1 4.9Q17.7 3.5 15.8 2.8Q14.0 2.0 12.0 2.0Q10.0 2.0 8.2 2.8Q6.3 3.5 4.9 4.9Q3.5 6.3 2.8 8.2Q2.0 10.0 2.0 12.0Q2.0 14.0 2.8 15.8Q3.5 17.7 4.9 19.1Q6.3 20.5 8.2 21.2Q10.0 22.0 12.0 22.0Q14.0 22.0 15.8 21.2Q17.7 20.5 19.1 19.1Q20.5 17.7 21.2 15.8Q22.0 14.0 22.0 12.0Z" fill="none" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class Dot(Circle):
     '''
@@ -442,10 +489,10 @@ class Dot(Circle):
     def __init__(
         self,
         point: Vect3 = ORIGIN,
-        radius: float = DEFAULT_DOT_RADIUS,
+        radius: PositiveFloat = DEFAULT_DOT_RADIUS,
         stroke_color: ManimColor = BLACK,
-        stroke_width: float = 0.0,
-        fill_opacity: float = 1.0,
+        stroke_width: StrokeWidth = 0.0,
+        fill_opacity: Opacity = 1.0,
         fill_color: ManimColor = DEFAULT_MOBJECT_COLOR,
         color: Optional[ManimColor] = None,
         **kwargs
@@ -460,6 +507,12 @@ class Dot(Circle):
             color=color,
             **kwargs
         )
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M22.0 12.0Q22.0 10.0 21.2 8.2Q20.5 6.3 19.1 4.9Q17.7 3.5 15.8 2.8Q14.0 2.0 12.0 2.0Q10.0 2.0 8.2 2.8Q6.3 3.5 4.9 4.9Q3.5 6.3 2.8 8.2Q2.0 10.0 2.0 12.0Q2.0 14.0 2.8 15.8Q3.5 17.7 4.9 19.1Q6.3 20.5 8.2 21.2Q10.0 22.0 12.0 22.0Q14.0 22.0 15.8 21.2Q17.7 20.5 19.1 19.1Q20.5 17.7 21.2 15.8Q22.0 14.0 22.0 12.0Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class SmallDot(Dot):
@@ -481,10 +534,16 @@ class SmallDot(Dot):
     def __init__(
         self,
         point: Vect3 = ORIGIN,
-        radius: float = DEFAULT_SMALL_DOT_RADIUS,
+        radius: PositiveFloat = DEFAULT_SMALL_DOT_RADIUS,
         **kwargs
     ):
         super().__init__(point, radius=radius, **kwargs)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M22.0 12.0Q22.0 10.0 21.2 8.2Q20.5 6.3 19.1 4.9Q17.7 3.5 15.8 2.8Q14.0 2.0 12.0 2.0Q10.0 2.0 8.2 2.8Q6.3 3.5 4.9 4.9Q3.5 6.3 2.8 8.2Q2.0 10.0 2.0 12.0Q2.0 14.0 2.8 15.8Q3.5 17.7 4.9 19.1Q6.3 20.5 8.2 21.2Q10.0 22.0 12.0 22.0Q14.0 22.0 15.8 21.2Q17.7 20.5 19.1 19.1Q20.5 17.7 21.2 15.8Q22.0 14.0 22.0 12.0Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class Ellipse(Circle):
@@ -509,13 +568,19 @@ class Ellipse(Circle):
 
     def __init__(
         self,
-        width: float = 2.0,
-        height: float = 1.0,
+        width: PositiveFloat = 2.0,
+        height: PositiveFloat = 1.0,
         **kwargs
     ):
         super().__init__(**kwargs)
         self.set_width(width, stretch=True)
         self.set_height(height, stretch=True)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M22.0 12.0Q22.0 11.0 21.2 10.1Q20.5 9.2 19.1 8.5Q17.7 7.8 15.8 7.4Q14.0 7.0 12.0 7.0Q10.0 7.0 8.2 7.4Q6.3 7.8 4.9 8.5Q3.5 9.2 2.8 10.1Q2.0 11.0 2.0 12.0Q2.0 13.0 2.8 13.9Q3.5 14.8 4.9 15.5Q6.3 16.2 8.2 16.6Q10.0 17.0 12.0 17.0Q14.0 17.0 15.8 16.6Q17.7 16.2 19.1 15.5Q20.5 14.8 21.2 13.9Q22.0 13.0 22.0 12.0Z" fill="none" stroke="#FC6255" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class AnnularSector(VMobject):
@@ -543,14 +608,14 @@ class AnnularSector(VMobject):
 
     def __init__(
         self,
-        angle: float = TAU / 4,
-        start_angle: float = 0.0,
-        inner_radius: float = 1.0,
-        outer_radius: float = 2.0,
+        angle: Angle = TAU / 4,
+        start_angle: Angle = 0.0,
+        inner_radius: UnsignedFloat = 1.0,
+        outer_radius: UnsignedFloat = 2.0,
         arc_center: Vect3 = ORIGIN,
         fill_color: ManimColor = DEFAULT_LIGHT_COLOR,
-        fill_opacity: float = 1.0,
-        stroke_width: float = 0.0,
+        fill_opacity: Opacity = 1.0,
+        stroke_width: StrokeWidth = 0.0,
         **kwargs,
     ):
         super().__init__(
@@ -574,6 +639,12 @@ class AnnularSector(VMobject):
         self.add_line_to(outer_arc.get_points()[0])
         self.add_subpath(outer_arc.get_points())
         self.add_line_to(inner_arc.get_points()[-1])
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M2.0 12.0Q4.0 12.0 5.8 12.8Q7.7 13.5 9.1 14.9Q10.5 16.3 11.2 18.2Q12.0 20.0 12.0 22.0Q17.0 22.0 22.0 22.0Q22.0 18.0 20.5 14.3Q19.0 10.7 16.1 7.9Q13.3 5.0 9.7 3.5Q6.0 2.0 2.0 2.0Q2.0 7.0 2.0 12.0Z" fill="#BBBBBB" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class Sector(AnnularSector):
@@ -600,8 +671,8 @@ class Sector(AnnularSector):
 
     def __init__(
         self,
-        angle: float = TAU / 4,
-        radius: float = 1.0,
+        angle: Angle = TAU / 4,
+        radius: PositiveFloat = 1.0,
         **kwargs
     ):
         super().__init__(
@@ -610,6 +681,12 @@ class Sector(AnnularSector):
             outer_radius=radius,
             **kwargs
         )
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M2.0 22.0Q2.0 22.0 2.0 22.0Q2.0 22.0 2.0 22.0Q2.0 22.0 2.0 22.0Q2.0 22.0 2.0 22.0Q12.0 22.0 22.0 22.0Q22.0 18.0 20.5 14.3Q19.0 10.7 16.1 7.9Q13.3 5.0 9.7 3.5Q6.0 2.0 2.0 2.0Q2.0 12.0 2.0 22.0Z" fill="#BBBBBB" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class Annulus(VMobject):
@@ -634,10 +711,10 @@ class Annulus(VMobject):
 
     def __init__(
         self,
-        inner_radius: float = 1.0,
-        outer_radius: float = 2.0,
-        fill_opacity: float = 1.0,
-        stroke_width: float = 0.0,
+        inner_radius: UnsignedFloat = 1.0,
+        outer_radius: UnsignedFloat = 2.0,
+        fill_opacity: Opacity = 1.0,
+        stroke_width: StrokeWidth = 0.0,
         fill_color: ManimColor = DEFAULT_LIGHT_COLOR,
         center: Vect3 = ORIGIN,
         **kwargs,
@@ -655,6 +732,12 @@ class Annulus(VMobject):
         self.add_subpath(outer_path)
         self.add_subpath(inner_path)
         self.shift(center)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M22.0 12.0Q22.0 7.9 19.1 4.9Q16.1 2.0 12.0 2.0Q7.9 2.0 4.9 4.9Q2.0 7.9 2.0 12.0Q2.0 16.1 4.9 19.1Q7.9 22.0 12.0 22.0Q16.1 22.0 19.1 19.1Q22.0 16.1 22.0 12.0ZM17.0 12.0Q17.0 14.1 15.5 15.5Q14.1 17.0 12.0 17.0Q9.9 17.0 8.5 15.5Q7.0 14.1 7.0 12.0Q7.0 9.9 8.5 8.5Q9.9 7.0 12.0 7.0Q14.1 7.0 15.5 8.5Q17.0 9.9 17.0 12.0Z" fill="#BBBBBB" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class Line(TipableVMobject):
@@ -680,7 +763,7 @@ class Line(TipableVMobject):
         start: Vect3 | Mobject = LEFT,
         end: Vect3 | Mobject = RIGHT,
         buff: float = 0.0,
-        path_arc: float = 0.0,
+        path_arc: Angle = 0.0,
         color: Optional[ManimColor] = None,
         **kwargs
     ):
@@ -807,7 +890,7 @@ class Line(TipableVMobject):
         )
         return self
 
-    def set_length(self, length: float, **kwargs):
+    def set_length(self, length: UnsignedFloat, **kwargs):
         self.scale(length / self.get_length(), **kwargs)
         return self
 
@@ -826,6 +909,12 @@ class Line(TipableVMobject):
         mat = rotation_between_vectors(normal, trg_normal)
         self.apply_matrix(mat, about_point=self.get_start())
         return self
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M2.0 12.0Q12.0 12.0 22.0 12.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 class DashedLine(Line):
     '''
@@ -851,8 +940,8 @@ class DashedLine(Line):
         self,
         start: Vect3 = LEFT,
         end: Vect3 = RIGHT,
-        dash_length: float = DEFAULT_DASH_LENGTH,
-        positive_space_ratio: float = 0.5,
+        dash_length: UnsignedFloat = DEFAULT_DASH_LENGTH,
+        positive_space_ratio: PositiveFloat = 0.5,
         **kwargs
     ):
         super().__init__(start, end, **kwargs)
@@ -866,7 +955,7 @@ class DashedLine(Line):
         self.clear_points()
         self.add(*dashes)
 
-    def calculate_num_dashes(self, dash_length: float, positive_space_ratio: float) -> int:
+    def calculate_num_dashes(self, dash_length: UnsignedFloat, positive_space_ratio: float) -> int:
         try:
             full_length = dash_length / positive_space_ratio
             return int(np.ceil(self.get_length() / full_length))
@@ -894,6 +983,31 @@ class DashedLine(Line):
     def get_last_handle(self) -> Vect3:
         return self.submobjects[-1].get_points()[-2]
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M2.0 12.0Q2.3 12.0 2.5 12.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M3.0 12.0Q3.3 12.0 3.5 12.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M4.1 12.0Q4.3 12.0 4.6 12.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M5.1 12.0Q5.3 12.0 5.6 12.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M6.1 12.0Q6.4 12.0 6.6 12.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M7.1 12.0Q7.4 12.0 7.6 12.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M8.2 12.0Q8.4 12.0 8.7 12.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M9.2 12.0Q9.4 12.0 9.7 12.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M10.2 12.0Q10.5 12.0 10.7 12.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M11.2 12.0Q11.5 12.0 11.7 12.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M12.3 12.0Q12.5 12.0 12.8 12.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M13.3 12.0Q13.5 12.0 13.8 12.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M14.3 12.0Q14.6 12.0 14.8 12.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M15.3 12.0Q15.6 12.0 15.8 12.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M16.4 12.0Q16.6 12.0 16.9 12.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M17.4 12.0Q17.6 12.0 17.9 12.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M18.4 12.0Q18.7 12.0 18.9 12.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M19.4 12.0Q19.7 12.0 19.9 12.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M20.5 12.0Q20.7 12.0 21.0 12.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M21.5 12.0Q21.7 12.0 22.0 12.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class TangentLine(Line):
     '''
@@ -919,8 +1033,8 @@ class TangentLine(Line):
     def __init__(
         self,
         vmob: VMobject,
-        alpha: float,
-        length: float = 2,
+        alpha: Annotated[Proportion, Example('0.5')],
+        length: PositiveFloat = 2,
         d_alpha: float = 1e-6,
         **kwargs
     ):
@@ -928,6 +1042,12 @@ class TangentLine(Line):
         a2 = clip(alpha + d_alpha, 0, 1)
         super().__init__(vmob.pfp(a1), vmob.pfp(a2), **kwargs)
         self.scale(length / self.get_length())
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M12.0 2.0Q12.0 12.0 12.0 22.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class Elbow(VMobject):
@@ -949,8 +1069,8 @@ class Elbow(VMobject):
 
     def __init__(
         self,
-        width: float = 0.2,
-        angle: float = 0,
+        width: PositiveFloat = 0.2,
+        angle: Angle = 0,
         **kwargs
     ):
         super().__init__(**kwargs)
@@ -958,17 +1078,24 @@ class Elbow(VMobject):
         self.set_width(width, about_point=ORIGIN)
         self.rotate(angle, about_point=ORIGIN)
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M2.0 2.0Q12.0 2.0 22.0 2.0Q22.0 12.0 22.0 22.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class StrokeArrow(Line):
     def __init__(
         self,
-        start: Vect3 | Mobject,
-        end: Vect3 | Mobject,
+        start: Annotated[Vect3 | Mobject, Example('LEFT * 2')],
+        end: Annotated[Vect3 | Mobject, Example('RIGHT * 2')],
         stroke_color: ManimColor = DEFAULT_LIGHT_COLOR,
-        stroke_width: float = 5,
+        stroke_width: StrokeWidth = 5,
         buff: float = 0.25,
         tip_width_ratio: float = 5,
-        tip_len_to_width: float = 0.0075,
+        tip_len_to_width: UnsignedFloat = 0.0075,
+        color: ManimColor | None = None,
         max_tip_length_to_length_ratio: float = 0.3,
         max_width_to_length_ratio: float = 8.0,
         **kwargs,
@@ -1052,6 +1179,12 @@ class StrokeArrow(Line):
             self.reset_tip()
         return self
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M2.0 12.0Q11.5 12.0 20.9 12.0Q20.9 12.0 20.9 12.0Q21.5 12.0 22.0 12.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class Arrow(Line):
     '''
@@ -1102,15 +1235,15 @@ class Arrow(Line):
         start: Vect3 | Mobject = LEFT,
         end: Vect3 | Mobject = LEFT,
         buff: float = MED_SMALL_BUFF,
-        path_arc: float = 0,
+        path_arc: Angle = 0,
         fill_color: ManimColor = DEFAULT_LIGHT_COLOR,
-        fill_opacity: float = 1.0,
-        stroke_width: float = 0.0,
-        thickness: float = 3.0,
-        tip_width_ratio: float = 5,
-        tip_angle: float = PI / 3,
-        max_tip_length_to_length_ratio: float = 0.5,
-        max_width_to_length_ratio: float = 0.1,
+        fill_opacity: Opacity = 1.0,
+        stroke_width: StrokeWidth = 0.0,
+        thickness: PositiveFloat = 3.0,
+        tip_width_ratio: PositiveFloat = 5,
+        tip_angle: Angle = PI / 3,
+        max_tip_length_to_length_ratio: PositiveFloat = 0.5,
+        max_width_to_length_ratio: PositiveFloat = 0.1,
         **kwargs,
     ):
         self.thickness = thickness
@@ -1227,10 +1360,16 @@ class Arrow(Line):
         self.reset_points_around_ends()
         return self
 
-    def set_thickness(self, thickness: float) -> Self:
+    def set_thickness(self, thickness: UnsignedFloat) -> Self:
         self.thickness = thickness
         self.reset_points_around_ends()
         return self
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M20.7 14.0Q12.0 14.0 3.3 14.0Q3.3 18.0 3.3 22.0Q12.0 17.0 20.7 12.0Q12.0 7.0 3.3 2.0Q3.3 6.0 3.3 10.0Q12.0 10.0 20.7 10.0Q20.7 12.0 20.7 14.0Z" fill="#BBBBBB" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class Vector(Arrow):
@@ -1257,6 +1396,12 @@ class Vector(Arrow):
         if len(direction) == 2:
             direction = np.hstack([direction, 0])
         super().__init__(ORIGIN, direction, buff=buff, **kwargs)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M2.0 12.5Q10.1 12.5 18.1 12.5Q18.1 13.4 18.1 14.2Q20.1 13.1 22.0 12.0Q20.1 10.9 18.1 9.8Q18.1 10.7 18.1 11.5Q10.1 11.5 2.0 11.5Q2.0 12.0 2.0 12.5Z" fill="#BBBBBB" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class CubicBezier(VMobject):
@@ -1289,14 +1434,20 @@ class CubicBezier(VMobject):
 
     def __init__(
         self,
-        a0: Vect3,
-        h0: Vect3,
-        h1: Vect3,
-        a1: Vect3,
+        a0: Annotated[Vect3, Example('LEFT * 2')],
+        h0: Annotated[Vect3, Example('LEFT + UP * 2')],
+        h1: Annotated[Vect3, Example('RIGHT + DOWN * 2')],
+        a1: Annotated[Vect3, Example('RIGHT * 2')],
         **kwargs
     ):
         super().__init__(**kwargs)
         self.add_cubic_bezier_curve(a0, h0, h1, a1)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M2.0 12.0Q4.5 7.0 12.0 12.0Q19.5 17.0 22.0 12.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class Polygon(VMobject):
@@ -1316,7 +1467,7 @@ class Polygon(VMobject):
 
     def __init__(
         self,
-        *vertices: Vect3,
+        *vertices: Annotated[Vect3, Example('[-1, -1, 0], [1, -1, 0], [0, 1.2, 0]')],
         color: Optional[ManimColor] = None,
         **kwargs
     ):
@@ -1363,15 +1514,98 @@ class Polygon(VMobject):
             self.add_line_to(arc2.get_start())
         return self
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M2.9 22.0Q12.0 22.0 21.1 22.0Q16.5 12.0 12.0 2.0Q7.5 12.0 2.9 22.0Z" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class Polyline(VMobject):
     def __init__(
         self,
-        *vertices: Vect3,
+        *vertices: Annotated[Vect3, Example('[-2, -1, 0], [0, 1, 0], [2, -1, 0]')],
         **kwargs
     ):
         super().__init__(**kwargs)
         self.set_points_as_corners(vertices)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M2.0 17.0Q7.0 12.0 12.0 7.0Q17.0 12.0 22.0 17.0" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
+
+class PenPath(VMobject):
+    """
+    A path given as an illustration program's pen tool draws one, and as the Visual Editor's
+    pen tool writes it: anchors in order, each a corner, or with the handles of the curves
+    meeting there.
+
+        PenPath([(-2, -1), ((0, 1), (-1, 1), (1, 1)), (2, -1)], closed=True)
+
+    A node is an anchor alone, (x, y) or (x, y, z), or (anchor, handle_in, handle_out): the
+    curve arriving at the anchor leaves handle_in for it, the one leaving it heads to
+    handle_out. A handle of None keeps that side straight. With `closed` the last anchor
+    joins back to the first.
+    """
+    def __init__(
+        self,
+        nodes: Annotated[Sequence[PathNode], Widget("path_nodes"),
+                         Example("[(-2, -1), ((0, 1.5), (-1, 1.5), (1, 1.5)), (2, -1)]")],
+        closed: bool = False,
+        **kwargs
+    ):
+        super().__init__(**kwargs)
+        self.nodes = [self.parse_node(node) for node in nodes]
+        self.closed = closed
+        self.set_nodes(self.nodes, closed)
+
+    @staticmethod
+    def parse_node(node: PathNode) -> tuple[np.ndarray, np.ndarray | None, np.ndarray | None]:
+        def point(p) -> np.ndarray | None:
+            if p is None:
+                return None
+            arr = np.zeros(3)
+            values = np.asarray(p, dtype=float).flatten()
+            arr[:min(3, len(values))] = values[:3]
+            return arr
+
+        if len(node) == 3 and not all(isinstance(v, (int, float, np.number)) for v in node):
+            anchor, handle_in, handle_out = node
+            return point(anchor), point(handle_in), point(handle_out)
+        return point(node), None, None
+
+    def set_nodes(self, nodes: Sequence, closed: bool = False) -> Self:
+        """Draws the path through `nodes`, given as PenPath takes them or parsed."""
+        parsed = [n if isinstance(n, tuple) and len(n) == 3 and isinstance(n[0], np.ndarray)
+                  else self.parse_node(n) for n in nodes]
+        self.clear_points()
+        if not parsed:
+            return self
+        self.start_new_path(parsed[0][0])
+        pairs = list(zip(parsed, parsed[1:]))
+        if closed and len(parsed) > 1:
+            pairs.append((parsed[-1], parsed[0]))
+        for (a, _, a_out), (b, b_in, _) in pairs:
+            if a_out is None and b_in is None:
+                self.add_line_to(b)
+            else:
+                self.add_cubic_bezier_curve_to(
+                    a if a_out is None else a_out,
+                    b if b_in is None else b_in,
+                    b,
+                )
+        if closed:
+            self.close_path()
+        return self
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M2.0 18.2Q3.6 15.1 5.1 12.0Q8.9 5.8 12.0 5.8Q15.1 5.8 18.9 12.0Q20.4 15.1 22.0 18.2" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class RegularPolygon(Polygon):
@@ -1393,9 +1627,9 @@ class RegularPolygon(Polygon):
 
     def __init__(
         self,
-        n: int = 6,
-        radius: float = 1.0,
-        start_angle: float | None = None,
+        n: Annotated[int, Bounds(3), Range(3, 24, 1)] = 6,
+        radius: PositiveFloat = 1.0,
+        start_angle: Angle | None = None,
         **kwargs
     ):
         # Defaults to 0 for odd, 90 for even
@@ -1404,6 +1638,12 @@ class RegularPolygon(Polygon):
         start_vect = rotate_vector(radius * RIGHT, start_angle)
         vertices = compass_directions(n, start_vect)
         super().__init__(*vertices, **kwargs)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M22.0 12.0Q19.5 7.7 17.0 3.3Q12.0 3.3 7.0 3.3Q4.5 7.7 2.0 12.0Q4.5 16.3 7.0 20.7Q12.0 20.7 17.0 20.7Q19.5 16.3 22.0 12.0Z" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class Triangle(RegularPolygon):
@@ -1424,16 +1664,22 @@ class Triangle(RegularPolygon):
     def __init__(self, **kwargs):
         super().__init__(n=3, **kwargs)
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M12.0 3.3Q7.0 12.0 2.0 20.7Q12.0 20.7 22.0 20.7Q17.0 12.0 12.0 3.3Z" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class ArrowTip(Triangle):
     def __init__(
         self,
-        angle: float = 0,
-        width: float = DEFAULT_ARROW_TIP_WIDTH,
-        length: float = DEFAULT_ARROW_TIP_LENGTH,
-        fill_opacity: float = 1.0,
+        angle: Angle = 0,
+        width: PositiveFloat = DEFAULT_ARROW_TIP_WIDTH,
+        length: PositiveFloat = DEFAULT_ARROW_TIP_LENGTH,
+        fill_opacity: Opacity = 1.0,
         fill_color: ManimColor = DEFAULT_MOBJECT_COLOR,
-        stroke_width: float = 0.0,
+        stroke_width: StrokeWidth = 0.0,
         tip_style: int = 0,  # triangle=0, inner_smooth=1, dot=2
         **kwargs
     ):
@@ -1470,6 +1716,12 @@ class ArrowTip(Triangle):
     def get_length(self) -> float:
         return get_norm(self.get_vector())
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M22.0 12.0Q12.0 7.0 2.0 2.0Q2.0 12.0 2.0 22.0Q12.0 17.0 22.0 12.0Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
 
 class Rectangle(Polygon):
     '''
@@ -1490,8 +1742,8 @@ class Rectangle(Polygon):
 
     def __init__(
         self,
-        width: float = 4.0,
-        height: float = 2.0,
+        width: PositiveFloat = 4.0,
+        height: PositiveFloat = 2.0,
         **kwargs
     ):
         super().__init__(UR, UL, DL, DR, **kwargs)
@@ -1503,6 +1755,12 @@ class Rectangle(Polygon):
         self.set_shape(*target_shape)
         self.move_to(mobject)
         return self
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M22.0 7.0Q12.0 7.0 2.0 7.0Q2.0 12.0 2.0 17.0Q12.0 17.0 22.0 17.0Q22.0 12.0 22.0 7.0Z" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class Square(Rectangle):
@@ -1520,8 +1778,14 @@ class Square(Rectangle):
         A Square object satisfying the specified parameters
     '''
 
-    def __init__(self, side_length: float = 2.0, **kwargs):
+    def __init__(self, side_length: PositiveFloat = 2.0, **kwargs):
         super().__init__(side_length, side_length, **kwargs)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M22.0 2.0Q12.0 2.0 2.0 2.0Q2.0 12.0 2.0 22.0Q12.0 22.0 22.0 22.0Q22.0 12.0 22.0 2.0Z" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 class RoundedRectangle(Rectangle):
@@ -1545,10 +1809,16 @@ class RoundedRectangle(Rectangle):
 
     def __init__(
         self,
-        width: float = 4.0,
-        height: float = 2.0,
-        corner_radius: float = 0.5,
+        width: PositiveFloat = 4.0,
+        height: PositiveFloat = 2.0,
+        corner_radius: UnsignedFloat = 0.5,
         **kwargs
     ):
         super().__init__(width, height, **kwargs)
         self.round_corners(corner_radius)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M22.0 9.5Q22.0 8.5 21.3 7.7Q20.5 7.0 19.5 7.0Q12.0 7.0 4.5 7.0Q3.5 7.0 2.7 7.7Q2.0 8.5 2.0 9.5Q2.0 12.0 2.0 14.5Q2.0 15.5 2.7 16.3Q3.5 17.0 4.5 17.0Q12.0 17.0 19.5 17.0Q20.5 17.0 21.3 16.3Q22.0 15.5 22.0 14.5Q22.0 12.0 22.0 9.5Z" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )

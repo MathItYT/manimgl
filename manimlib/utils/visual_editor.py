@@ -11,451 +11,190 @@ Code is always the single source of truth:
 from __future__ import annotations
 
 import ast
+import inspect
 import json
 import re
 from typing import Any
 
 
 # ---------------------------------------------------------------------------
-# Complete ManimGL Visual Editor Catalog (built from full manimlib/ audit)
+# What the Visual Editor offers, read from manimlib itself
 # ---------------------------------------------------------------------------
+#
+# No class or parameter is listed here: manimlib.utils.editor_signatures reads
+# every mobject, animation and VFX manimlib exports, their parameters from
+# their signatures and annotations (manimlib.typing), how else they are built
+# from init_redirect, and the methods they offer from editor_method.
 
-MANIM_COLOR_PALETTE: list[tuple[str, str]] = [
-    ("WHITE", "#FFFFFF"),
-    ("BLACK", "#000000"),
-    ("BLUE", "#58C4DD"),
-    ("BLUE_A", "#C7E9F1"),
-    ("BLUE_B", "#9CDCEB"),
-    ("BLUE_C", "#58C4DD"),
-    ("BLUE_D", "#29ABCA"),
-    ("BLUE_E", "#1C758A"),
-    ("TEAL", "#5CD0B3"),
-    ("TEAL_A", "#ACEAD7"),
-    ("TEAL_B", "#76DDC0"),
-    ("TEAL_D", "#55C1A7"),
-    ("TEAL_E", "#49A88F"),
-    ("GREEN", "#83C167"),
-    ("GREEN_A", "#C9E2AE"),
-    ("GREEN_B", "#A6CF8C"),
-    ("GREEN_D", "#77B05D"),
-    ("GREEN_E", "#699C52"),
-    ("YELLOW", "#FFFF00"),
-    ("YELLOW_A", "#FFF1B6"),
-    ("YELLOW_B", "#FFEA94"),
-    ("YELLOW_D", "#F4D345"),
-    ("YELLOW_E", "#E8C11C"),
-    ("GOLD", "#F0AC5F"),
-    ("GOLD_A", "#F7C797"),
-    ("GOLD_B", "#F9B775"),
-    ("GOLD_D", "#E1A158"),
-    ("GOLD_E", "#C78D46"),
-    ("RED", "#FC6255"),
-    ("RED_A", "#F7A1A3"),
-    ("RED_B", "#FF8080"),
-    ("RED_D", "#E65A4C"),
-    ("RED_E", "#CF5044"),
-    ("MAROON", "#C55F73"),
-    ("PURPLE", "#9A72AC"),
-    ("PURPLE_A", "#CAA3E8"),
-    ("PURPLE_B", "#B189C6"),
-    ("PURPLE_D", "#715582"),
-    ("PURPLE_E", "#644172"),
-    ("PINK", "#D147BD"),
-    ("LIGHT_PINK", "#DC75CD"),
-    ("ORANGE", "#FF862F"),
-    ("GREY", "#888888"),
-    ("GREY_A", "#DDDDDD"),
-    ("GREY_B", "#BBBBBB"),
-    ("GREY_D", "#444444"),
-    ("GREY_E", "#222222"),
-    ("GREEN_SCREEN", "#00FF00"),
-]
+class _LazyNames:
+    """Names of manimlib classes (a set, or a mapping to a category), read on first use."""
 
-DIRECTIONS: list[str] = [
-    "ORIGIN", "UP", "DOWN", "LEFT", "RIGHT",
-    "UL", "UR", "DL", "DR", "IN", "OUT",
-]
+    def __init__(self, build):
+        self._build = build
+        self._data = None
 
-RATE_FUNCTIONS: list[dict[str, Any]] = [
-    {"name": "smooth", "group": "Standard", "desc": "Smooth 5th-order Hermite ease-in-out"},
-    {"name": "linear", "group": "Standard", "desc": "Constant velocity"},
-    {"name": "rush_into", "group": "Standard", "desc": "Accelerates in"},
-    {"name": "rush_from", "group": "Standard", "desc": "Decelerates out"},
-    {"name": "slow_into", "group": "Standard", "desc": "Slow arrival"},
-    {"name": "double_smooth", "group": "Standard", "desc": "Double S-curve"},
-    {"name": "there_and_back", "group": "Standard", "desc": "0 -> 1 -> 0"},
-    {"name": "there_and_back_with_pause", "group": "Standard", "desc": "0 -> 1 (pause) -> 0"},
-    {"name": "running_start", "group": "Standard", "desc": "Anticipation pull-back"},
-    {"name": "overshoot", "group": "Standard", "desc": "Overshoots target"},
-    {"name": "wiggle", "group": "Standard", "desc": "Oscillating wiggle"},
-    {"name": "lingering", "group": "Standard", "desc": "Reaches 1 at 80% then holds"},
-    {"name": "exponential_decay", "group": "Standard", "desc": "Exponential ease-out"},
-    {"name": "spring", "group": "Spring Physics", "desc": "Balanced spring (k=180, d=18)"},
-    {"name": "bouncy_spring", "group": "Spring Physics", "desc": "Playful overshoot (k=220, d=11)"},
-    {"name": "snappy_spring", "group": "Spring Physics", "desc": "Crisp UI snap (k=340, d=26)"},
-    {"name": "gentle_spring", "group": "Spring Physics", "desc": "Soft slow spring (k=110, d=16)"},
-    {"name": "stiff_spring", "group": "Spring Physics", "desc": "Very fast tight spring (k=420, d=32)"},
-    {"name": "critically_damped_spring", "group": "Spring Physics", "desc": "Zero overshoot critical spring"},
-]
+    def _get(self):
+        if self._data is None:
+            try:
+                self._data = self._build()
+            except Exception:
+                self._data = {}
+        return self._data
 
-MOBJECT_CATALOG: list[dict[str, Any]] = [
-    # 2D Geometry
-    {"name": "Circle", "category": "2D Geometry", "defaults": {"radius": "1.0", "color": "BLUE", "fill_opacity": "0.35"}},
-    {"name": "Square", "category": "2D Geometry", "defaults": {"side_length": "2.0", "color": "TEAL", "fill_opacity": "0.35"}},
-    {"name": "Rectangle", "category": "2D Geometry", "defaults": {"width": "4.0", "height": "2.0", "color": "BLUE", "fill_opacity": "0.3"}},
-    {"name": "RoundedRectangle", "category": "2D Geometry", "defaults": {"width": "4.0", "height": "2.0", "corner_radius": "0.3", "color": "BLUE", "fill_opacity": "0.3"}},
-    {"name": "Triangle", "category": "2D Geometry", "defaults": {"color": "GREEN", "fill_opacity": "0.35"}},
-    {"name": "RegularPolygon", "category": "2D Geometry", "defaults": {"n": "6", "radius": "1.2", "color": "PURPLE", "fill_opacity": "0.35"}},
-    {"name": "Polygon", "category": "2D Geometry", "positional": ["[-1, -1, 0]", "[1, -1, 0]", "[0, 1.2, 0]"], "defaults": {"color": "GOLD", "fill_opacity": "0.35"}},
-    {"name": "Ellipse", "category": "2D Geometry", "defaults": {"width": "3.0", "height": "1.5", "color": "PINK", "fill_opacity": "0.3"}},
-    {"name": "Dot", "category": "2D Geometry", "defaults": {"point": "ORIGIN", "radius": "0.1", "color": "YELLOW"}},
-    {"name": "Line", "category": "2D Geometry", "defaults": {"start": "LEFT * 2", "end": "RIGHT * 2", "color": "WHITE"}},
-    {"name": "DashedLine", "category": "2D Geometry", "defaults": {"start": "LEFT * 2", "end": "RIGHT * 2", "color": "GREY_A"}},
-    {"name": "Arrow", "category": "2D Geometry", "defaults": {"start": "LEFT * 2", "end": "RIGHT * 2", "color": "YELLOW"}},
-    {"name": "Vector", "category": "2D Geometry", "positional": ["RIGHT * 2"], "defaults": {"color": "YELLOW"}},
-    {"name": "CurvedArrow", "category": "2D Geometry", "positional": ["LEFT * 2", "RIGHT * 2"], "defaults": {"color": "ORANGE"}},
-    {"name": "Arc", "category": "2D Geometry", "defaults": {"start_angle": "0", "angle": "PI / 2", "radius": "1.5", "color": "TEAL"}},
-    {"name": "Sector", "category": "2D Geometry", "defaults": {"angle": "PI / 2", "radius": "1.5", "color": "GOLD"}},
-    {"name": "Annulus", "category": "2D Geometry", "defaults": {"inner_radius": "0.8", "outer_radius": "1.5", "color": "BLUE"}},
-    {"name": "SurroundingRectangle", "category": "2D Geometry", "positional": ["mob"], "defaults": {"color": "YELLOW", "buff": "0.15"}},
-    {"name": "Cross", "category": "2D Geometry", "positional": ["mob"], "defaults": {"stroke_color": "RED"}},
-    {"name": "Underline", "category": "2D Geometry", "positional": ["mob"], "defaults": {"stroke_color": "YELLOW"}},
-    # Text / Math / Code
-    {"name": "Text", "category": "Text & Math", "positional": ['"Hello ManimGL"'], "defaults": {"font_size": "48", "color": "WHITE"}},
-    {"name": "MarkupText", "category": "Text & Math", "positional": ['"<b>Bold</b> &amp; <i>Italic</i>"'], "defaults": {"font_size": "44"}},
-    {"name": "Tex", "category": "Text & Math", "positional": ['r"E = mc^2"'], "defaults": {"font_size": "60"}},
-    {"name": "TexText", "category": "Text & Math", "positional": ['r"Equation: $a^2 + b^2 = c^2$"'], "defaults": {"font_size": "48"}},
-    {"name": "Typst", "category": "Text & Math", "positional": ['"integral_0^infinity e^(-x^2) dif x = sqrt(pi)/2"'], "defaults": {"font_size": "48"}},
-    {"name": "TypstText", "category": "Text & Math", "positional": ['"Typst paragraph"'], "defaults": {"font_size": "44"}},
-    {"name": "Code", "category": "Text & Math", "positional": ['"print(42)"'], "defaults": {"language": '"python"', "font_size": "28"}},
-    {"name": "Title", "category": "Text & Math", "positional": ['"Scene Title"'], "defaults": {"font_size": "64"}},
-    {"name": "BulletedList", "category": "Text & Math", "positional": ['"First item"', '"Second item"'], "defaults": {}},
-    {"name": "DecimalNumber", "category": "Text & Math", "positional": ["0.0"], "defaults": {"num_decimal_places": "2", "font_size": "48"}},
-    {"name": "Integer", "category": "Text & Math", "positional": ["0"], "defaults": {"font_size": "48"}},
-    {"name": "Brace", "category": "Text & Math", "positional": ["mob"], "defaults": {"direction": "DOWN"}},
-    {"name": "BraceLabel", "category": "Text & Math", "positional": ["mob", 'r"x"'], "defaults": {"brace_direction": "DOWN"}},
-    {"name": "Matrix", "category": "Text & Math", "positional": ["[[1, 0], [0, 1]]"], "defaults": {}},
-    # 3D & Meshes
-    {"name": "Cube", "category": "3D & Meshes", "defaults": {"side_length": "2.0", "color": "BLUE", "opacity": "0.9"}},
-    {"name": "Prism", "category": "3D & Meshes", "defaults": {"width": "2.5", "height": "1.5", "depth": "1.2", "color": "TEAL"}},
-    {"name": "Sphere", "category": "3D & Meshes", "defaults": {"radius": "1.2", "color": "BLUE_D"}},
-    {"name": "Torus", "category": "3D & Meshes", "defaults": {"r1": "2.0", "r2": "0.5", "color": "PURPLE"}},
-    {"name": "Cylinder", "category": "3D & Meshes", "defaults": {"radius": "0.8", "height": "2.0", "color": "GOLD"}},
-    {"name": "Cone", "category": "3D & Meshes", "defaults": {"radius": "1.0", "height": "2.0", "color": "RED"}},
-    {"name": "Line3D", "category": "3D & Meshes", "positional": ["LEFT * 2", "RIGHT * 2"], "defaults": {"width": "0.06", "color": "YELLOW"}},
-    {"name": "Dodecahedron", "category": "3D & Meshes", "defaults": {"fill_color": "BLUE_E"}},
-    {"name": "Mesh3D", "category": "3D & Meshes", "positional": ["Sphere(radius=1.2)"], "defaults": {"material": "PBRMaterial(color=BLUE, roughness=0.3, metallic=0.5)"}},
-    {"name": "ParametricSurface", "category": "3D & Meshes", "positional": ["lambda u, v: np.array([u, v, np.sin(u) * np.cos(v)])"], "defaults": {"u_range": "(-3, 3)", "v_range": "(-3, 3)"}},
-    {"name": "SurfaceMesh", "category": "3D & Meshes", "positional": ["surface"], "defaults": {"resolution": "(21, 11)"}},
-    {"name": "load_model", "category": "3D & Meshes", "positional": ['"model.glb"'], "defaults": {"height": "3.0"}},
-    # Lights
-    {"name": "PointLight", "category": "Lights", "defaults": {"position": "np.array([3.0, 3.0, 4.0])", "color": "WHITE", "intensity": "2.0", "radius": "6.0"}},
-    {"name": "SpotLight", "category": "Lights", "defaults": {"position": "np.array([0.0, 4.0, 4.0])", "target": "ORIGIN", "color": "WHITE", "intensity": "2.5", "cast_shadows": "True"}},
-    {"name": "DirectionalLight", "category": "Lights", "defaults": {"direction": "np.array([-1.0, -1.0, -2.0])", "color": "WHITE", "intensity": "1.5", "cast_shadows": "True"}},
-    {"name": "AmbientLight", "category": "Lights", "defaults": {"color": "WHITE", "intensity": "0.25"}},
-    # Axes / Graphs
-    {"name": "Axes", "category": "Axes & Graphs", "defaults": {"x_range": "(-5, 5, 1)", "y_range": "(-3, 3, 1)"}},
-    {"name": "ThreeDAxes", "category": "Axes & Graphs", "defaults": {"x_range": "(-4, 4, 1)", "y_range": "(-4, 4, 1)", "z_range": "(-3, 3, 1)"}},
-    {"name": "NumberPlane", "category": "Axes & Graphs", "defaults": {"x_range": "(-7, 7, 1)", "y_range": "(-4, 4, 1)"}},
-    {"name": "ComplexPlane", "category": "Axes & Graphs", "defaults": {"x_range": "(-5, 5, 1)", "y_range": "(-3, 3, 1)"}},
-    {"name": "NumberLine", "category": "Axes & Graphs", "defaults": {"x_range": "(-5, 5, 1)", "include_numbers": "True"}},
-    {"name": "FunctionGraph", "category": "Axes & Graphs", "positional": ["lambda x: np.sin(x)"], "defaults": {"x_range": "(-5, 5, 0.1)", "color": "YELLOW"}},
-    {"name": "ParametricCurve", "category": "Axes & Graphs", "positional": ["lambda t: np.array([np.cos(t), np.sin(t), 0])"], "defaults": {"t_range": "(0, TAU, 0.05)"}},
-    {"name": "BarChart", "category": "Axes & Graphs", "positional": ["[0.3, 0.7, 0.5, 0.9]"], "defaults": {"height": "4", "width": "6"}},
-    {"name": "VectorField", "category": "Axes & Graphs", "positional": ["lambda p: np.array([-p[1], p[0], 0])", "plane"], "defaults": {"density": "1.5"}},
-    {"name": "StreamLines", "category": "Axes & Graphs", "positional": ["lambda p: np.array([-p[1], p[0], 0])", "plane"], "defaults": {"density": "1.0"}},
-    # Layout & CSS
-    {"name": "HStack", "category": "Layout & CSS", "positional": [], "defaults": {"gap": "0.3", "padding": "0.2"}},
-    {"name": "VStack", "category": "Layout & CSS", "positional": [], "defaults": {"gap": "0.3", "padding": "0.2"}},
-    {"name": "ZStack", "category": "Layout & CSS", "positional": [], "defaults": {}},
-    {"name": "Grid", "category": "Layout & CSS", "positional": [], "defaults": {"columns": "2", "gap": "0.3"}},
-    {"name": "Card", "category": "Layout & CSS", "positional": [], "defaults": {"padding": "0.35", "gap": "0.2", "border_radius": "0.2"}},
-    {"name": "Box", "category": "Layout & CSS", "positional": [], "defaults": {"padding": "0.25", "border_radius": "0.15"}},
-    {"name": "FlexBox", "category": "Layout & CSS", "positional": [], "defaults": {"flex_direction": '"row"', "gap": "0.25"}},
-    {"name": "Spacer", "category": "Layout & CSS", "defaults": {"min_size": "0.2", "flex_grow": "1.0"}},
-    # Media, Clouds & Shaders
-    {"name": "ImageMobject", "category": "Media & Shaders", "positional": ['"image.png"'], "defaults": {"height": "4.0"}},
-    {"name": "VideoMobject", "category": "Media & Shaders", "positional": ['"video.mp4"'], "defaults": {"height": "4.0", "loop": "True"}},
-    {"name": "SVGMobject", "category": "Media & Shaders", "positional": ['"icon.svg"'], "defaults": {"height": "2.0"}},
-    {"name": "GlowDot", "category": "Media & Shaders", "defaults": {"center": "ORIGIN", "color": "YELLOW", "radius": "0.25", "glow_factor": "2.0"}},
-    {"name": "DotCloud", "category": "Media & Shaders", "defaults": {"color": "BLUE", "radius": "0.06"}},
-    {"name": "ShaderMobject", "category": "Media & Shaders", "positional": ['"return vec4f(uv * 0.5 + 0.5, 0.5, 1.0);"'], "defaults": {}},
-    {"name": "TracedPath", "category": "Media & Shaders", "positional": ["mob.get_center"], "defaults": {"stroke_color": "YELLOW", "stroke_width": "3.0"}},
-    {"name": "TracingTail", "category": "Media & Shaders", "positional": ["mob"], "defaults": {"time_traced": "1.0", "stroke_color": "BLUE"}},
-    # Groups, Boolean & Trackers
-    {"name": "VGroup", "category": "Groups & Trackers", "positional": [], "defaults": {}},
-    {"name": "Group", "category": "Groups & Trackers", "positional": [], "defaults": {}},
-    {"name": "ValueTracker", "category": "Groups & Trackers", "positional": ["0.0"], "defaults": {}},
-    {"name": "SpringTracker", "category": "Groups & Trackers", "positional": ["0.0"], "defaults": {"stiffness": "180.0", "damping": "18.0"}},
-    {"name": "Union", "category": "Groups & Trackers", "positional": ["a", "b"], "defaults": {"color": "BLUE", "fill_opacity": "0.5"}},
-    {"name": "Difference", "category": "Groups & Trackers", "positional": ["a", "b"], "defaults": {"color": "RED", "fill_opacity": "0.5"}},
-    {"name": "Intersection", "category": "Groups & Trackers", "positional": ["a", "b"], "defaults": {"color": "GREEN", "fill_opacity": "0.5"}},
-    {"name": "Exclusion", "category": "Groups & Trackers", "positional": ["a", "b"], "defaults": {"color": "PURPLE", "fill_opacity": "0.5"}},
-]
+    def __contains__(self, key: object) -> bool:
+        return key in self._get()
 
-ANIMATION_CATALOG: list[dict[str, Any]] = [
-    # Creation & Growing
-    {"name": "ShowCreation", "category": "Creation", "target": "mob", "defaults": {"run_time": "1.0", "rate_func": "smooth"}},
-    {"name": "Write", "category": "Creation", "target": "mob", "defaults": {"run_time": "1.5"}},
-    {"name": "DrawBorderThenFill", "category": "Creation", "target": "mob", "defaults": {"run_time": "2.0"}},
-    {"name": "Uncreate", "category": "Creation", "target": "mob", "defaults": {"run_time": "1.0"}},
-    {"name": "GrowFromCenter", "category": "Creation", "target": "mob", "defaults": {"run_time": "1.0", "rate_func": "smooth"}},
-    {"name": "GrowFromEdge", "category": "Creation", "target": "mob", "extra_args": ["DOWN"], "defaults": {"run_time": "1.0"}},
-    {"name": "GrowFromPoint", "category": "Creation", "target": "mob", "extra_args": ["ORIGIN"], "defaults": {"run_time": "1.0"}},
-    {"name": "GrowArrow", "category": "Creation", "target": "mob", "defaults": {"run_time": "1.0"}},
-    {"name": "AddTextWordByWord", "category": "Creation", "target": "mob", "defaults": {"time_per_word": "0.2"}},
-    {"name": "ShowIncreasingSubsets", "category": "Creation", "target": "mob", "defaults": {"run_time": "1.5"}},
-    # Fading
-    {"name": "FadeIn", "category": "Fading", "target": "mob", "defaults": {"shift": "ORIGIN", "scale": "1.0", "run_time": "1.0", "rate_func": "smooth"}},
-    {"name": "FadeOut", "category": "Fading", "target": "mob", "defaults": {"shift": "ORIGIN", "scale": "1.0", "run_time": "1.0", "rate_func": "smooth"}},
-    {"name": "VFadeIn", "category": "Fading", "target": "mob", "defaults": {"run_time": "1.0"}},
-    {"name": "VFadeOut", "category": "Fading", "target": "mob", "defaults": {"run_time": "1.0"}},
-    {"name": "VFadeInThenOut", "category": "Fading", "target": "mob", "defaults": {"run_time": "1.0"}},
-    {"name": "FadeTransform", "category": "Fading", "target": "mob", "extra_args": ["target"], "defaults": {"run_time": "1.0"}},
-    {"name": "FlashyFadeIn", "category": "Fading", "target": "mob", "defaults": {"run_time": "1.0"}},
-    # Transform
-    {"name": "Transform", "category": "Transform", "target": "mob", "extra_args": ["target"], "defaults": {"path_arc": "0.0", "run_time": "1.0"}},
-    {"name": "ReplacementTransform", "category": "Transform", "target": "mob", "extra_args": ["target"], "defaults": {"path_arc": "0.0", "run_time": "1.0"}},
-    {"name": "TransformFromCopy", "category": "Transform", "target": "mob", "extra_args": ["target"], "defaults": {"run_time": "1.0"}},
-    {"name": "TransformMatchingShapes", "category": "Transform", "target": "mob", "extra_args": ["target"], "defaults": {"run_time": "1.5"}},
-    {"name": "TransformMatchingTex", "category": "Transform", "target": "mob", "extra_args": ["target"], "defaults": {"run_time": "1.5"}},
-    {"name": "FadeToColor", "category": "Transform", "target": "mob", "extra_args": ["YELLOW"], "defaults": {"run_time": "1.0"}},
-    {"name": "ScaleInPlace", "category": "Transform", "target": "mob", "extra_args": ["1.5"], "defaults": {"run_time": "1.0"}},
-    {"name": "ShrinkToCenter", "category": "Transform", "target": "mob", "defaults": {"run_time": "1.0"}},
-    {"name": "Restore", "category": "Transform", "target": "mob", "defaults": {"run_time": "1.0"}},
-    {"name": "SpringAnimation", "category": "Transform", "target": "mob", "extra_args": ["target"], "defaults": {"stiffness": "180.0", "damping": "18.0"}},
-    # Indication
-    {"name": "Indicate", "category": "Indication", "target": "mob", "defaults": {"scale_factor": "1.2", "color": "YELLOW", "run_time": "1.0"}},
-    {"name": "Flash", "category": "Indication", "target": "mob", "defaults": {"color": "YELLOW", "num_lines": "12", "run_time": "1.0"}},
-    {"name": "CircleIndicate", "category": "Indication", "target": "mob", "defaults": {"stroke_color": "YELLOW", "run_time": "1.0"}},
-    {"name": "FlashAround", "category": "Indication", "target": "mob", "defaults": {"color": "YELLOW", "run_time": "1.0"}},
-    {"name": "FlashUnder", "category": "Indication", "target": "mob", "defaults": {"color": "YELLOW", "run_time": "1.0"}},
-    {"name": "FocusOn", "category": "Indication", "target": "mob", "defaults": {"color": "GREY", "run_time": "1.5"}},
-    {"name": "WiggleOutThenIn", "category": "Indication", "target": "mob", "defaults": {"scale_value": "1.1", "n_wiggles": "6", "run_time": "1.5"}},
-    {"name": "ApplyWave", "category": "Indication", "target": "mob", "defaults": {"direction": "UP", "amplitude": "0.2"}},
-    {"name": "ShowPassingFlash", "category": "Indication", "target": "mob", "defaults": {"time_width": "0.2", "run_time": "1.0"}},
-    {"name": "ShowCreationThenFadeOut", "category": "Indication", "target": "mob", "defaults": {"run_time": "1.5"}},
-    {"name": "Broadcast", "category": "Indication", "target": "point", "defaults": {"color": "WHITE", "n_circles": "5", "run_time": "2.0"}},
-    # Movement & Rotation
-    {"name": "Rotate", "category": "Movement & Rotation", "target": "mob", "defaults": {"angle": "PI", "axis": "OUT", "run_time": "1.0", "rate_func": "smooth"}},
-    {"name": "Rotating", "category": "Movement & Rotation", "target": "mob", "defaults": {"angle": "TAU", "axis": "OUT", "run_time": "4.0", "rate_func": "linear"}},
-    {"name": "MoveAlongPath", "category": "Movement & Rotation", "target": "mob", "extra_args": ["path"], "defaults": {"run_time": "2.0"}},
-    {"name": "KeyframePath", "category": "Movement & Rotation", "target": "mob", "extra_args": ["[(0, ORIGIN), (1, RIGHT * 2)]"], "defaults": {"run_time": "2.0"}},
-    # Animate property builder shortcuts
-    {"name": "animate.shift", "category": "Animate Builder", "target": "mob", "extra_args": ["RIGHT * 2"], "defaults": {"run_time": "1.0", "rate_func": "smooth"}},
-    {"name": "animate.move_to", "category": "Animate Builder", "target": "mob", "extra_args": ["ORIGIN"], "defaults": {"run_time": "1.0", "rate_func": "smooth"}},
-    {"name": "animate.scale", "category": "Animate Builder", "target": "mob", "extra_args": ["1.5"], "defaults": {"run_time": "1.0", "rate_func": "smooth"}},
-    {"name": "animate.rotate", "category": "Animate Builder", "target": "mob", "extra_args": ["PI / 2"], "defaults": {"run_time": "1.0", "rate_func": "smooth"}},
-    {"name": "animate.set_color", "category": "Animate Builder", "target": "mob", "extra_args": ["YELLOW"], "defaults": {"run_time": "1.0"}},
-    {"name": "animate.set_opacity", "category": "Animate Builder", "target": "mob", "extra_args": ["0.3"], "defaults": {"run_time": "1.0"}},
-    # Numbers & Camera
-    {"name": "ChangeDecimalToValue", "category": "Numbers & Camera", "target": "mob", "extra_args": ["100"], "defaults": {"run_time": "1.5"}},
-    {"name": "CameraShake", "category": "Numbers & Camera", "target": "frame", "defaults": {"intensity": "0.2", "roll_degrees": "1.5", "run_time": "0.6"}},
-    {"name": "CameraPath", "category": "Numbers & Camera", "target": "frame", "extra_args": ["[(0, ORIGIN, (0, 0, 0), 8), (2, RIGHT, (30, 50, 0), 6)]"], "defaults": {"run_time": "2.0"}},
-]
+    def __iter__(self):
+        return iter(self._get())
 
-VFX_CATALOG: list[dict[str, Any]] = [
-    {
-        "name": "Glow", "category": "Bloom & Light", "frame_safe": True,
-        "params": [
-            {"name": "radius", "type": "float", "default": 30.0, "min": 0.0, "max": 120.0, "step": 1.0},
-            {"name": "intensity", "type": "float", "default": 1.5, "min": 0.0, "max": 6.0, "step": 0.05},
-            {"name": "threshold", "type": "float", "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.02},
-            {"name": "softness", "type": "float", "default": 0.5, "min": 0.0, "max": 1.0, "step": 0.05},
-            {"name": "color", "type": "color_opt", "default": None},
-        ],
-    },
-    {
-        "name": "Halation", "category": "Bloom & Light", "frame_safe": True,
-        "params": [
-            {"name": "threshold", "type": "float", "default": 0.7, "min": 0.0, "max": 1.0, "step": 0.02},
-            {"name": "intensity", "type": "float", "default": 1.2, "min": 0.0, "max": 5.0, "step": 0.05},
-            {"name": "radius", "type": "float", "default": 14.0, "min": 0.0, "max": 64.0, "step": 1.0},
-            {"name": "tint", "type": "color", "default": "(1.0, 0.24, 0.08)"},
-        ],
-    },
-    {
-        "name": "AnamorphicLensFlare", "category": "Bloom & Light", "frame_safe": True,
-        "params": [
-            {"name": "threshold", "type": "float", "default": 0.75, "min": 0.0, "max": 1.0, "step": 0.02},
-            {"name": "intensity", "type": "float", "default": 1.4, "min": 0.0, "max": 5.0, "step": 0.05},
-            {"name": "streak_length", "type": "float", "default": 0.28, "min": 0.02, "max": 1.0, "step": 0.02},
-            {"name": "angle", "type": "float", "default": 0.0, "min": -3.14, "max": 3.14, "step": 0.05},
-            {"name": "samples", "type": "int", "default": 20, "min": 4, "max": 32, "step": 1},
-            {"name": "tint", "type": "color", "default": "(0.55, 0.78, 1.0)"},
-        ],
-    },
-    {
-        "name": "GaussianBlur", "category": "Blur", "frame_safe": True,
-        "params": [
-            {"name": "radius", "type": "float", "default": 12.0, "min": 0.0, "max": 120.0, "step": 0.5},
-            {"name": "downscale", "type": "float", "default": 1.0, "min": 0.1, "max": 1.0, "step": 0.05},
-        ],
-    },
-    {
-        "name": "MotionBlur", "category": "Blur", "frame_safe": True,
-        "params": [
-            {"name": "strength", "type": "float", "default": 1.0, "min": 0.0, "max": 3.0, "step": 0.05},
-            {"name": "max_blur", "type": "float", "default": 0.25, "min": 0.01, "max": 1.0, "step": 0.02},
-            {"name": "auto_direction", "type": "bool", "default": True},
-        ],
-    },
-    {
-        "name": "ZoomBlur", "category": "Blur", "frame_safe": True,
-        "params": [
-            {"name": "strength", "type": "float", "default": 1.0, "min": 0.0, "max": 3.0, "step": 0.05},
-            {"name": "decay", "type": "float", "default": 0.98, "min": 0.8, "max": 1.0, "step": 0.005},
-            {"name": "mode", "type": "enum", "default": "auto", "options": ["auto", "outward", "inward", "both"]},
-            {"name": "auto_scale", "type": "bool", "default": True},
-            {"name": "max_blur", "type": "float", "default": 0.45, "min": 0.05, "max": 1.0, "step": 0.02},
-        ],
-    },
-    {
-        "name": "DepthOfField", "category": "Cinematography", "frame_safe": True, "frame_only": True,
-        "params": [
-            {"name": "focus", "type": "expr", "default": "None"},
-            {"name": "aperture", "type": "float", "default": 1.0, "min": 0.0, "max": 5.0, "step": 0.05},
-            {"name": "max_radius", "type": "float", "default": 14.0, "min": 1.0, "max": 48.0, "step": 1.0},
-        ],
-    },
-    {
-        "name": "Haze", "category": "Cinematography", "frame_safe": True, "frame_only": True,
-        "params": [
-            {"name": "color", "type": "color", "default": '"#c9d6e3"'},
-            {"name": "density", "type": "float", "default": 0.0012, "min": 0.0, "max": 0.05, "step": 0.0005},
-            {"name": "falloff", "type": "float", "default": 120.0, "min": 1.0, "max": 1000.0, "step": 5.0},
-            {"name": "reach", "type": "float", "default": 6000.0, "min": 10.0, "max": 20000.0, "step": 100.0},
-        ],
-    },
-    {
-        "name": "Glitch", "category": "Distortion", "frame_safe": True,
-        "params": [
-            {"name": "intensity", "type": "float", "default": 0.6, "min": 0.0, "max": 2.0, "step": 0.05},
-            {"name": "speed", "type": "float", "default": 8.0, "min": 0.0, "max": 30.0, "step": 0.5},
-            {"name": "slice_height", "type": "float", "default": 16.0, "min": 2.0, "max": 128.0, "step": 1.0},
-        ],
-    },
-    {
-        "name": "ChromaticAberration", "category": "Distortion", "frame_safe": True,
-        "params": [
-            {"name": "offset", "type": "float", "default": 0.02, "min": -0.1, "max": 0.1, "step": 0.002},
-        ],
-    },
-    {
-        "name": "LiquidGlass", "category": "Refraction", "frame_safe": False,
-        "params": [
-            {"name": "opacity", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05},
-            {"name": "zoom", "type": "float", "default": 1.1, "min": 0.5, "max": 2.5, "step": 0.05},
-            {"name": "blur_radius", "type": "float", "default": 2.0, "min": 0.0, "max": 30.0, "step": 0.5},
-            {"name": "blur_iterations", "type": "int", "default": 1, "min": 0, "max": 6, "step": 1},
-            {"name": "power", "type": "float", "default": 3.0, "min": 1.1, "max": 10.0, "step": 0.1},
-            {"name": "refraction_power", "type": "float", "default": 1.0, "min": 0.0, "max": 4.0, "step": 0.05},
-            {"name": "noise", "type": "float", "default": 0.06, "min": 0.0, "max": 0.5, "step": 0.01},
-            {"name": "highlight", "type": "float", "default": 0.08, "min": 0.0, "max": 1.0, "step": 0.02},
-            {"name": "show_mobject", "type": "bool", "default": False},
-            {"name": "clip_to_layer", "type": "bool", "default": False},
-        ],
-    },
-    {
-        "name": "ColorGrading", "category": "Color & Film", "frame_safe": True,
-        "params": [
-            {"name": "exposure", "type": "float", "default": 0.0, "min": -3.0, "max": 3.0, "step": 0.05},
-            {"name": "contrast", "type": "float", "default": 1.0, "min": 0.0, "max": 2.5, "step": 0.05},
-            {"name": "saturation", "type": "float", "default": 1.0, "min": 0.0, "max": 2.5, "step": 0.05},
-            {"name": "vibrance", "type": "float", "default": 0.0, "min": -1.0, "max": 1.0, "step": 0.05},
-            {"name": "temperature", "type": "float", "default": 0.0, "min": -1.0, "max": 1.0, "step": 0.05},
-            {"name": "tint", "type": "float", "default": 0.0, "min": -1.0, "max": 1.0, "step": 0.05},
-            {"name": "gamma", "type": "float", "default": 1.0, "min": 0.2, "max": 3.0, "step": 0.05},
-            {"name": "tone_mapping", "type": "enum", "default": "none", "options": ["none", "aces", "reinhard"]},
-            {"name": "intensity", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05},
-        ],
-    },
-    {
-        "name": "Vignette", "category": "Color & Film", "frame_safe": True,
-        "params": [
-            {"name": "radius", "type": "float", "default": 0.5, "min": 0.0, "max": 1.5, "step": 0.02},
-            {"name": "softness", "type": "float", "default": 0.45, "min": 0.01, "max": 1.5, "step": 0.02},
-            {"name": "intensity", "type": "float", "default": 0.7, "min": 0.0, "max": 1.0, "step": 0.05},
-            {"name": "keep_circular", "type": "bool", "default": True},
-        ],
-    },
-    {
-        "name": "Grain", "category": "Color & Film", "frame_safe": True,
-        "params": [
-            {"name": "intensity", "type": "float", "default": 0.08, "min": 0.0, "max": 0.5, "step": 0.01},
-            {"name": "speed", "type": "float", "default": 24.0, "min": 0.0, "max": 60.0, "step": 1.0},
-            {"name": "colored", "type": "bool", "default": False},
-        ],
-    },
-    {
-        "name": "Letterbox", "category": "Color & Film", "frame_safe": True,
-        "params": [
-            {"name": "aspect", "type": "float", "default": 2.39, "min": 1.0, "max": 3.5, "step": 0.05},
-            {"name": "amount", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05},
-            {"name": "softness", "type": "float", "default": 0.002, "min": 0.0, "max": 0.05, "step": 0.001},
-            {"name": "opacity", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05},
-        ],
-    },
-    {
-        "name": "DropShadow", "category": "Shadow", "frame_safe": False,
-        "params": [
-            {"name": "offset", "type": "vec2", "default": "(6.0, -6.0)"},
-            {"name": "radius", "type": "float", "default": 12.0, "min": 0.0, "max": 64.0, "step": 1.0},
-            {"name": "opacity", "type": "float", "default": 0.75, "min": 0.0, "max": 1.0, "step": 0.05},
-            {"name": "color", "type": "color_opt", "default": None},
-            {"name": "shadow_only", "type": "bool", "default": False},
-        ],
-    },
-    {
-        "name": "Mask", "category": "Mask & Key", "frame_safe": True,
-        "params": [
-            {"name": "mask", "type": "expr", "default": "mask_mob"},
-            {"name": "invert", "type": "bool", "default": False},
-            {"name": "use_luminance", "type": "bool", "default": False},
-            {"name": "mode", "type": "enum", "default": "intersect", "options": ["intersect", "subtract"]},
-        ],
-    },
-    {
-        "name": "ChromaKey", "category": "Mask & Key", "frame_safe": True,
-        "params": [
-            {"name": "color", "type": "color", "default": '"#00FF00"'},
-            {"name": "similarity", "type": "float", "default": 0.3, "min": 0.0, "max": 1.0, "step": 0.02},
-            {"name": "smoothness", "type": "float", "default": 0.1, "min": 0.0, "max": 1.0, "step": 0.02},
-            {"name": "spill", "type": "float", "default": 0.5, "min": 0.0, "max": 1.0, "step": 0.05},
-        ],
-    },
-    {
-        "name": "CustomVFX", "category": "Custom Shader", "frame_safe": True,
-        "params": [
-            {"name": "fragment_wgsl", "type": "code", "default": '"return vec4f(1.0 - color.rgb, color.a);"'},
-            {"name": "order", "type": "int", "default": 50, "min": 0, "max": 200, "step": 5},
-            {"name": "needs_bg", "type": "bool", "default": False},
-        ],
-    },
-]
+    def __len__(self) -> int:
+        return len(self._get())
 
-PBR_MATERIAL_PARAMS: list[dict[str, Any]] = [
-    {"name": "color", "type": "color_opt", "default": "BLUE"},
-    {"name": "roughness", "type": "float", "default": 0.5, "min": 0.0, "max": 1.0, "step": 0.02},
-    {"name": "metallic", "type": "float", "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.02},
-    {"name": "emissive", "type": "color", "default": "BLACK"},
-    {"name": "emissive_strength", "type": "float", "default": 1.0, "min": 0.0, "max": 10.0, "step": 0.1},
-    {"name": "opacity", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.02},
-    {"name": "normal_strength", "type": "float", "default": 1.0, "min": 0.0, "max": 4.0, "step": 0.05},
-    {"name": "bump_strength", "type": "float", "default": 2.0, "min": 0.0, "max": 8.0, "step": 0.1},
-    {"name": "alpha_cutoff", "type": "float", "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.02},
-    {"name": "screen_reflections", "type": "float", "default": 1.0, "min": 0.0, "max": 1.0, "step": 0.05},
-    {"name": "uv_scale", "type": "vec2", "default": "(1.0, 1.0)"},
-    {"name": "uv_offset", "type": "vec2", "default": "(0.0, 0.0)"},
-]
+    def __getitem__(self, key: str):
+        return self._get()[key]
 
-MESH_MODIFIERS_CATALOG: list[dict[str, Any]] = [
-    {"name": "Extrude", "params": {"depth": "0.5", "offset": "0.0"}},
-    {"name": "Displace", "params": {"map": "Noise(scale=4.0, speed=0.5)", "strength": "0.25", "side": '"front"'}},
-    {"name": "Twist", "params": {"angle": "PI / 2", "axis": "RIGHT"}},
-    {"name": "Bend", "params": {"angle": "PI / 2", "axis": "RIGHT", "toward": "OUT"}},
-    {"name": "Taper", "params": {"factor": "0.5", "axis": "UP"}},
-]
+    def get(self, key: str, default=None):
+        data = self._get()
+        return data.get(key, default) if isinstance(data, dict) else (key if key in data else default)
+
+    def __or__(self, other) -> set:
+        return set(self._get()) | set(other)
+
+    __ror__ = __or__
+
+    def __and__(self, other) -> set:
+        return set(self._get()) & set(other)
+
+    __rand__ = __and__
+
+
+def _manim_namespace() -> dict[str, Any]:
+    import manimlib
+    return vars(manimlib)
+
+
+def _classes_where(test) -> dict[str, Any]:
+    """Every name manimlib exports for a class passing `test`, aliases included."""
+    out = {}
+    for name, obj in _manim_namespace().items():
+        if name.startswith("_"):
+            continue
+        if isinstance(obj, type):
+            try:
+                if test(obj):
+                    out[name] = obj
+            except Exception:
+                continue
+    return out
+
+
+def _mro_names(cls: type) -> set[str]:
+    return {k.__name__ for k in getattr(cls, "__mro__", ())}
+
+
+def _build_mobject_names() -> dict[str, str]:
+    from manimlib.mobject.mobject import Mobject
+    from manimlib.utils.editor_signatures import _category_of
+    out = {name: _category_of(cls) for name, cls in _classes_where(lambda c: issubclass(c, Mobject)).items()}
+    # Functions that stand for a mobject, and what redirects build, load_model say
+    for name, obj in _manim_namespace().items():
+        meta = getattr(obj, "__editor_factory__", None) if callable(obj) else None
+        if meta and meta.get("kind") == "mobject":
+            out[name] = meta.get("category") or "Mobjects"
+    return out
+
+
+def _build_vfx_names() -> set[str]:
+    names = set(_classes_where(lambda c: "PostProcessEffect" in _mro_names(c)))
+    for name, obj in _manim_namespace().items():
+        meta = getattr(obj, "__editor_factory__", None) if callable(obj) else None
+        if meta and meta.get("kind") == "vfx":
+            names.add(name)
+    return names
+
+
+def _build_reactive_names() -> set[str]:
+    """Values with no look of their own: states, signals and trackers, not the controls built on them."""
+    return set(_classes_where(
+        lambda c: bool(_mro_names(c) & {"_Dependency", "ReactiveStore"})
+        or ("ValueTracker" in _mro_names(c) and not c.__module__.endswith("interactive"))
+    ))
+
+
+def _build_light_names() -> set[str]:
+    return set(_classes_where(lambda c: "Light" in _mro_names(c)))
+
+
+def _build_non_vmobject_names() -> set[str]:
+    from manimlib.mobject.mobject import Mobject
+    from manimlib.mobject.types.vectorized_mobject import VMobject
+    return set(_classes_where(lambda c: issubclass(c, Mobject) and not issubclass(c, VMobject)))
+
+
+def _build_vmobject_only_anims() -> set[str]:
+    """Animations whose mobject must be a VMobject, as their first parameter says."""
+    from manimlib.animation.animation import Animation
+    from manimlib.utils.editor_signatures import param_specs
+    out = set()
+    for name, cls in _classes_where(lambda c: issubclass(c, Animation)).items():
+        specs = param_specs(cls)
+        if specs and specs[0].get("mobject_base") == "VMobject":
+            out.add(name)
+    return out
+
+
+_MOBJECT_NAMES = _LazyNames(_build_mobject_names)
+_VFX_NAMES = _LazyNames(_build_vfx_names)
+_REACTIVE_NAMES = _LazyNames(_build_reactive_names)
+_LIGHT_NAMES = _LazyNames(_build_light_names)
+_NON_VMOBJECT_NAMES = _LazyNames(_build_non_vmobject_names)
+_VMOBJECT_ONLY_ANIMS = _LazyNames(_build_vmobject_only_anims)
+_SCENE_BASES = {"Scene", "ThreeDScene", "InteractiveScene", "PresentationScene"}
+
+
+def get_visual_catalog() -> dict[str, Any]:
+    """Everything the Visual Editor offers, read from manimlib (see editor_signatures)."""
+    from manimlib.utils import editor_signatures as es
+    cat = es.build_catalog()
+    return {
+        "colors": es.color_palette(),
+        "directions": es.direction_names(),
+        "rate_funcs": es.rate_functions(),
+        "mobjects": cat["mobjects"],
+        "animations": cat["animations"],
+        "vfx": cat["vfx"],
+        "materials": cat["materials"],
+        "pbr_material": next((m["params"] for m in cat["materials"] if m["name"] == "PBRMaterial"), []),
+        "modifiers": cat["modifiers"],
+        "reactive": cat["reactive"],
+        "updaters": UPDATER_PRESETS,
+    }
+
+
+def get_visual_catalog_json() -> str:
+    return json.dumps(get_visual_catalog())
+
+
+def describe_visual_class_json(
+    class_name: str,
+    receiver_class: str | None = None,
+    custom_entry_json: str | None = None,
+) -> str:
+    """
+    Parameters, ways of building and methods of a class, for the inspector: a
+    manimlib class from its code, or a project class from what
+    discover_custom_classes read of it.
+    """
+    from manimlib.utils import editor_signatures as es
+    try:
+        if custom_entry_json:
+            entry = json.loads(custom_entry_json)
+            if entry:
+                return json.dumps(es.describe_custom_class(entry))
+        return es.describe_class_json(class_name, receiver_class)
+    except Exception as exc:
+        return json.dumps({"ok": False, "error": f"{type(exc).__name__}: {exc}"})
+# Templates of updater code the Expr tab inserts: code, not class parameters
 
 UPDATER_PRESETS: list[dict[str, Any]] = [
     {
@@ -553,37 +292,6 @@ UPDATER_PRESETS: list[dict[str, Any]] = [
         ],
     },
 ]
-
-_MOBJECT_NAMES = {item["name"]: item["category"] for item in MOBJECT_CATALOG}
-_VFX_NAMES = {item["name"] for item in VFX_CATALOG} | {"GlowEffect", "Blur", "RadialBlur", "RadialBlurEffect", "FilmGrain", "Shadow", "ShadowEffect", "PostProcessShader", "ShaderVFX", "CustomPostProcess", "ShaderFill", "RotationalBlur"}
-_REACTIVE_NAMES = {"State", "Signal", "Computed", "ReactiveStore", "ValueTracker", "ExponentialValueTracker", "ComplexValueTracker", "SpringTracker"}
-_LIGHT_NAMES = {"PointLight", "SpotLight", "DirectionalLight", "AmbientLight"}
-_NON_VMOBJECT_NAMES = {
-    "Sphere", "Torus", "Cylinder", "Cone", "Cube", "Prism", "Dodecahedron",
-    "Disk3D", "Square3D", "Surface", "ParametricSurface", "TexturedSurface",
-    "SurfaceMesh", "Mesh3D", "ImageMobject", "VideoMobject", "DotCloud",
-    "GlowDot", "GlowDots", "TrueDot", "PMobject", "Mobject3D",
-}
-_VMOBJECT_ONLY_ANIMS = {
-    "ShowCreation", "Uncreate", "Write", "DrawBorderThenFill",
-    "ShowPassingFlash", "VShowPassingFlash", "ShowCreationThenDestruction",
-}
-_SCENE_BASES = {"Scene", "ThreeDScene", "InteractiveScene", "PresentationScene"}
-
-
-def get_visual_catalog() -> dict[str, Any]:
-    """Return the complete catalog of ManimGL visual editor capabilities."""
-    return {
-        "colors": MANIM_COLOR_PALETTE,
-        "directions": DIRECTIONS,
-        "rate_funcs": RATE_FUNCTIONS,
-        "mobjects": MOBJECT_CATALOG,
-        "animations": ANIMATION_CATALOG,
-        "vfx": VFX_CATALOG,
-        "pbr_material": PBR_MATERIAL_PARAMS,
-        "modifiers": MESH_MODIFIERS_CATALOG,
-        "updaters": UPDATER_PRESETS,
-    }
 
 
 # ---------------------------------------------------------------------------
@@ -734,14 +442,57 @@ def _parse_play_item(arg: ast.AST) -> dict[str, Any]:
     }
 
 
-def _classify_object_call(call: ast.Call) -> tuple[str, str]:
+def _redirect_of(call: ast.Call, receiver_class_of=None) -> dict[str, Any] | None:
+    """
+    What a call builds when it is another way of building a class, as
+    manimlib.typing.init_redirect declares: `ax.get_graph(...)` a FunctionGraph,
+    `load_model(...)` a Mesh3D.
+    """
+    from manimlib.utils.editor_signatures import redirect_owner, redirect_return_class
+    full = _call_name(call)
+    leaf = full.split(".")[-1]
+    if "." in full:
+        receiver = full.rsplit(".", 1)[0]
+        recv_cls = receiver_class_of(receiver) if receiver_class_of else None
+        try:
+            owner = redirect_owner(leaf, recv_cls, is_method=True)
+        except Exception:
+            owner = None
+        if owner is None:
+            return None
+        return {
+            "owner": owner,
+            "via": f"{receiver}.{leaf}",
+            "callable": leaf,
+            "receiver": receiver,
+            "receiver_class": recv_cls,
+            "live_class": redirect_return_class(owner, leaf, recv_cls),
+        }
+    try:
+        owner = redirect_owner(leaf, None, is_method=False)
+    except Exception:
+        owner = None
+    if owner is None:
+        return None
+    return {
+        "owner": owner,
+        "via": leaf,
+        "callable": leaf,
+        "receiver": None,
+        "receiver_class": None,
+        "live_class": redirect_return_class(owner, leaf),
+    }
+
+
+def _classify_object_call(call: ast.Call, receiver_class_of=None) -> tuple[str, str]:
     """Return (class_name, category) for a constructor/factory call."""
     full_name = _call_name(call)
     leaf = full_name.split(".")[-1]
-    if leaf == "get_graph" and "." in full_name:
-        return "FunctionGraph", "Plots & Fields"
-    if leaf == "get_parametric_curve" and "." in full_name:
-        return "ParametricCurve", "Plots & Fields"
+    root = _root_constructor_call(call) or call
+    redirect = _redirect_of(root, receiver_class_of)
+    if redirect is not None:
+        owner = redirect["owner"]
+        return owner, _MOBJECT_NAMES.get(owner, "Mobjects")
     if leaf in _MOBJECT_NAMES:
         return leaf, _MOBJECT_NAMES[leaf]
     if leaf in _REACTIVE_NAMES:
@@ -910,17 +661,23 @@ def parse_scene_visual_model(source: str, scene_name: str | None = None) -> dict
                         })
                         continue
 
-                    cls_name, category = _classify_object_call(val)
+                    receiver_class_of = lambda v: (objects_by_var.get(v) or {}).get("class_name")
+                    cls_name, category = _classify_object_call(val, receiver_class_of)
                     root_call = _root_constructor_call(val) or val
                     pos_args, kw_args = _call_args_dict(root_call)
-                    root_full = _call_name(root_call)
-                    parent_axis_detected = None
-                    if "." in root_full and root_full.split(".")[-1] in ("get_graph", "get_parametric_curve"):
-                        parent_axis_detected = root_full.rsplit(".", 1)[0]
+                    redirect = _redirect_of(root_call, receiver_class_of)
+                    # The graph's axes: the receiver of a redirect on a coordinate system
+                    parent_axis_detected = redirect["receiver"] if redirect and redirect["receiver"] else None
                     obj_entry = {
                         "var": var,
                         "class_name": cls_name,
                         "category": category,
+                        "constructor": redirect,
+                        "live_class": (redirect or {}).get("live_class") or cls_name,
+                        "call_span": [
+                            root_call.lineno, root_call.col_offset,
+                            root_call.end_lineno or root_call.lineno, root_call.end_col_offset or 0,
+                        ],
                         "parent_axis": parent_axis_detected,
                         "args": pos_args,
                         "kwargs": kw_args,
@@ -1660,12 +1417,80 @@ def _unique_var_name(base: str, existing: set[str]) -> str:
     return f"{clean}_{n}"
 
 
+def _resolve_arg_tokens(args: list[str], selected: str | None, scene_vars) -> list[str]:
+    """
+    The catalog's stand-ins in an argument made concrete: `{selected}` the mobject acted on,
+    `{other}` a second one, the scene's latest other mobject (else a copy of the first, moved
+    aside). `scene_vars` is called only when an argument needs it.
+    """
+    if not any("{selected}" in str(a) or "{other}" in str(a) for a in args):
+        return list(args)
+    names = [v for v in scene_vars() if v and v != selected]
+    sel = selected or (names[-1] if names else "Square()")
+    other = next((v for v in reversed(names) if v != sel), None) or f"{sel}.copy().shift(RIGHT * 2)"
+    return [str(a).replace("{selected}", sel).replace("{other}", other) for a in args]
+
+
 def _format_call(name: str, pos_args: list[str], kw_args: dict[str, str]) -> str:
     parts = [a for a in pos_args if a != ""]
     for k, v in kw_args.items():
         if v is not None and v != "":
             parts.append(f"{k}={v}")
     return f"{name}({', '.join(parts)})"
+
+
+def _find_assign_at(construct_fn: Any, lineno: int, var: str) -> ast.Assign | None:
+    """The `var = ...` statement of construct() starting on `lineno`."""
+    if construct_fn is None:
+        return None
+    for st in construct_fn.body:
+        if (
+            isinstance(st, ast.Assign)
+            and st.lineno == lineno
+            and any(isinstance(t, ast.Name) and t.id == var for t in st.targets)
+        ):
+            return st
+    return None
+
+
+def _char_col(line: str, byte_col: int) -> int:
+    """An AST column, counted in UTF-8 bytes, as a str index."""
+    return len(line.encode("utf-8")[:byte_col].decode("utf-8", errors="ignore"))
+
+
+def _replace_node_text(lines: list[str], lineno: int, end_lineno: int, node: ast.AST, text: str) -> list[str]:
+    """Lines with `node`'s source, inside statement lines lineno..end_lineno, replaced by `text`."""
+    block = lines[lineno - 1:end_lineno]
+    joined = "\n".join(block)
+
+    def offset(ln: int, col: int) -> int:
+        rel = ln - lineno
+        return sum(len(block[i]) + 1 for i in range(rel)) + _char_col(block[rel], col)
+
+    a = offset(node.lineno, node.col_offset)
+    b = offset(node.end_lineno or node.lineno, node.end_col_offset or 0)
+    joined = joined[:a] + text + joined[b:]
+    return lines[:lineno - 1] + joined.split("\n") + lines[end_lineno:]
+
+
+def _definition_end(construct_fn: Any, var: str) -> int | None:
+    """Last line of `var`'s definition in construct() and the setup calls right after it."""
+    for idx_b, st in enumerate(construct_fn.body):
+        if isinstance(st, ast.Assign) and any(isinstance(t, ast.Name) and t.id == var for t in st.targets):
+            end = st.end_lineno or st.lineno
+            for nxt in construct_fn.body[idx_b + 1:]:
+                if (
+                    isinstance(nxt, ast.Expr)
+                    and isinstance(nxt.value, ast.Call)
+                    and isinstance(nxt.value.func, ast.Attribute)
+                    and isinstance(nxt.value.func.value, ast.Name)
+                    and nxt.value.func.value.id == var
+                ):
+                    end = nxt.end_lineno or nxt.lineno
+                else:
+                    break
+            return end
+    return None
 
 
 def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
@@ -1686,6 +1511,10 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
     scene_cls, construct_fn = _find_construct_node(tree, scene_name)
     if construct_fn is None and kind != "create_scene":
         return {"ok": False, "error": "No Scene with construct(self) found in this file."}
+
+    def scene_object_vars() -> list[str]:
+        model = parsed_now or parse_scene_visual_model(source, scene_name)
+        return [o.get("var") for o in (model.get("objects") or []) if not o.get("is_external")]
 
     existing_vars = set()
     if construct_fn is not None:
@@ -1831,7 +1660,7 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
     if kind == "add_object":
         cls_name = op["class_name"]
         var = op.get("var") or _unique_var_name(cls_name, existing_vars)
-        pos_args = list(op.get("args") or [])
+        pos_args = _resolve_arg_tokens(list(op.get("args") or []), op.get("selected"), scene_object_vars)
         kw_args = dict(op.get("kwargs") or {})
         parent_axis = str(op.get("parent_axis") or "").strip()
         parent_axis_cls = str(op.get("parent_axis_class") or "").strip()
@@ -2569,16 +2398,48 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
         else:
             new_lines = lines[:lineno - 1] + [new_stmt] + lines[end_lineno:]
 
-    elif kind == "update_object_args":
+    elif kind in ("update_object_args", "set_constructor"):
         lineno = int(op["lineno"])
         end_lineno = int(op["end_lineno"])
         var = op["var"]
         cls_name = op["class_name"]
         pos_args = list(op.get("args") or [])
         kw_args = dict(op.get("kwargs") or {})
-        line_indent = _get_indent(lines, lineno)
-        new_stmt = f"{line_indent}{var} = {_format_call(cls_name, pos_args, kw_args)}"
-        new_lines = lines[:lineno - 1] + [new_stmt] + lines[end_lineno:]
+        stmt = _find_assign_at(construct_fn, lineno, var)
+        root = (_root_constructor_call(stmt.value) or stmt.value) if stmt is not None and isinstance(stmt.value, ast.Call) else None
+        if kind == "set_constructor":
+            # Calling the class itself, or one of its redirects: ax.get_graph, load_model...
+            via = str(op.get("via") or "").strip()
+            receiver = str(op.get("receiver") or "").strip()
+            if via and "." in via and not receiver:
+                return {"ok": False, "error": f"{via} needs an object to be called on."}
+            callable_name = via.rsplit(".", 1)[-1] if via else cls_name
+            callee = f"{receiver}.{callable_name}" if (via and "." in via) else callable_name
+            if op.get("remap", True):
+                from manimlib.utils.editor_signatures import remap_call_args
+                old_via = str(op.get("from_via") or "").strip() or None
+                pos_args, kw_args, _ = remap_call_args(
+                    cls_name, old_via, via or None, pos_args, kw_args,
+                    op.get("receiver_class") or None,
+                )
+        else:
+            callee = _unparse(root.func) if root is not None else cls_name
+        new_call = _format_call(callee, pos_args, kw_args)
+        if root is not None:
+            new_lines = _replace_node_text(lines, lineno, end_lineno, root, new_call)
+        else:
+            line_indent = _get_indent(lines, lineno)
+            new_lines = lines[:lineno - 1] + [f"{line_indent}{var} = {new_call}"] + lines[end_lineno:]
+        # A receiver defined after this line: move the statement after it
+        receiver_var = str(op.get("receiver") or "").strip() if kind == "set_constructor" else ""
+        if receiver_var and construct_fn is not None:
+            recv_end = _definition_end(construct_fn, receiver_var)
+            if recv_end is not None and lineno < recv_end:
+                span = end_lineno - lineno + 1
+                moved = new_lines[lineno - 1:lineno - 1 + span + (len(new_lines) - len(lines))]
+                without = new_lines[:lineno - 1] + new_lines[lineno - 1 + len(moved):]
+                ins = recv_end - span
+                new_lines = without[:ins] + moved + without[ins:]
 
     elif kind == "set_visibility":
         target = op["target"]
@@ -2735,7 +2596,11 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
                             "ok": False,
                             "error": f"{anim_name} requires {anim_requires} and cannot animate {target} ({t_cls}).",
                         }
-        extra_args = list(op.get("args") or [])
+        mob_target = target if target and not target.startswith("self.") else None
+        raw_args = list(op.get("args") or [])
+        # An animation taking its mobject later (ApplyFunction(function, mobject)) has it in its args
+        target_in_args = any(str(a).strip() == "{selected}" for a in raw_args)
+        extra_args = _resolve_arg_tokens(raw_args, mob_target, scene_object_vars)
         anim_kwargs = dict(op.get("anim_kwargs") or {})
         play_kwargs = dict(op.get("play_kwargs") or {})
         if anim_name.startswith("animate."):
@@ -2744,7 +2609,7 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
         elif anim_name == "animate_to":
             anim_expr = f"{target}.{_format_call('animate_to', extra_args, anim_kwargs)}"
         else:
-            all_pos = ([target] if target else []) + extra_args
+            all_pos = ([target] if target and not target_in_args else []) + extra_args
             anim_expr = _format_call(anim_name, all_pos, anim_kwargs)
         use_bg = bool(op.get("background") or (continuous and t_req is not None))
         if use_bg:
@@ -2960,7 +2825,7 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
                 pt_expr = f"{target}.y_axis.n2p({pos_s})"
             else:
                 pt_expr = f"{target}.c2p({pos_s})"
-            lbl_lit = json.dumps(lbl_s)
+            lbl_lit = json.dumps(lbl_s, ensure_ascii=False)  # π stays π, also inside r"..." for Tex
             if label_cls == "Text":
                 lbl_ctor = f"Text({lbl_lit}, font_size={fsize})"
             elif label_cls == "Typst":
@@ -3515,10 +3380,429 @@ def preview_live_object_rotate(scene: Any, mob_ref: int | list[int], delta_rad: 
     return True
 
 
-_TEXT_MOBJECT_CLASSES = {
-    "Text", "MarkupText", "Code", "Title", "BulletedList",
-    "Typst", "TypstText", "Tex", "TexText",
-}
+# ---------------------------------------------------------------------------
+# Live previews of inspector parameters
+# ---------------------------------------------------------------------------
+#
+# Like the move, scale and rotate gizmos, changing a parameter in the inspector
+# shows its effect on the canvas before the code changes: the mobject is built
+# again with the new arguments and put in the place of the live one, which is
+# kept aside untouched. Reverting puts it back; applying edits the code, and the
+# scene runs again from it. A text that does not compile shows what was there.
+
+# (id(scene), top index) -> {"original", "current", "base_key"}
+_MOB_PREVIEWS: dict[tuple[int, int], dict[str, Any]] = {}
+# (id(scene), target key, effect index) -> {"target", "original", "current"}
+_VFX_PREVIEWS: dict[tuple[int, str, int], dict[str, Any]] = {}
+# What the code as written builds, by its arguments, to see how the scene moved it since
+_PREVIEW_BASES: dict[str, Any] = {}
+
+
+def _preview_env(scene: Any, refs: dict[str, Any] | None) -> dict[str, Any]:
+    """Names a preview's arguments are evaluated with: manimlib's, numpy, and the scene's mobjects by variable."""
+    import math
+    import numpy as np
+    import manimlib
+    import sys
+    env: dict[str, Any] = dict(vars(manimlib))
+    # The scene's own module: the project's classes and helpers it imports or defines
+    scene_mod = sys.modules.get(type(scene).__module__) if scene is not None else None
+    if scene_mod is not None and scene_mod is not manimlib:
+        env.update({k: v for k, v in vars(scene_mod).items() if not k.startswith("__")})
+    env.update({"np": np, "math": math, "numpy": np})
+    for var, ref in (refs or {}).items():
+        try:
+            mob = _resolve_live_mob(scene, ref)
+        except Exception:
+            mob = None
+        if mob is not None:
+            # A mobject being previewed is still its original to the others
+            st = _MOB_PREVIEWS.get((id(scene), int(ref[0] if isinstance(ref, (list, tuple)) else ref)))
+            if st is not None and mob is st["current"] and not (isinstance(ref, (list, tuple)) and len(ref) > 1):
+                mob = st["original"]
+            env[var] = mob
+    if scene is not None:
+        env.setdefault("self", scene)
+    return env
+
+
+def _eval_arg(src: str, env: dict[str, Any]) -> Any:
+    return eval(compile(str(src), "<inspector>", "eval"), env)
+
+
+def _split_arg_sources(args: list[str]) -> list[str]:
+    """
+    The arguments a list of sources stands for: one source may hold several, as the
+    vertices of a Polygon written `[0, 0, 0], [1, 0, 0], [0, 1, 0]`, which as one
+    expression would be a single tuple.
+    """
+    if not args:
+        return []
+    try:
+        call = ast.parse("f(" + ", ".join(str(a) for a in args) + ")", mode="eval").body
+    except SyntaxError:
+        return [str(a) for a in args]
+    if not isinstance(call, ast.Call) or call.keywords:
+        return [str(a) for a in args]
+    return [("*" + ast.unparse(a.value)) if isinstance(a, ast.Starred) else ast.unparse(a) for a in call.args]
+
+
+async def _build_from_call(
+    class_name: str,
+    args: list[str],
+    kwargs: dict[str, str],
+    constructor: dict[str, Any] | None,
+    env: dict[str, Any],
+) -> Any:
+    """What `Class(*args, **kwargs)`, or its redirect `receiver.method(...)`, builds."""
+    import inspect
+    import sys
+    if class_name == "MarkupText":
+        import xml.etree.ElementTree as ET
+        text_src = args[0] if args else kwargs.get("text")
+        if text_src is not None:
+            ET.fromstring(f"<markup>{_eval_arg(text_src, env)}</markup>")
+    pos = []
+    for src in _split_arg_sources(args):
+        if src.startswith("*") and not src.startswith("**"):
+            pos.extend(_eval_arg(src[1:], env))
+        else:
+            pos.append(_eval_arg(src, env))
+    kw = {k: _eval_arg(v, env) for k, v in kwargs.items()}
+    via = (constructor or {}).get("callable")
+    receiver = (constructor or {}).get("receiver")
+    if via and receiver:
+        target = _eval_arg(receiver, env)
+        func = getattr(target, via)
+    elif via:
+        func = env.get(via)
+        if func is None:
+            raise NameError(f"{via} is not in manimlib")
+    else:
+        func = env.get(class_name)
+        if func is None:
+            raise NameError(f"{class_name} is not in manimlib")
+        if sys.platform == "emscripten" and hasattr(func, "create"):
+            func = func.create
+    result = func(*pos, **kw)
+    if inspect.isawaitable(result):
+        result = await result
+    return result
+
+
+def _match_placement(new: Any, base: Any, live: Any) -> None:
+    """Move and size `new` as the scene moved and sized what the code first built, `base`, into `live`."""
+    try:
+        bw, lw = float(base.get_width()), float(live.get_width())
+        bh, lh = float(base.get_height()), float(live.get_height())
+        if bw > 1e-6 and lw > 1e-6:
+            ratio = lw / bw
+        elif bh > 1e-6 and lh > 1e-6:
+            ratio = lh / bh
+        else:
+            ratio = 1.0
+        if abs(ratio - 1.0) > 1e-4:
+            new.scale(ratio, about_point=base.get_center())
+        new.shift(live.get_center() - base.get_center())
+    except Exception:
+        pass
+    try:
+        if live.is_fixed_in_frame() and not new.is_fixed_in_frame():
+            new.fix_in_frame()
+    except Exception:
+        pass
+    try:
+        if getattr(live, "z_index", 0) != getattr(new, "z_index", 0):
+            new.set_z_index(live.z_index)
+    except Exception:
+        pass
+    for eff in list(getattr(live, "_vfx_effects", None) or []):
+        try:
+            new.add_vfx(getattr(eff, "_source_effect", None) or eff)
+        except Exception:
+            pass
+
+
+def _top_index(mob_ref: Any) -> int:
+    return int(mob_ref[0]) if isinstance(mob_ref, (list, tuple)) else int(mob_ref)
+
+
+def _swap_live(scene: Any, top: int, new: Any) -> dict[str, Any]:
+    """Put `new` where the scene's mobject `top` is, keeping the original aside."""
+    key = (id(scene), top)
+    st = _MOB_PREVIEWS.get(key)
+    mobs = scene.mobjects
+    if st is None or top >= len(mobs) or mobs[top] is not st["current"]:
+        st = {"original": mobs[top], "current": mobs[top]}
+        _MOB_PREVIEWS[key] = st
+    mobs[top] = new
+    st["current"] = new
+    try:
+        scene.id_to_mobject_map.update({id(sm): sm for sm in new.get_family()})
+    except Exception:
+        pass
+    return st
+
+
+def _redraw(scene: Any) -> None:
+    if hasattr(scene, "update_frame"):
+        try:
+            scene.update_frame(force_draw=True)
+        except TypeError:
+            scene.update_frame()
+
+
+def _restore_mob(scene: Any, top: int) -> bool:
+    st = _MOB_PREVIEWS.pop((id(scene), top), None)
+    if st is None:
+        return False
+    mobs = scene.mobjects
+    if top < len(mobs) and mobs[top] is st["current"]:
+        mobs[top] = st["original"]
+        return True
+    return False
+
+
+def _preview_bound_violation(class_name: str, constructor: Any, payload: dict[str, Any], env: dict[str, Any]) -> str | None:
+    """A previewed argument that crosses its parameter's limits (a negative radius, a font size of 0)."""
+    from manimlib.utils import editor_signatures as es
+    try:
+        via = (constructor or {}).get("via") if isinstance(constructor, dict) else None
+        if via:
+            red = next((r for r in es.redirect_specs(es.find_class(class_name)) if r["via"] == via), None)
+            specs = red["params"] if red else []
+        else:
+            cls = es.find_class(class_name) or env.get(class_name)
+            specs = es.param_specs(cls) if cls is not None else []
+    except Exception:
+        return None
+    if not specs:
+        return None
+
+    conflict = es.call_conflict(specs, len(payload.get("args") or []), (payload.get("kwargs") or {}).keys())
+    if conflict:
+        return conflict
+
+    def value(src: Any) -> Any:
+        try:
+            return _eval_arg(src, env)
+        except Exception:
+            return None  # the build reports it
+
+    args = [value(a) for a in payload.get("args") or []]
+    kwargs = {k: value(v) for k, v in (payload.get("kwargs") or {}).items()}
+    return es.call_bound_violation(specs, args, kwargs)
+
+
+async def preview_live_object_params_async(scene: Any, payload: dict[str, Any]) -> dict[str, Any]:
+    """
+    Show a mobject as other arguments would build it.
+
+    payload: mob_ref (live index or path, its top one is swapped), class_name,
+    args / kwargs (Python source, as the inspector would write them), original_args /
+    original_kwargs (as the code has them now), constructor (the redirect it is built
+    with, if any) and refs ({variable: live index} of the scene's other mobjects).
+    Returns {"ok": True} or {"ok": False, "error"}, the mobject shown as it was.
+    """
+    if scene is None:
+        return {"ok": False, "error": "No live scene."}
+    top = _top_index(payload.get("mob_ref", 0))
+    if top < 0 or top >= len(scene.mobjects):
+        return {"ok": False, "error": "The mobject is not in the scene at this time."}
+    st = _MOB_PREVIEWS.get((id(scene), top))
+    live = st["original"] if st is not None and scene.mobjects[top] is st["current"] else scene.mobjects[top]
+    env = _preview_env(scene, payload.get("refs"))
+    class_name = str(payload.get("class_name") or "")
+    constructor = payload.get("constructor") or None
+    try:
+        err = _preview_bound_violation(class_name, constructor, payload, env)
+        if err:
+            raise ValueError(err)
+        new = await _build_from_call(class_name, list(payload.get("args") or []), dict(payload.get("kwargs") or {}), constructor, env)
+        validate = getattr(new, "editor_validate", None)
+        if callable(validate):
+            # What building does not check, a shader compiling, say: raises if it does not
+            res = validate()
+            if inspect.isawaitable(res):
+                await res
+        base_key = json.dumps([class_name, payload.get("original_args"), payload.get("original_kwargs"), constructor], sort_keys=True, default=str)
+        base = _PREVIEW_BASES.get(base_key)
+        if base is None:
+            base = await _build_from_call(
+                class_name,
+                list(payload.get("original_args") or []),
+                dict(payload.get("original_kwargs") or {}),
+                constructor, env,
+            )
+            if len(_PREVIEW_BASES) > 64:
+                _PREVIEW_BASES.clear()
+            _PREVIEW_BASES[base_key] = base
+    except Exception as exc:
+        if _restore_mob(scene, top):
+            _redraw(scene)
+        msg = str(exc).strip() or type(exc).__name__
+        return {"ok": False, "error": msg[:257] + "..." if len(msg) > 260 else msg}
+    _match_placement(new, base, live)
+    _swap_live(scene, top, new)
+    _redraw(scene)
+    return {"ok": True}
+
+
+async def preview_live_object_params_json(scene: Any, payload_json: str) -> str:
+    return json.dumps(await preview_live_object_params_async(scene, json.loads(payload_json)))
+
+
+def preview_live_object_method(scene: Any, payload: dict[str, Any]) -> dict[str, Any]:
+    """
+    Show a mobject as a method call would leave it, mob.set_opacity(0.5) say: on a copy
+    of the live one, which stays aside. payload: mob_ref, method, args, kwargs, refs.
+    """
+    if scene is None:
+        return {"ok": False, "error": "No live scene."}
+    ref = payload.get("mob_ref", 0)
+    top = _top_index(ref)
+    if top < 0 or top >= len(scene.mobjects):
+        return {"ok": False, "error": "The mobject is not in the scene at this time."}
+    st = _MOB_PREVIEWS.get((id(scene), top))
+    original = st["original"] if st is not None and scene.mobjects[top] is st["current"] else scene.mobjects[top]
+    env = _preview_env(scene, payload.get("refs"))
+    try:
+        new = original.copy()
+        target = new
+        for i in (list(ref)[1:] if isinstance(ref, (list, tuple)) else []):
+            target = target.submobjects[int(i)]
+        args = [_eval_arg(a, env) for a in (payload.get("args") or [])]
+        kwargs = {k: _eval_arg(v, env) for k, v in (payload.get("kwargs") or {}).items()}
+        from manimlib.utils import editor_signatures as es
+        mspec = next((m for m in es.method_specs(type(target)) if m["name"] == str(payload["method"])), None)
+        err = es.call_bound_violation(mspec["params"], args, kwargs) if mspec else None
+        if err:
+            raise ValueError(err)
+        getattr(target, str(payload["method"]))(*args, **kwargs)
+    except Exception as exc:
+        if _restore_mob(scene, top):
+            _redraw(scene)
+        return {"ok": False, "error": (str(exc).strip() or type(exc).__name__)[:260]}
+    _swap_live(scene, top, new)
+    _redraw(scene)
+    return {"ok": True}
+
+
+def preview_live_object_method_json(scene: Any, payload_json: str) -> str:
+    return json.dumps(preview_live_object_method(scene, json.loads(payload_json)))
+
+
+def _vfx_target(scene: Any, target_ref: Any) -> Any:
+    if target_ref is None or target_ref == "frame":
+        return getattr(scene, "frame", None) or getattr(getattr(scene, "camera", None), "frame", None)
+    top = _top_index(target_ref)
+    st = _MOB_PREVIEWS.get((id(scene), top))
+    mob = _resolve_live_mob(scene, target_ref)
+    if st is not None and mob is st["current"]:
+        return st["original"]
+    return mob
+
+
+def preview_live_vfx_params(scene: Any, payload: dict[str, Any]) -> dict[str, Any]:
+    """
+    Show a VFX with other parameters: a new effect takes the live one's place in its
+    mobject's stack, which keeps the old one aside. payload: target_ref (a live index,
+    or None for the camera frame), preset, kwargs, refs.
+    """
+    if scene is None:
+        return {"ok": False, "error": "No live scene."}
+    target_ref = payload.get("target_ref")
+    target = _vfx_target(scene, target_ref)
+    effects = getattr(target, "_vfx_effects", None) if target is not None else None
+    preset = str(payload.get("preset") or "").split(".")[0]
+    if not effects:
+        return {"ok": False, "error": f"No live {preset} to preview."}
+    tkey = "frame" if target_ref in (None, "frame") else json.dumps(target_ref)
+    idx = None
+    for i, eff in enumerate(effects):
+        st = _VFX_PREVIEWS.get((id(scene), tkey, i))
+        orig = st["original"] if st is not None and effects[i] is st["current"] else eff
+        if getattr(orig, "name", None) == preset or type(orig).__name__ == preset:
+            idx = i
+            break
+    if idx is None:
+        return {"ok": False, "error": f"No live {preset} on this target."}
+    key = (id(scene), tkey, idx)
+    st = _VFX_PREVIEWS.get(key)
+    if st is None or effects[idx] is not st["current"]:
+        st = {"target": target, "original": effects[idx], "current": effects[idx]}
+        _VFX_PREVIEWS[key] = st
+    env = _preview_env(scene, payload.get("refs"))
+    try:
+        factory = env.get(preset) or type(st["original"])
+        kwargs = {k: _eval_arg(v, env) for k, v in (payload.get("kwargs") or {}).items()}
+        from manimlib.utils import editor_signatures as es
+        try:
+            vspecs = es.param_specs(factory)
+        except Exception:
+            vspecs = []
+        err = es.call_bound_violation(vspecs, [], kwargs)
+        if err:
+            raise ValueError(err)
+        new = factory(**kwargs)
+        new._source_effect = getattr(st["original"], "_source_effect", None)
+        new.attach(target)
+    except Exception as exc:
+        effects[idx] = st["original"]
+        _VFX_PREVIEWS.pop(key, None)
+        _redraw(scene)
+        return {"ok": False, "error": (str(exc).strip() or type(exc).__name__)[:260]}
+    effects[idx] = new
+    st["current"] = new
+    _redraw(scene)
+    return {"ok": True}
+
+
+def preview_live_vfx_params_json(scene: Any, payload_json: str) -> str:
+    return json.dumps(preview_live_vfx_params(scene, json.loads(payload_json)))
+
+
+def revert_live_previews(scene: Any, mob_ref: Any = None) -> bool:
+    """Put back what previews replaced: of one mobject (and its VFX) given mob_ref, else all of them."""
+    changed = False
+    if scene is not None:
+        sid = id(scene)
+        tops = [_top_index(mob_ref)] if mob_ref is not None else [k[1] for k in list(_MOB_PREVIEWS) if k[0] == sid]
+        for top in tops:
+            changed = _restore_mob(scene, top) or changed
+        for key in [k for k in list(_VFX_PREVIEWS) if k[0] == sid]:
+            if mob_ref is not None and key[1] != json.dumps(mob_ref) and key[1] != json.dumps([_top_index(mob_ref)]):
+                continue
+            st = _VFX_PREVIEWS.pop(key)
+            effects = getattr(st["target"], "_vfx_effects", None) or []
+            if key[2] < len(effects) and effects[key[2]] is st["current"]:
+                effects[key[2]] = st["original"]
+                changed = True
+        if changed:
+            _redraw(scene)
+    return changed
+
+
+def forget_live_previews() -> None:
+    """The code now says what the previews showed, and the scene runs again from it."""
+    _MOB_PREVIEWS.clear()
+    _VFX_PREVIEWS.clear()
+
+def _build_text_classes() -> set[str]:
+    """Mobjects built from source they compile: a CompilableText parameter says so."""
+    from manimlib.utils.editor_signatures import param_specs
+    from manimlib.mobject.mobject import Mobject
+    out = set()
+    for name, cls in _classes_where(lambda c: issubclass(c, Mobject)).items():
+        try:
+            if any(sp["widget"] == "compilable_text" for sp in param_specs(cls)):
+                out.add(name)
+        except Exception:
+            continue
+    return out
+
+
+_TEXT_MOBJECT_CLASSES = _LazyNames(_build_text_classes)
 
 
 async def validate_text_mobject_async(
@@ -3585,28 +3869,17 @@ async def validate_text_mobject_async(
 # Custom User Class Discovery across all project modules
 # ---------------------------------------------------------------------------
 
-_BUILTIN_MOBJECT_BASES = (
-    set(_MOBJECT_NAMES)
-    | set(_LIGHT_NAMES)
-    | {
-        "Mobject", "VMobject", "PMobject", "Group", "VGroup", "Surface",
-        "Text", "Tex", "Typst", "SVGMobject", "ImageMobject", "DotCloud",
-        "Polygon", "Polyhedron", "TipableVMobject", "CoordinateSystem",
-        "LayoutContainer", "Mesh3D", "Light",
-    }
-)
-_BUILTIN_ANIMATION_BASES = (
-    {item["name"] for item in ANIMATION_CATALOG}
-    | {
-        "Animation", "AnimationGroup", "LaggedStart", "LaggedStartMap",
-        "Succession", "Transform", "ReplacementTransform", "ShowPartial",
-        "Homotopy", "UpdateFromFunc", "UpdateFromAlphaFunc",
-    }
-)
-_BUILTIN_VFX_BASES = set(_VFX_NAMES) | {"VFXPreset", "PostProcessEffect", "CustomVFX"}
-_BUILTIN_TASK_BASES = {"SceneTask", "BackgroundAnimation", "ScheduledCall"}
-_BUILTIN_MODIFIER_BASES = {"MeshModifier", "BevelModifier", "SubdivisionModifier", "DisplaceModifier", "TwistModifier", "BendModifier", "TaperModifier", "WaveModifier"}
-_BUILTIN_MATERIAL_BASES = {"PBRMaterial", "Material"}
+def _build_builtin_bases(test) -> set[str]:
+    return set(_classes_where(test))
+
+
+# What a project class derives from, to know what it is: every manimlib class of each kind
+_BUILTIN_MOBJECT_BASES = _LazyNames(lambda: _build_builtin_bases(lambda c: "Mobject" in _mro_names(c) or "Light" in _mro_names(c)))
+_BUILTIN_ANIMATION_BASES = _LazyNames(lambda: _build_builtin_bases(lambda c: "Animation" in _mro_names(c)))
+_BUILTIN_VFX_BASES = _LazyNames(lambda: _build_builtin_bases(lambda c: "PostProcessEffect" in _mro_names(c)) | {"VFXPreset"})
+_BUILTIN_TASK_BASES = _LazyNames(lambda: _build_builtin_bases(lambda c: bool(_mro_names(c) & {"SceneTask", "BackgroundAnimation", "ScheduledCall"})) | {"SceneTask", "BackgroundAnimation", "ScheduledCall"})
+_BUILTIN_MODIFIER_BASES = _LazyNames(lambda: _build_builtin_bases(lambda c: "Modifier" in _mro_names(c)) | {"Modifier"})
+_BUILTIN_MATERIAL_BASES = _LazyNames(lambda: _build_builtin_bases(lambda c: bool(_mro_names(c) & {"PBRMaterial", "Material"})) | {"Material"})
 
 
 def _path_to_module(path: str) -> str:
@@ -3655,6 +3928,38 @@ def _extract_init_params(cls_node: ast.ClassDef) -> tuple[list[str], dict[str, s
     return [], defaults_map, params_list
 
 
+def _custom_init_specs(cls_node: ast.ClassDef) -> dict[str, Any]:
+    """Editor specs of a project class's own __init__ parameters, read from its source."""
+    from manimlib.utils.editor_signatures import specs_from_source_function
+    init_fn = next(
+        (n for n in cls_node.body if isinstance(n, ast.FunctionDef) and n.name == "__init__"),
+        None,
+    )
+    if init_fn is None:
+        return {"param_specs": [], "passes_kwargs": True, "super_kwargs": [], "super_positional": 0}
+    try:
+        specs, extra = specs_from_source_function(init_fn, cls_node.name)
+    except Exception:
+        return {"param_specs": [], "passes_kwargs": True, "super_kwargs": [], "super_positional": 0}
+    return {"param_specs": specs, **extra}
+
+
+def _builtin_first_param_type(ancestors: set[str]) -> str | None:
+    """What the nearest manimlib animation a project one derives from asks its mobject to be."""
+    from manimlib.utils.editor_signatures import find_class, param_specs
+    for name in ancestors:
+        cls = find_class(name)
+        if isinstance(cls, type):
+            try:
+                specs = param_specs(cls)
+            except Exception:
+                continue
+            base = specs[0].get("mobject_base") if specs and specs[0]["widget"] == "mobject" else None
+            if base and base != "Mobject":
+                return base
+    return None
+
+
 def _extract_first_param_annotation(cls_node: ast.ClassDef) -> str | None:
     """Return the type annotation name of the first non-self __init__ parameter, if any."""
     init_fn = next(
@@ -3672,6 +3977,133 @@ def _extract_first_param_annotation(cls_node: ast.ClassDef) -> str | None:
     if isinstance(ann, ast.Attribute):
         return ann.attr
     return None
+
+
+def _literal_or_none(node: ast.AST | None) -> Any:
+    if node is None:
+        return None
+    try:
+        return ast.literal_eval(node)
+    except Exception:
+        return None
+
+
+def _module_editor_meta(tree: ast.Module) -> dict[str, Any]:
+    """A project module's `__all__` and `__editor_category__`, when written as literals."""
+    meta: dict[str, Any] = {"all": None, "category": None}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            name = node.targets[0].id
+            if name == "__all__":
+                val = _literal_or_none(node.value)
+                if isinstance(val, (list, tuple)):
+                    meta["all"] = {str(v) for v in val}
+            elif name == "__editor_category__":
+                val = _literal_or_none(node.value)
+                if isinstance(val, str):
+                    meta["category"] = val
+    return meta
+
+
+def _decorator_name(dec: ast.AST) -> str:
+    target = dec.func if isinstance(dec, ast.Call) else dec
+    return _unparse(target).split(".")[-1]
+
+
+def _custom_class_editor_meta(node: ast.ClassDef) -> dict[str, Any]:
+    """
+    What a project class says to the editor in its source, as manimlib's own do:
+    `editor_category`, `@init_redirect(...)` and methods marked `@editor_method`.
+    """
+    from manimlib.utils.editor_signatures import specs_from_source_function
+    out: dict[str, Any] = {"category": None, "redirects": [], "editor_methods": [], "doc": ""}
+    doc = ast.get_docstring(node)
+    if doc:
+        out["doc"] = doc.split("\n\n")[0][:300]
+    for item in node.body:
+        if isinstance(item, ast.Assign) and len(item.targets) == 1 and isinstance(item.targets[0], ast.Name):
+            if item.targets[0].id == "editor_category":
+                val = _literal_or_none(item.value)
+                if isinstance(val, str):
+                    out["category"] = val
+        elif isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            dec = next((d for d in item.decorator_list if _decorator_name(d) == "editor_method"), None)
+            if dec is None:
+                continue
+            kw = {k.arg: _literal_or_none(k.value) for k in getattr(dec, "keywords", []) if k.arg}
+            try:
+                specs, _ = specs_from_source_function(item, node.name)
+            except Exception:
+                specs = []
+            fdoc = ast.get_docstring(item) or ""
+            out["editor_methods"].append({
+                "name": item.name,
+                "label": kw.get("label") or item.name,
+                "category": kw.get("category") or "Methods",
+                "animatable": kw.get("animatable", True) is not False,
+                "owner": node.name,
+                "doc": fdoc.split("\n\n")[0],
+                "params": specs,
+            })
+    for dec in node.decorator_list:
+        if not (isinstance(dec, ast.Call) and _decorator_name(dec) == "init_redirect"):
+            continue
+        args = [_literal_or_none(a) for a in dec.args]
+        kw = {k.arg: _literal_or_none(k.value) for k in dec.keywords if k.arg}
+        via = args[0] if args else kw.get("via")
+        if not isinstance(via, str):
+            continue
+        out["redirects"].append({
+            "via": via,
+            "label": (args[1] if len(args) > 1 else kw.get("label")) or via,
+            "receiver": via.rsplit(".", 1)[0] if "." in via else None,
+            "callable": via.rsplit(".", 1)[-1],
+            "arg_map": kw.get("arg_map") or {},
+        })
+    return out
+
+
+def _nearest_builtin_base(name: str, bases_by_name: dict[str, list[str]]) -> str | None:
+    """The first manimlib class up a project class's bases, breadth first as its MRO mostly goes."""
+    from manimlib.utils.editor_signatures import find_class
+    queue = list(bases_by_name.get(name, []))
+    seen = set()
+    while queue:
+        b = queue.pop(0)
+        if b in seen:
+            continue
+        seen.add(b)
+        if b in bases_by_name:
+            queue.extend(bases_by_name[b])
+        elif find_class(b) is not None:
+            return b
+    return None
+
+
+def _custom_chain(cls_info: dict[str, Any], raw_classes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """
+    The project classes a class derives from, nearest first along its first
+    project base: what each takes, and what it hands on to the next.
+    """
+    by_name = {r["name"]: r for r in raw_classes}
+    chain: list[dict[str, Any]] = []
+    seen = {cls_info["name"]}
+    cur = cls_info
+    while True:
+        parent = next((by_name[b] for b in cur.get("bases", []) if b in by_name and b not in seen), None)
+        if parent is None:
+            return chain
+        seen.add(parent["name"])
+        chain.append({
+            "name": parent["name"],
+            "param_specs": parent.get("param_specs", []),
+            "passes_kwargs": parent.get("passes_kwargs", True),
+            "super_kwargs": parent.get("super_kwargs", []),
+            "super_positional": parent.get("super_positional", 0),
+            "kw_calls": parent.get("kw_calls", []),
+            "editor_methods": parent.get("editor_methods", []),
+        })
+        cur = parent
 
 
 def discover_custom_classes(
@@ -3693,9 +4125,12 @@ def discover_custom_classes(
         except SyntaxError:
             continue
         mod_name = _path_to_module(path)
+        mod_meta = _module_editor_meta(tree)
         for node in tree.body:
             if not isinstance(node, ast.ClassDef):
                 continue
+            # Exposed: a public name, and in __all__ when the module has one
+            exposed = not node.name.startswith("_") and (mod_meta["all"] is None or node.name in mod_meta["all"])
             bases = []
             for b in node.bases:
                 if isinstance(b, ast.Name):
@@ -3703,7 +4138,17 @@ def discover_custom_classes(
                 elif isinstance(b, ast.Attribute):
                     bases.append(b.attr)
             pos_args, defaults, params = _extract_init_params(node)
+            spec_info = _custom_init_specs(node)
+            class_meta = _custom_class_editor_meta(node)
+            try:
+                from manimlib.utils.editor_signatures import _required_args
+                pos_args = _required_args(spec_info.get("param_specs") or [])
+            except Exception:
+                pass
             raw_classes.append({
+                "exposed": exposed,
+                "module_category": mod_meta["category"],
+                **class_meta,
                 "name": node.name,
                 "bases": bases,
                 "first_param_type": _extract_first_param_annotation(node),
@@ -3713,6 +4158,7 @@ def discover_custom_classes(
                 "positional": pos_args,
                 "defaults": defaults,
                 "params": params,
+                **spec_info,
             })
 
     # Transitive classification & ancestry across all discovered classes
@@ -3773,7 +4219,7 @@ def discover_custom_classes(
     seen: set[tuple[str, str]] = set()
     for c in raw_classes:
         k = kind_by_name.get(c["name"])
-        if not k or k == "scene":
+        if not k or k == "scene" or not c.get("exposed", True):
             continue
         key = (k, c["name"])
         if key in seen:
@@ -3781,8 +4227,19 @@ def discover_custom_classes(
         seen.add(key)
         anc = ancestors_by_name.get(c["name"], set())
         base_entry = {
+            "param_specs": c.get("param_specs", []),
+            "passes_kwargs": c.get("passes_kwargs", True),
+            "super_kwargs": c.get("super_kwargs", []),
+            "super_positional": c.get("super_positional", 0),
+            "kw_calls": c.get("kw_calls", []),
+            "kind": k,
             "name": c["name"],
-            "category": f"Custom ({c['module']})" if c["import_from"] else "Custom",
+            "builtin_base": _nearest_builtin_base(c["name"], {r["name"]: r["bases"] for r in raw_classes}),
+            "custom_chain": _custom_chain(c, raw_classes),
+            "redirects": c.get("redirects", []),
+            "editor_methods": c.get("editor_methods", []),
+            "doc": c.get("doc", ""),
+            "category": c.get("category") or c.get("module_category") or (f"Custom ({c['module']})" if c["import_from"] else "Custom"),
             "module": c["module"],
             "import_from": c["import_from"],
             "is_custom": True,
@@ -3797,9 +4254,7 @@ def discover_custom_classes(
                 "is_vmobject": is_vmob,
             })
         elif k == "animation":
-            req_type = c.get("first_param_type")
-            if req_type is None and (anc & (_VMOBJECT_ONLY_ANIMS | {"ShowPartial"})):
-                req_type = "VMobject"
+            req_type = c.get("first_param_type") or _builtin_first_param_type(anc)
             result["animations"].append({
                 **base_entry,
                 "defaults": c["defaults"],

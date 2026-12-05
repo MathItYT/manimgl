@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Specialized'
+
 import itertools
 import math
 from dataclasses import dataclass
@@ -13,24 +16,27 @@ from manimlib.constants import BLACK, WHITE
 from manimlib.mobject.geometry import Circle
 from manimlib.mobject.types.vectorized_mobject import VGroup
 from manimlib.utils.rate_functions import linear
+from manimlib.typing import Duration, UnsignedFloat, UnsignedInt
 
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from manimlib.typing import Annotated, Example, Vect3
+    from manimlib.typing import Duration, Proportion, StrokeWidth
     from manimlib.typing import ManimColor
 
 
 class Broadcast(LaggedStart):
     def __init__(
         self,
-        focal_point: np.ndarray,
-        small_radius: float = 0.0,
-        big_radius: float = 5.0,
-        n_circles: int = 5,
-        start_stroke_width: float = 8.0,
+        focal_point: Annotated[Vect3, Example('ORIGIN')],
+        small_radius: UnsignedFloat = 0.0,
+        big_radius: UnsignedFloat = 5.0,
+        n_circles: UnsignedInt = 5,
+        start_stroke_width: StrokeWidth = 8.0,
         color: ManimColor = WHITE,
-        run_time: float = 3.0,
-        lag_ratio: float = 0.2,
+        run_time: Duration = 3.0,
+        lag_ratio: Proportion = 0.2,
         remover: bool = True,
         **kwargs
     ):
@@ -60,6 +66,26 @@ class Broadcast(LaggedStart):
             remover=remover,
             **kwargs
         )
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24">'
+        '<path d="M10 12Q10 12 10 11Q9 11 9 11Q9 11 9 11Q8 10 8 10Q8 10 8 11Q7 11 7 11Q7 11 7 11Q7 12 7 12Q7 12 7 13Q7 13 7 13Q7 13 8 13Q8 14 8 14Q8 14 9 13Q9 13 9 13Q9 13 10 13Q10 12 10 12Z" fill="none" stroke="#BFBFBF" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Z" fill="none" stroke="#F7F7F7" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Z" fill="none" stroke="#FFFFFF" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Z" fill="none" stroke="#FFFFFF" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Q8 12 8 12Z" fill="none" stroke="#FFFFFF" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M30 12Q30 11 30 10Q29 9 28 8Q27 7 26 6Q25 6 24 6Q23 6 22 6Q21 7 20 8Q19 9 18 10Q18 11 18 12Q18 13 18 14Q19 15 20 16Q21 17 22 18Q23 18 24 18Q25 18 26 18Q27 17 28 16Q29 15 30 14Q30 13 30 12Z" fill="none" stroke="#000000" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M30 12Q30 11 29 10Q29 9 28 8Q27 7 26 7Q25 6 24 6Q23 6 22 7Q21 7 20 8Q19 9 19 10Q18 11 18 12Q18 13 19 14Q19 15 20 16Q21 17 22 17Q23 18 24 18Q25 18 26 17Q27 17 28 16Q29 15 29 14Q30 13 30 12Z" fill="none" stroke="#111111" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M28 12Q28 11 28 10Q27 10 27 9Q26 9 26 8Q25 8 24 8Q23 8 22 8Q22 9 21 9Q21 10 20 10Q20 11 20 12Q20 13 20 14Q21 14 21 15Q22 15 22 16Q23 16 24 16Q25 16 26 16Q26 15 27 15Q27 14 28 14Q28 13 28 12Z" fill="none" stroke="#555555" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M26 12Q26 12 26 11Q26 11 25 11Q25 10 25 10Q24 10 24 10Q24 10 23 10Q23 10 23 11Q22 11 22 11Q22 12 22 12Q22 12 22 13Q22 13 23 13Q23 14 23 14Q24 14 24 14Q24 14 25 14Q25 14 25 13Q26 13 26 13Q26 12 26 12Z" fill="none" stroke="#B2B2B2" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M24 12Q24 12 24 12Q24 12 24 12Q24 12 24 12Q24 12 24 12Q24 12 24 12Q24 12 24 12Q24 12 24 12Q24 12 24 12Q24 12 24 12Q24 12 24 12Q24 12 24 12Q24 12 24 12Q24 12 24 12Q24 12 24 12Q24 12 24 12Q24 12 24 12Z" fill="none" stroke="#F2F2F2" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M46 12Q46 11 46 10Q45 9 44 8Q43 7 42 6Q41 6 40 6Q39 6 38 6Q36 7 36 8Q35 9 34 10Q34 11 34 12Q34 13 34 14Q35 15 36 16Q36 17 38 18Q39 18 40 18Q41 18 42 18Q43 17 44 16Q45 15 46 14Q46 13 46 12Z" fill="none" stroke="#888888" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M46 12Q46 11 46 10Q45 9 44 8Q43 7 42 6Q41 6 40 6Q39 6 38 6Q36 7 36 8Q35 9 34 10Q34 11 34 12Q34 13 34 14Q35 15 36 16Q36 17 38 18Q39 18 40 18Q41 18 42 18Q43 17 44 16Q45 15 46 14Q46 13 46 12Z" fill="none" stroke="#888888" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M46 12Q46 11 46 10Q45 9 44 8Q43 7 42 6Q41 6 40 6Q39 6 38 6Q36 7 36 8Q35 9 34 10Q34 11 34 12Q34 13 34 14Q35 15 36 16Q36 17 38 18Q39 18 40 18Q41 18 42 18Q43 17 44 16Q45 15 46 14Q46 13 46 12Z" fill="none" stroke="#888888" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M46 12Q46 11 46 10Q45 9 44 8Q43 7 42 6Q41 6 40 6Q39 6 38 6Q36 7 36 8Q35 9 34 10Q34 11 34 12Q34 13 34 14Q35 15 36 16Q36 17 38 18Q39 18 40 18Q41 18 42 18Q43 17 44 16Q45 15 46 14Q46 13 46 12Z" fill="none" stroke="#888888" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M46 12Q46 11 46 10Q45 9 44 8Q43 7 42 6Q41 6 40 6Q39 6 38 6Q36 7 36 8Q35 9 34 10Q34 11 34 12Q34 13 34 14Q35 15 36 16Q36 17 38 18Q39 18 40 18Q41 18 42 18Q43 17 44 16Q45 15 46 14Q46 13 46 12Z" fill="none" stroke="#888888" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '</svg>'
+    )
 
 
 # ----------------------------------------------------------------------
@@ -231,7 +257,7 @@ class RollDice(Animation):
         dice,
         faces_pointing: dict[int, np.ndarray],
         outcome: int | None = None,
-        run_time: float = 2.8,
+        run_time: Duration = 2.8,
         seed: int | None = None,
 
         # Physics (in die sizes)
@@ -787,7 +813,7 @@ class RollDice(Animation):
     # Throw search
     # ==================================================================
 
-    def _find_throw(self, run_time: float):
+    def _find_throw(self, run_time: Duration):
         max_settle = self.settle_fraction * run_time
         t_limit = 1.6 * max_settle
         tol = np.radians(self.yaw_tolerance_deg)
@@ -916,3 +942,8 @@ class RollDice(Animation):
         # Exact final pose: removes any rounding drift.
         self._set_pose_exact(self._throw.positions[-1], self._throw.quaternions[-1])
         return super().finish()
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '</svg>'
+    )

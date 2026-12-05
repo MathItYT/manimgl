@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Trackers'
+
 import numpy as np
 from manimlib.mobject.mobject import Mobject
 from manimlib.utils.bezier import interpolate
@@ -67,6 +70,13 @@ class ValueTracker(Mobject):
         self.value = mobject.value.copy()
         return self
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<line x1="3" y1="12" x2="21" y2="12" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<circle cx="14" cy="12" r="3" fill="#58C4DD"/>'
+        '</svg>'
+    )
+
 
 class ExponentialValueTracker(ValueTracker):
     """
@@ -81,6 +91,20 @@ class ExponentialValueTracker(ValueTracker):
     def set_value(self, value: float | complex):
         return ValueTracker.set_value(self, np.log(value))
 
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<line x1="3" y1="12" x2="21" y2="12" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<circle cx="14" cy="12" r="3" fill="#58C4DD"/>'
+        '</svg>'
+    )
+
 
 class ComplexValueTracker(ValueTracker):
     value_type: type = np.complex128
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<line x1="3" y1="12" x2="21" y2="12" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<circle cx="14" cy="12" r="3" fill="#58C4DD"/>'
+        '</svg>'
+    )

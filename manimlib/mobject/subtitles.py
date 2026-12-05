@@ -21,6 +21,9 @@ proportion to how long each is.
 """
 from __future__ import annotations
 
+# What the Visual Editor files this module's classes under
+__editor_category__ = 'Media & Shaders'
+
 import re
 from dataclasses import dataclass
 
@@ -29,10 +32,12 @@ import numpy as np
 from manimlib.constants import BLACK, DOWN, FRAME_WIDTH, WHITE, YELLOW
 from manimlib.mobject.shape_matchers import SurroundingRectangle
 from manimlib.mobject.types.vectorized_mobject import VGroup
+from manimlib.typing import UnsignedFloat
 
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from manimlib.typing import Opacity
     from typing import Callable
     from manimlib.mobject.types.vectorized_mobject import VMobject
     from manimlib.scene.scene import Scene
@@ -112,8 +117,8 @@ class Subtitles(VGroup):
         highlight_color: ManimColor | None = YELLOW,
         edge: Vect3 = DOWN,
         buff: float = 0.5,
-        max_width: float = FRAME_WIDTH - 1.0,
-        background_opacity: float = 0.0,
+        max_width: UnsignedFloat = FRAME_WIDTH - 1.0,
+        background_opacity: Opacity = 0.0,
         background_color: ManimColor = BLACK,
         background_buff: float = 0.15,
         linger: float = 0.4,
@@ -246,3 +251,10 @@ class Subtitles(VGroup):
             for glyph in self._glyphs[index]:
                 glyph.set_color(self.highlight_color)
         self._lit = index
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M10 9l5 3-5 3z" fill="#94A3B8"/>'
+        '</svg>'
+    )
