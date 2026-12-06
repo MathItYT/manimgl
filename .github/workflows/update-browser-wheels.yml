@@ -3,7 +3,7 @@ name: Update browser wheels
 on:
   push:
     branches:
-      - personal
+      - main
     paths:
       - datacut/**
       - native/**
@@ -27,7 +27,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: personal
+          ref: main
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -67,11 +67,11 @@ jobs:
             echo "Browser wheels and API reference are already up to date."
           else
             git commit -m "Update browser wheels and API reference"
-            git push origin HEAD:personal
+            git push origin HEAD:main
           fi
 
       - name: Trigger Pages deployment
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh workflow run "Deploy static content to Pages" --ref personal
+          gh workflow run "Deploy static content to Pages" --ref main

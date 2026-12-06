@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/MathItYT/datacut/personal/logo/logo.png" alt="DataCut" width="600">
+  <img src="https://raw.githubusercontent.com/MathItYT/datacut/main/logo/logo.png" alt="DataCut" width="600">
 </p>
 
 # DataCut
@@ -154,7 +154,7 @@ uvx maturin build --release --out dist
 uv pip install dist/datacut_native-*.whl
 ```
 
-On every push to `personal` that touches `datacut/` or `native/`, a GitHub Actions workflow rebuilds the browser wheels, regenerates the API Reference and the Visual Mode thumbnails, and deploys the editor to GitHub Pages.
+On every push to `main` that touches `datacut/` or `native/`, a GitHub Actions workflow rebuilds the browser wheels, regenerates the API Reference and the Visual Mode thumbnails, and deploys the editor to GitHub Pages.
 
 Publishing a GitHub release tagged `vX.Y.Z` (the version in `setup.cfg`) builds `datacut` and the `datacut-native` wheels for every platform and uploads them to PyPI.
 

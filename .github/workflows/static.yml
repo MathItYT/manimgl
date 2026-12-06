@@ -4,7 +4,7 @@ name: Deploy static content to Pages
 on:
   # Runs on pushes targeting the default branch
   push:
-    branches: ["personal"]
+    branches: ["main"]
     # Commits that change datacut also trigger the browser-wheel workflow.
     # Those commits must deploy only after the wheel workflow finishes,
     # otherwise this deployment can race with the wheel commit and publish
@@ -37,7 +37,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: personal
+          ref: main
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
