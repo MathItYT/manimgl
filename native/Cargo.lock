@@ -33,6 +33,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5e764a1d40d510daf35e07be9eb06e75770908c27d411ee6c92109c9840eaaf7"
 
 [[package]]
+name = "datacut_native"
+version = "0.1.0"
+dependencies = [
+ "fancy-regex",
+ "numpy",
+ "pyo3",
+ "roxmltree",
+]
+
+[[package]]
 name = "fancy-regex"
 version = "0.20.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -54,16 +64,6 @@ name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
-
-[[package]]
-name = "manimlib_native"
-version = "0.1.0"
-dependencies = [
- "fancy-regex",
- "numpy",
- "pyo3",
- "roxmltree",
-]
 
 [[package]]
 name = "matrixmultiply"

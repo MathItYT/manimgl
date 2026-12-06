@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from manimlib.animation.physics import (
+from datacut.animation.physics import (
     SpringAnimation,
     SpringChain,
     SpringTracker,
@@ -24,8 +24,8 @@ from manimlib.animation.physics import (
     spring_rate_func,
     spring_settling_time,
 )
-from manimlib.camera.cinematography import CameraShake
-from manimlib.css import (
+from datacut.camera.cinematography import CameraShake
+from datacut.css import (
     BackgroundImage,
     ColorStop,
     ConicGradient,
@@ -42,9 +42,9 @@ from manimlib.css import (
     parse_length,
     set_id,
 )
-from manimlib.layout import Box, Card, FlexBox, Grid, HStack, Spacer, VStack, ZStack
-from manimlib.mobject.geometry import Circle, Rectangle, Square
-from manimlib.reactive import (
+from datacut.layout import Box, Card, FlexBox, Grid, HStack, Spacer, VStack, ZStack
+from datacut.mobject.geometry import Circle, Rectangle, Square
+from datacut.reactive import (
     Computed,
     Effect,
     ReactiveGroup,
@@ -54,13 +54,13 @@ from manimlib.reactive import (
     bind,
     untrack,
 )
-from manimlib.scene.safe_zones import (
+from datacut.scene.safe_zones import (
     ASPECT_PRESETS,
     SAFE_ZONE_PRESETS,
     apply_aspect_preset,
     get_safe_zone_bounds,
 )
-from manimlib.utils.cinematic_vfx import (
+from datacut.utils.cinematic_vfx import (
     AnamorphicLensFlare,
     ColorGrading,
     Halation,
@@ -94,7 +94,7 @@ def test_safe_zone_bounds():
 
 
 def test_camera_frame_aspect_matches_vertical_resolution():
-    from manimlib.camera.camera import Camera
+    from datacut.camera.camera import Camera
 
     cam = Camera(resolution=(1080, 1920))
     assert cam.get_aspect_ratio() == pytest.approx(9.0 / 16.0)
@@ -109,7 +109,7 @@ def test_camera_frame_aspect_matches_vertical_resolution():
 
     # Verify pixel_coords_to_space_coords has isotropic X/Y drag sensitivity in 9:16
     from types import SimpleNamespace
-    from manimlib.window import Window
+    from datacut.window import Window
 
     fake_win = object.__new__(Window)
     fake_win.scene = SimpleNamespace(frame=cam.frame)
@@ -164,7 +164,7 @@ def test_spring_chain_and_cinematic_vfx_constructors():
     assert Letterbox(aspect=2.39, amount=1.0).is_active(None)
 
     # Full lifecycle test for CameraShake & StateAnimation
-    from manimlib.camera.camera_frame import CameraFrame
+    from datacut.camera.camera_frame import CameraFrame
     frame = CameraFrame()
     shake = CameraShake(frame, intensity=0.25, roll_degrees=2.0, run_time=0.5)
     shake.begin()

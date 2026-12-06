@@ -1,5 +1,5 @@
 // The Visual Editor's pen tool: paths drawn on the canvas as an illustration program's pen
-// draws them, written as manimlib's PenPath (manimlib/mobject/geometry.py).
+// draws them, written as datacut's PenPath (datacut/mobject/geometry.py).
 //
 // Drawing (P, or the Pen button on the Shapes shelf):
 //   click             a corner anchor
@@ -236,7 +236,7 @@ export function createPenTool(ctx) {
     const m = findLiveMatchForObj(obj);
     let offset = [0, 0];
     if (m?.center) {
-      // manimlib's center counts the curves' control points, which reach past the curves:
+      // datacut's center counts the curves' control points, which reach past the curves:
       // between the middle of the curves and that of their handles, it has not moved
       const mid = pts => {
         const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);

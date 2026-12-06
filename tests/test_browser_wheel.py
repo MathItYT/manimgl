@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from manimlib.window import Window
+from datacut.window import Window
 
 
 class BrowserWheelTrackingTests(unittest.TestCase):

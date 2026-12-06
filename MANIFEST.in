@@ -1,2 +1,2 @@
-graft manimlib
-recursive-exclude manimlib *.pyc *.DS_Store
+graft datacut
+recursive-exclude datacut *.pyc *.DS_Store

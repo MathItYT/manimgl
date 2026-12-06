@@ -11,7 +11,7 @@ import pathlib
 from typing import Any
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-MANIMLIB_DIR = ROOT / "manimlib"
+MANIMLIB_DIR = ROOT / "datacut"
 OUT_PATH = ROOT / "editor" / "docs" / "api_reference.json"
 
 BROWSER_ONLY_NAMES = {
@@ -28,27 +28,27 @@ BROWSER_ONLY_NAMES = {
 }
 
 CATEGORY_LABELS = {
-    "manimlib.scene": "Scenes & Timeline",
-    "manimlib.camera": "Camera & Cinematography",
-    "manimlib.animation": "Animations",
-    "manimlib.mobject.svg": "Text, LaTeX, Typst & SVG",
-    "manimlib.mobject.types": "Core Mobject Types",
-    "manimlib.mobject": "Mobjects & 3D",
-    "manimlib.renderer": "Renderer & GPU",
-    "manimlib.event_handler": "Events & Picking",
-    "manimlib.utils": "Utilities & VFX",
-    "manimlib.constants": "Constants & Colors",
-    "manimlib.typing": "Editor Typing & Hints",
-    "manimlib.css": "CSS, UI Animations & Motion",
-    "manimlib.layout.components": "UI Components",
-    "manimlib.layout": "Layouts & Components",
-    "manimlib.reactive": "Reactive State",
-    "manimlib": "Core & Config",
+    "datacut.scene": "Scenes & Timeline",
+    "datacut.camera": "Camera & Cinematography",
+    "datacut.animation": "Animations",
+    "datacut.mobject.svg": "Text, LaTeX, Typst & SVG",
+    "datacut.mobject.types": "Core Mobject Types",
+    "datacut.mobject": "Mobjects & 3D",
+    "datacut.renderer": "Renderer & GPU",
+    "datacut.event_handler": "Events & Picking",
+    "datacut.utils": "Utilities & VFX",
+    "datacut.constants": "Constants & Colors",
+    "datacut.typing": "Editor Typing & Hints",
+    "datacut.css": "CSS, UI Animations & Motion",
+    "datacut.layout.components": "UI Components",
+    "datacut.layout": "Layouts & Components",
+    "datacut.reactive": "Reactive State",
+    "datacut": "Core & Config",
 }
 
-# Modules not re-exported by `from manimlib import *` but meant to be imported by name,
+# Modules not re-exported by `from datacut import *` but meant to be imported by name,
 # listed with their whole __all__: the types and hints classes give the Visual Editor
-EXTRA_MODULES = ("manimlib.typing",)
+EXTRA_MODULES = ("datacut.typing",)
 
 
 def module_all(mod_name: str) -> set[str]:
@@ -248,7 +248,7 @@ def extract_module_exports(mod_name: str, allowed_names: set[str] | None = None)
                     }
 
     entries: list[dict[str, Any]] = []
-    # A package that re-exports its submodules' names (manimlib.css, manimlib.layout):
+    # A package that re-exports its submodules' names (datacut.css, datacut.layout):
     # document those names from where they are defined
     if py_file.name == "__init__.py":
         wanted = allowed_names if allowed_names is not None else explicit_all
@@ -310,7 +310,7 @@ def extract_module_exports(mod_name: str, allowed_names: set[str] | None = None)
                 entries.append({
                     "name": name,
                     "kind": "constant",
-                    "category": "Constants & Colors" if mod_name == "manimlib.constants" or name.isupper() else categorize_module(mod_name),
+                    "category": "Constants & Colors" if mod_name == "datacut.constants" or name.isupper() else categorize_module(mod_name),
                     "module": mod_name,
                     "signature": f"{name}{ann_str} = {val_str}",
                     "doc": comment_above(lines, stmt.lineno),
@@ -323,7 +323,7 @@ def main() -> None:
     by_name: dict[str, dict[str, Any]] = {}
 
     for stmt in init_tree.body:
-        if isinstance(stmt, ast.ImportFrom) and stmt.module and stmt.module.startswith("manimlib"):
+        if isinstance(stmt, ast.ImportFrom) and stmt.module and stmt.module.startswith("datacut"):
             if "browser_" in stmt.module:
                 continue
             if any(a.name == "*" for a in stmt.names):

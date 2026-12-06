@@ -1,5 +1,5 @@
 """
-Subtitles drawn in the video, see manimlib/mobject/subtitles.py: which line shows when, which
+Subtitles drawn in the video, see datacut/mobject/subtitles.py: which line shows when, which
 word is lit up, and which glyphs are which word, for Text and TypstText alike. Narration is
 written out by hand rather than transcribed.
 """
@@ -8,13 +8,13 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from manimlib.constants import WHITE, YELLOW
-from manimlib.mobject.subtitles import Subtitles, escape_typst, word_glyphs
-from manimlib.mobject.svg.text_mobject import Text
-from manimlib.mobject.svg.typst_mobject import TypstText
-from manimlib.scene.sound_clip import SoundClip
-from manimlib.scene.transcript import Transcript, Word
-from manimlib.utils.color import color_to_rgb
+from datacut.constants import WHITE, YELLOW
+from datacut.mobject.subtitles import Subtitles, escape_typst, word_glyphs
+from datacut.mobject.svg.text_mobject import Text
+from datacut.mobject.svg.typst_mobject import TypstText
+from datacut.scene.sound_clip import SoundClip
+from datacut.scene.transcript import Transcript, Word
+from datacut.utils.color import color_to_rgb
 
 
 def make(*spec) -> Transcript:
@@ -37,7 +37,7 @@ class Clock:
 
 @pytest.fixture
 def narration(monkeypatch):
-    monkeypatch.setattr("manimlib.scene.transcript.transcribe", lambda source, **o: SAID)
+    monkeypatch.setattr("datacut.scene.transcript.transcribe", lambda source, **o: SAID)
     clock = Clock()
     clip = SoundClip(source="x.wav", scene_start=10.0)
     return clock, clip
@@ -60,7 +60,7 @@ def test_lines_show_when_said_and_linger(narration):
 
 def test_the_next_line_cuts_lingering_short(monkeypatch):
     close = make((" uno", 0.0, 0.5), (" dos.", 0.5, 1.0), (" tres", 1.1, 1.5))
-    monkeypatch.setattr("manimlib.scene.transcript.transcribe", lambda source, **o: close)
+    monkeypatch.setattr("datacut.scene.transcript.transcribe", lambda source, **o: close)
     subs = Subtitles(Clock(), [SoundClip(source="x.wav")], max_chars=6)
     assert [line.text for line in subs.lines()] == ["uno", "dos.", "tres"]
     # "dos." lingers past its end at 1.0, until "tres" comes in at 1.1
@@ -128,7 +128,7 @@ def test_typst_classes_are_handed_escaped_markup(narration, monkeypatch):
             super().__init__(text, **kwargs)
 
     weird = make((" 50%", 0.0, 0.3), (" *ok*", 0.3, 0.6), (" #1", 0.6, 0.9))
-    monkeypatch.setattr("manimlib.scene.transcript.transcribe", lambda source, **o: weird)
+    monkeypatch.setattr("datacut.scene.transcript.transcribe", lambda source, **o: weird)
     clock = Clock()
     subs = Subtitles(clock, [SoundClip(source="x.wav")], text=Recording, text_config=dict(font_size=30))
     clock.time = 0.1

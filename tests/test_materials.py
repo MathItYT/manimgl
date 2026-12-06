@@ -1,5 +1,5 @@
 """
-Materials, lights and models for Mesh3D, see manimlib/mobject/materials.py, lights.py and
+Materials, lights and models for Mesh3D, see datacut/mobject/materials.py, lights.py and
 model.py: what reaches the shader, normal maps, and models coming in whole.
 """
 from __future__ import annotations
@@ -8,14 +8,14 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from manimlib.constants import DEGREES, ORIGIN, OUT, WHITE
-from manimlib.mobject.geometry import Square
-from manimlib.mobject.lights import (
+from datacut.constants import DEGREES, ORIGIN, OUT, WHITE
+from datacut.mobject.geometry import Square
+from datacut.mobject.lights import (
     MAX_LIGHTS, AmbientLight, DirectionalLight, PointLight, SpotLight, light_uniforms,
 )
-from manimlib.mobject.materials import PBRMaterial, normal_map_from_height
-from manimlib.mobject.mesh3d import Extrude, Mesh3D, TriangleMesh
-from manimlib.mobject.model import Y_UP_TO_Z_UP, _gltf_lights, load_model
+from datacut.mobject.materials import PBRMaterial, normal_map_from_height
+from datacut.mobject.mesh3d import Extrude, Mesh3D, TriangleMesh
+from datacut.mobject.model import Y_UP_TO_Z_UP, _gltf_lights, load_model
 
 
 def test_lights_reach_the_frame_uniforms():
@@ -223,7 +223,7 @@ def test_node_animation_and_clip_animation(tmp_path):
 
 
 def test_looking_through_a_camera(tmp_path):
-    from manimlib.camera.camera_frame import CameraFrame
+    from datacut.camera.camera_frame import CameraFrame
     model = load_model(str(_write_gltf(tmp_path / "rig.gltf")))
     frame = CameraFrame()
     model.apply_camera(frame)
@@ -236,7 +236,7 @@ def test_looking_through_a_camera(tmp_path):
 # Shadows, surroundings and walls
 
 def test_shadow_matrices_see_the_whole_scene():
-    from manimlib.mobject.lights import shadow_setup
+    from datacut.mobject.lights import shadow_setup
     box = np.array([[-2, -2, -1], [2, 2, 1]], dtype=float)
     corners = np.array([[x, y, z, 1] for x in (-2, 2) for y in (-2, 2) for z in (-1, 1)], dtype=float)
     spot = SpotLight([0, -6, 6], target=ORIGIN, angle=40 * DEGREES)
@@ -260,7 +260,7 @@ def test_shadow_layers_reach_the_shader_and_stop_at_four():
 
 
 def test_gradient_environment():
-    from manimlib.mobject.materials import gradient_environment
+    from datacut.mobject.materials import gradient_environment
     image = np.asarray(gradient_environment(zenith="#0000ff", horizon="#ffffff", ground="#ff0000", size=(64, 32)))
     assert image.shape == (32, 64, 3)
     assert image[0, 0, 2] > 200 and image[0, 0, 0] < 60          # the sky up top
@@ -268,7 +268,7 @@ def test_gradient_environment():
 
 
 def test_walls_have_images_of_their_own():
-    from manimlib.mobject.mesh3d import _extruded_strips
+    from datacut.mobject.mesh3d import _extruded_strips
     for stroke_only in (False, True):
         square = Square(2)
         square.set_fill(opacity=0).set_stroke(width=10) if stroke_only else square.set_fill(WHITE, 1)
@@ -279,8 +279,8 @@ def test_walls_have_images_of_their_own():
 
 
 def test_set_environment_reaches_the_camera():
-    from manimlib.scene.scene import Scene
-    from manimlib.mobject.materials import gradient_environment
+    from datacut.scene.scene import Scene
+    from datacut.mobject.materials import gradient_environment
     scene = Scene(window=None, camera_config={"resolution": (160, 90)},
                   file_writer_config={"write_to_movie": False, "quiet": True}, show_animation_progress=False)
     scene.set_environment(gradient_environment(), intensity=0.7, rotation=0.5)
@@ -291,7 +291,7 @@ def test_set_environment_reaches_the_camera():
 
 
 def test_interior_spotlight_keeps_depth_precision_for_close_shadows():
-    from manimlib.mobject.lights import shadow_setup
+    from datacut.mobject.lights import shadow_setup
     box = np.array([[-9.0, -8.0, -1.0], [9.0, 4.0, 8.0]], dtype=float)
     spot = SpotLight([0.0, 1.5, 5.3], target=[0.0, 4.0, 2.9], angle=50 * DEGREES, radius=9.0)
     matrices, layers = shadow_setup([spot], box)
@@ -304,7 +304,7 @@ def test_interior_spotlight_keeps_depth_precision_for_close_shadows():
 
 
 def test_explicit_material_color_ignores_primitive_default_tint():
-    from manimlib.mobject.three_dimensions import Cube
+    from datacut.mobject.three_dimensions import Cube
     colored = Mesh3D(Cube(side_length=1), material=PBRMaterial(color="#ff0000"))
     uncolored = Mesh3D(Cube(side_length=1), material=PBRMaterial())
     assert colored.uniforms["pbr"][3] == 0.0
@@ -312,10 +312,10 @@ def test_explicit_material_color_ignores_primitive_default_tint():
 
 
 def test_close_text_shadow_and_metallic_pole_reflection_render():
-    from manimlib.constants import PI, RIGHT
-    from manimlib.mobject.geometry import Rectangle
-    from manimlib.mobject.three_dimensions import Cylinder
-    from manimlib.scene.scene import ThreeDScene
+    from datacut.constants import PI, RIGHT
+    from datacut.mobject.geometry import Rectangle
+    from datacut.mobject.three_dimensions import Cylinder
+    from datacut.scene.scene import ThreeDScene
 
     scene = ThreeDScene(
         window=None, camera_config={"resolution": (320, 180)},

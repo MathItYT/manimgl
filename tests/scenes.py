@@ -15,7 +15,7 @@ import numpy as np
 from pathlib import Path
 from PIL import Image
 
-from manimlib import *
+from datacut import *
 
 
 ASSETS = Path(__file__).parent / "assets"

@@ -1,5 +1,5 @@
 """
-Movies written again drawing only what could have changed, see manimlib/scene/incremental.py.
+Movies written again drawing only what could have changed, see datacut/scene/incremental.py.
 Small scenes are written for real, as exact rgb, and their frames compared.
 """
 from __future__ import annotations
@@ -10,14 +10,14 @@ import subprocess as sp
 
 import pytest
 
-from manimlib.animation.creation import ShowCreation
-from manimlib.animation.fading import FadeIn
-from manimlib.animation.transform import ApplyMethod
-from manimlib.constants import DOWN, RIGHT, UP
-from manimlib.mobject.geometry import Circle, Dot, Square
-from manimlib.mobject.types.vectorized_mobject import VGroup
-from manimlib.scene.incremental import Fingerprint, chapter_key
-from manimlib.scene.scene import Scene
+from datacut.animation.creation import ShowCreation
+from datacut.animation.fading import FadeIn
+from datacut.animation.transform import ApplyMethod
+from datacut.constants import DOWN, RIGHT, UP
+from datacut.mobject.geometry import Circle, Dot, Square
+from datacut.mobject.types.vectorized_mobject import VGroup
+from datacut.scene.incremental import Fingerprint, chapter_key
+from datacut.scene.scene import Scene
 
 
 class Small(Scene):

@@ -8,15 +8,15 @@ import av
 import numpy as np
 from pydub import AudioSegment
 
-from manimlib.mobject.geometry import Square
-from manimlib.mobject.types.video_mobject import (
+from datacut.mobject.geometry import Square
+from datacut.mobject.types.video_mobject import (
     SceneVideoSource,
     Sprite,
     VideoMobject,
     VideoSource,
     _scale_audio_segment_speed,
 )
-from manimlib.scene.scene import Scene
+from datacut.scene.scene import Scene
 
 
 def _make_test_video(path: str, num_frames: int = 30, fps: int = 30, with_audio: bool = False) -> str:
@@ -108,7 +108,7 @@ class VideoPlaybackSpeedTests(unittest.TestCase):
         self.assertLess(vid.frame_index, vid.get_num_frames())
 
     def test_animate_set_time_and_interpolate(self):
-        from manimlib.animation.animation import prepare_animation
+        from datacut.animation.animation import prepare_animation
         vid = VideoMobject(self.video_path, playback_speed=2.0)
         anim = prepare_animation(vid.animate_set_time(1.0))
         self.assertAlmostEqual(anim.run_time, 0.5, places=5)

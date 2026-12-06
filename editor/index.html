@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ManimGL — Web Editor</title>
+  <title>DataCut</title>
+  <link rel="icon" type="image/png" href="./img/favicon.png">
+  <link rel="apple-touch-icon" href="./img/apple-touch-icon.png">
   <script src="./coi-serviceworker.js"></script>
   <style>
     :root {
@@ -147,17 +149,12 @@
       letter-spacing: -0.01em;
       color: #f8fafc;
     }
-    .brand-dot {
+    .brand-logo {
       width: 22px;
       height: 22px;
-      border-radius: 6px;
-      background: linear-gradient(135deg, #5c92ff 0%, #8b5cf6 100%);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      color: #fff;
-      font: 800 11px/1 ui-monospace, monospace;
+      display: block;
       box-shadow: 0 2px 10px rgba(92, 146, 255, 0.35);
+      border-radius: 6px;
     }
     #project-pill-btn {
       height: 28px;
@@ -2681,8 +2678,8 @@
   <header id="toolbar">
     <div class="tb-left">
       <div class="brand-pill">
-        <span class="brand-dot">M</span>
-        <span>ManimGL</span>
+        <img class="brand-logo" src="./img/icon.png" alt="" width="22" height="22">
+        <span>DataCut</span>
       </div>
       <button id="project-pill-btn" type="button" title="Switch or manage projects">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></svg>
@@ -2726,11 +2723,11 @@
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="8,2 9.8,6.2 14,8 9.8,9.8 8,14 6.2,9.8 2,8 6.2,6.2"/></svg>
         <span>Quickstart</span>
       </button>
-      <button id="docs-toggle" class="ghost" title="Open ManimGL & Editor documentation">
+      <button id="docs-toggle" class="ghost" title="Open DataCut documentation">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h4.5c.8 0 1.5.7 1.5 1.5v8.5c0-.6-.5-1-1.2-1H2.5z"/><path d="M13.5 3.5H9c-.8 0-1.5.7-1.5 1.5v8.5c0-.6.5-1 1.2-1h4.8z"/></svg>
         <span>Docs</span>
       </button>
-      <a id="github-link" class="tb-icon-link" href="https://github.com/MathItYT/manimgl" target="_blank" rel="noopener noreferrer" title="Open repository on GitHub" aria-label="GitHub repository">
+      <a id="github-link" class="tb-icon-link" href="https://github.com/MathItYT/datacut" target="_blank" rel="noopener noreferrer" title="Open repository on GitHub" aria-label="GitHub repository">
         <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0.5a7.5 7.5 0 0 0-2.37 14.62c.38.07.52-.16.52-.36v-1.28c-2.1.46-2.54-1.01-2.54-1.01-.34-.87-.84-1.1-.84-1.1-.69-.47.05-.46.05-.46.76.05 1.16.78 1.16.78.68 1.16 1.78.82 2.21.63.07-.49.26-.82.48-1.01-1.68-.19-3.44-.84-3.44-3.73 0-.82.3-1.5.78-2.03-.08-.19-.34-.96.07-2 0 0 .64-.2 2.09.78a7.2 7.2 0 0 1 3.8 0c1.45-.98 2.09-.78 2.09-.78.41 1.04.15 1.81.07 2 .49.53.78 1.21.78 2.03 0 2.9-1.77 3.54-3.45 3.73.27.23.51.69.51 1.39v2.06c0 .2.14.43.52.36A7.5 7.5 0 0 0 8 0.5Z"/></svg>
       </a>
     </div>
@@ -3118,7 +3115,7 @@
     // display's own pixels. With the display scaled (125% in Windows, say) a CSS pixel is
     // more than one of those, and the canvas would be shown that much larger and blurred, so
     // a zoom of 1 / devicePixelRatio brings it back down to one canvas pixel per display pixel.
-    // ManimGL is told to follow the attributes (it is run with size=None, see buildRunner), and
+    // The engine is told to follow the attributes (it is run with size=None, see buildRunner), and
     // picks up any change to them as it draws.
     const canvasStage = document.getElementById("canvas-stage");
     const canvas = document.getElementById("manim-canvas");
@@ -3481,11 +3478,11 @@
     const PYODIDE_URL = "https://cdn.jsdelivr.net/pyodide/v314.0.7/full/pyodide.mjs";
     const WHEEL_MANIFEST = "./browser_wasm/dist/wheels/wheels.json";
 
-    const DEFAULT_SOURCE = `from manimlib import *
+    const DEFAULT_SOURCE = `from datacut import *
 
 class Demo(Scene):
     def construct(self):
-        title = Text("Hello from ManimGL")
+        title = Text("Hello from DataCut")
         subtitle = Tex(r"f(x) = x^2 + 1")
 
         title.to_edge(UP)
@@ -3832,7 +3829,7 @@ class Demo(Scene):
     let codeToolsPromise = null;
     let lintTimeout = null;
     let lintRequestId = 0;
-    const LINT_MARKER_OWNER = "manimgl-python-lint";
+    const LINT_MARKER_OWNER = "datacut-python-lint";
     let running = false;
     const dependenciesPanel = document.getElementById("dependencies-panel");
     const dependenciesList = document.getElementById("dependencies-list");
@@ -3846,7 +3843,7 @@ class Demo(Scene):
     let pythonCompletionRefreshPromise = null;
 
     // Cache names from the live Pyodide runtime, without a language server or
-    // importing every installed package. This covers Manim and user packages.
+    // importing every installed package. This covers DataCut and user packages.
     async function refreshPythonCompletionIndex() {
       if (!pyodide) return;
       if (pythonCompletionRefreshPromise) return pythonCompletionRefreshPromise;
@@ -3878,8 +3875,8 @@ for _name, _module in list(sys.modules.items()):
     if _attrs:
         _exports[_name] = _attrs[:3000]
 try:
-    import manimlib
-    _exports["manimlib"] = [attr for attr in dir(manimlib) if not attr.startswith("_")][:3000]
+    import datacut
+    _exports["datacut"] = [attr for attr in dir(datacut) if not attr.startswith("_")][:3000]
 except Exception:
     pass
 json.dumps({"modules": sorted(_modules), "exports": _exports})
@@ -4166,7 +4163,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
         if (!pyodide) return null;
         try {
           const raw = await pyodide.runPythonAsync(
-            "from manimlib.utils.browser_completions import complete_python_source\n" +
+            "from datacut.utils.browser_completions import complete_python_source\n" +
             `complete_python_source(${JSON.stringify(source)}, ${Number(lineNumber)}, ${Number(column)})`
           );
           const parsed = JSON.parse(String(raw));
@@ -4335,7 +4332,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
               if (!pyodide) return null;
               try {
                 const raw = await pyodide.runPythonAsync(
-                  "from manimlib.utils.browser_completions import hover_python_source\n" +
+                  "from datacut.utils.browser_completions import hover_python_source\n" +
                   `hover_python_source(${JSON.stringify(model.getValue())}, ${Number(position.lineNumber)}, ${Number(position.column)})`
                 );
                 const parsed = JSON.parse(String(raw));
@@ -4372,7 +4369,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
               if (!pyodide) return null;
               try {
                 const raw = await pyodide.runPythonAsync(
-                  "from manimlib.utils.browser_completions import signature_help_python_source\n" +
+                  "from datacut.utils.browser_completions import signature_help_python_source\n" +
                   `signature_help_python_source(${JSON.stringify(model.getValue())}, ${Number(position.lineNumber)}, ${Number(position.column)})`
                 );
                 const parsed = JSON.parse(String(raw));
@@ -4820,7 +4817,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
         .replace(/#[^\n]*/g, "");
 
       const sceneBases = new Set(["Scene"]);
-      // Track aliased Scene imports (e.g. `from manimlib import ThreeDScene as S3D`)
+      // Track aliased Scene imports (e.g. `from datacut import ThreeDScene as S3D`)
       for (const m of cleaned.matchAll(/^\s*from\s+[\w.]+\s+import\s+([^\n]+)/gm)) {
         for (const part of m[1].split(",")) {
           const aliasMatch = part.trim().match(/^([A-Za-z_]\w*)(?:\s+as\s+([A-Za-z_]\w*))?$/);
@@ -5652,7 +5649,9 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
     }
 
     // ---- Project sharing: .zip export / import (no external dependencies) ----
-    const PROJECT_MANIFEST_NAME = "manimgl-project.json";
+    const PROJECT_MANIFEST_NAME = "datacut-project.json";
+    // Projects exported before the rename carry the manifest under its former name
+    const LEGACY_PROJECT_MANIFEST_NAMES = ["manimgl-project.json"];
     const ZIP_IGNORED_NAMES = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);
 
     const CRC32_TABLE = (() => {
@@ -5847,10 +5846,10 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
           bytes: rec.kind === "dir" ? null : new Uint8Array(rec.bytes || 0),
           mtime: rec.updatedAt,
         }))
-        .filter(entry => entry.path && entry.path !== PROJECT_MANIFEST_NAME)
+        .filter(entry => entry.path && entry.path !== PROJECT_MANIFEST_NAME && !LEGACY_PROJECT_MANIFEST_NAMES.includes(entry.path))
         .sort((a, b) => a.path.localeCompare(b.path));
       const manifest = {
-        format: "manimgl-project",
+        format: "datacut-project",
         version: 1,
         name: activeProject.name,
         activeFile: activeProject.activeFile || "main.py",
@@ -5888,7 +5887,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
       }
 
       let manifest = {};
-      const manifestEntry = entries.find(e => !e.dir && e.path === PROJECT_MANIFEST_NAME);
+      const manifestEntry = entries.find(e => !e.dir && (e.path === PROJECT_MANIFEST_NAME || LEGACY_PROJECT_MANIFEST_NAMES.includes(e.path)));
       if (manifestEntry) {
         try {
           manifest = JSON.parse(new TextDecoder().decode(manifestEntry.bytes)) || {};
@@ -6118,7 +6117,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
 
     async function registerFontAsset(path) {
       const result = await pyodide.runPythonAsync(
-        "from manimlib.utils.browser_fonts import register_browser_font_path\n"
+        "from datacut.utils.browser_fonts import register_browser_font_path\n"
         + "register_browser_font_path(" + JSON.stringify(path) + ")"
       );
       return result;
@@ -6126,7 +6125,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
 
     async function readFontMetadata(path) {
       const result = await pyodide.runPythonAsync(
-        "from manimlib.utils.browser_fonts import describe_browser_font_path\n"
+        "from datacut.utils.browser_fonts import describe_browser_font_path\n"
         + "describe_browser_font_path(" + JSON.stringify(path) + ")"
       );
       return JSON.parse(String(result));
@@ -6756,7 +6755,7 @@ for _m in ${JSON.stringify(modNames)}:
     if "." in _m:
         sys.modules.pop(_m.split(".", 1)[0], None)
 try:
-    from manimlib.utils.browser_completions import invalidate_module_cache
+    from datacut.utils.browser_completions import invalidate_module_cache
     for _m in ${JSON.stringify(modNames)}:
         invalidate_module_cache(_m)
         if "." in _m:
@@ -6902,7 +6901,7 @@ importlib.invalidate_caches()
 
     async function transformSource(source) {
       const result = await pyodide.runPythonAsync(
-        "from manimlib.utils.browser_code_transform import transform_browser_source\n"
+        "from datacut.utils.browser_code_transform import transform_browser_source\n"
         + "transform_browser_source(" + JSON.stringify(source) + ")"
       );
       return String(result);
@@ -6912,8 +6911,8 @@ importlib.invalidate_caches()
       return `
 import sys
 import traceback
-from manimlib import *
-from manimlib.config import manim_config
+from datacut import *
+from datacut.config import manim_config
 
 # Inter is the default text family in the browser editor (static Regular/Bold/Italic faces).
 manim_config.text.font = "Inter"
@@ -6933,7 +6932,7 @@ def _browser_schedule_task(coro_or_val):
 _resume = {}
 _resume_from = None
 if ${keepTime ? "True" : "False"}:
-    from manimlib.scene.timeline import active_timeline
+    from datacut.scene.timeline import active_timeline
     _resume_timeline = active_timeline()
     if _resume_timeline is not None and _resume_timeline.duration > 0:
         _resume_from = type(_resume_timeline.scene).__name__
@@ -6990,14 +6989,14 @@ import ast as _ast, inspect as _inspect
 try:
     # Compiled from the transformed tree, so that lines keep their numbers in what was
     # written: errors point at the editor's lines, and the timeline at the line of each play
-    from manimlib.utils.browser_code_transform import compile_browser_source, install_browser_import_hook
+    from datacut.utils.browser_code_transform import compile_browser_source, install_browser_import_hook
     install_browser_import_hook(${JSON.stringify(ASSET_DIR)})
     try:
         # Module-level code may await (the transform awaits Text(...) and the like wherever
         # they are), which a plain script outside any Scene needs
         _editor_code = compile_browser_source(${JSON.stringify(source)}, "<editor>", top_level_await=True)
     except TypeError:
-        # A manimlib from before top_level_await
+        # A datacut from before top_level_await
         _editor_code = compile_browser_source(${JSON.stringify(source)}, "<editor>")
 except ImportError:
     _editor_code = compile(${JSON.stringify(transformed)}, "<editor>", "exec", flags=_ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
@@ -7024,7 +7023,7 @@ _candidates = [
     and issubclass(value, Scene)
     and value is not Scene
     and id(value) not in _exec_before
-    and not getattr(value, "__module__", "").startswith("manimlib.")
+    and not getattr(value, "__module__", "").startswith("datacut.")
 ]
 
 if not _candidates:
@@ -7150,7 +7149,7 @@ _editor_mode`;
       scenePausedDuringRun = false;
       try {
         await pyodide.runPythonAsync(
-          "from manimlib.scene.timeline import active_timeline\n" +
+          "from datacut.scene.timeline import active_timeline\n" +
           "_tl = active_timeline()\n" +
           "scene = (_tl.scene if _tl is not None else None) or globals().get('_editor_scene')\n" +
           "if scene is not None:\n" +
@@ -8111,7 +8110,7 @@ _editor_mode`;
         if (!pyodide || running) return;
         try {
           await pyodide.runPythonAsync(
-            "from manimlib.scene.timeline import active_timeline\n" +
+            "from datacut.scene.timeline import active_timeline\n" +
             "_tl = active_timeline()\n" +
             "if _tl is not None:\n" +
             "    if getattr(_tl, 'playing', False): _tl.pause()\n" +
@@ -8123,7 +8122,7 @@ _editor_mode`;
         if (!pyodide || running) return;
         try {
           await pyodide.runPythonAsync(
-            "from manimlib.scene.timeline import active_timeline\n" +
+            "from datacut.scene.timeline import active_timeline\n" +
             "_tl = active_timeline()\n" +
             "if _tl is not None:\n" +
             "    if getattr(_tl, 'playing', False): _tl.pause()\n" +
@@ -8139,7 +8138,7 @@ _editor_mode`;
         try {
           // Pauses the live scene too, running on after construct, see toggle_live_playback
           const state = String(await pyodide.runPythonAsync(
-            "from manimlib.utils.visual_editor import toggle_live_playback\n" +
+            "from datacut.utils.visual_editor import toggle_live_playback\n" +
             "toggle_live_playback()"
           ));
           if (state === "need_run") {
@@ -8173,7 +8172,7 @@ _editor_mode`;
 
     // The scene's timeline and the editor follow each other: going through the scene's past
     // lights up the line(s) each play or wait was called from, and a line can be gone to in the
-    // scene, see manimlib/scene/timeline.py
+    // scene, see datacut/scene/timeline.py
     let timelineDecorations = null;
 
     function clearTimelineHighlight() {
@@ -8282,7 +8281,7 @@ _editor_mode`;
           const line = ed.getPosition().lineNumber;
           try {
             const found = await pyodide.runPythonAsync(
-              "from manimlib.scene.timeline import active_timeline\n" +
+              "from datacut.scene.timeline import active_timeline\n" +
               "_tl = active_timeline()\n" +
               "(_tl is not None and _tl.go_to_line(" + line + ", '<editor>') is not None)"
             );
@@ -8731,26 +8730,26 @@ _editor_mode`;
         await pyodide.runPythonAsync(`
 import micropip
 await micropip.install(${JSON.stringify(new URL(manifest.wgpu, wheelBase).href)})
-await micropip.install(${JSON.stringify(new URL(manifest.manimgl, wheelBase).href)})
+await micropip.install(${JSON.stringify(new URL(manifest.datacut, wheelBase).href)})
 ${manifest.native ? `
-# Optional: manimlib computes the same without it, only slower
+# Optional: datacut computes the same without it, only slower
 try:
     await micropip.install(${JSON.stringify(new URL(manifest.native, wheelBase).href)})
 except Exception as e:
-    print("manimlib_native not installed:", e)
+    print("datacut_native not installed:", e)
 ` : ""}
 `);
 
         try {
-          const transformSourceUrl = new URL("../manimlib/utils/browser_code_transform.py", document.baseURI);
+          const transformSourceUrl = new URL("../datacut/utils/browser_code_transform.py", document.baseURI);
           const transformCode = await fetch(transformSourceUrl, { cache: "no-store" }).then(r => r.ok ? r.text() : null);
           if (transformCode) {
             await pyodide.runPythonAsync(`
 import sys
 from types import ModuleType
-_mod = ModuleType("manimlib.utils.browser_code_transform")
+_mod = ModuleType("datacut.utils.browser_code_transform")
 exec(${JSON.stringify(transformCode)}, _mod.__dict__)
-sys.modules["manimlib.utils.browser_code_transform"] = _mod
+sys.modules["datacut.utils.browser_code_transform"] = _mod
 `);
           }
         } catch (e) {
@@ -8758,15 +8757,15 @@ sys.modules["manimlib.utils.browser_code_transform"] = _mod
         }
 
         try {
-          const completionsSourceUrl = new URL("../manimlib/utils/browser_completions.py", document.baseURI);
+          const completionsSourceUrl = new URL("../datacut/utils/browser_completions.py", document.baseURI);
           const completionsCode = await fetch(completionsSourceUrl, { cache: "no-store" }).then(r => r.ok ? r.text() : null);
           if (completionsCode) {
             await pyodide.runPythonAsync(`
 import sys
 from types import ModuleType
-_cmod = ModuleType("manimlib.utils.browser_completions")
+_cmod = ModuleType("datacut.utils.browser_completions")
 exec(${JSON.stringify(completionsCode)}, _cmod.__dict__)
-sys.modules["manimlib.utils.browser_completions"] = _cmod
+sys.modules["datacut.utils.browser_completions"] = _cmod
 `);
           }
         } catch (e) {
@@ -8781,7 +8780,7 @@ sys.modules["manimlib.utils.browser_completions"] = _cmod
             "scene/timeline.py",
           ];
           const fetched = await Promise.all(liveRelPaths.map(async rel => {
-            const url = new URL("../manimlib/" + rel, document.baseURI);
+            const url = new URL("../datacut/" + rel, document.baseURI);
             const code = await fetch(url, { cache: "no-store" }).then(r => r.ok ? r.text() : null).catch(() => null);
             return code ? [rel, code] : null;
           }));
@@ -8790,7 +8789,7 @@ sys.modules["manimlib.utils.browser_completions"] = _cmod
             await pyodide.runPythonAsync(`
 import importlib.util, pathlib, sys
 _updates = ${JSON.stringify(updates)}
-_pkg_spec = importlib.util.find_spec("manimlib")
+_pkg_spec = importlib.util.find_spec("datacut")
 if _pkg_spec and _pkg_spec.submodule_search_locations:
     _root = pathlib.Path(_pkg_spec.submodule_search_locations[0])
     for _rel, _code in _updates.items():
@@ -8800,7 +8799,7 @@ if _pkg_spec and _pkg_spec.submodule_search_locations:
 `);
           }
         } catch (e) {
-          console.warn("[manimlib live sync]", e);
+          console.warn("[datacut live sync]", e);
         }
 
         // Restore the user's package list after the editor's pinned runtime wheels.

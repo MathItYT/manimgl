@@ -1,5 +1,5 @@
 """
-Transcripts, see manimlib/scene/transcript.py: finding what is said and when, waiting for it, and
+Transcripts, see datacut/scene/transcript.py: finding what is said and when, waiting for it, and
 subtitles. All but the last test work on transcripts written out by hand; the last runs
 faster-whisper itself, where it is installed, on a narration in the repository.
 """
@@ -10,9 +10,9 @@ import time
 
 import pytest
 
-from manimlib.scene.sound import Sound
-from manimlib.scene.sound_clip import SoundClip
-from manimlib.scene.transcript import Transcript, Word, cues_to_srt
+from datacut.scene.sound import Sound
+from datacut.scene.sound_clip import SoundClip
+from datacut.scene.transcript import Transcript, Word, cues_to_srt
 
 
 def make(*spec) -> Transcript:
@@ -103,7 +103,7 @@ def test_json_round_trip():
 # On a scene's clock
 
 def test_clip_at_is_on_the_scene_clock(monkeypatch):
-    monkeypatch.setattr("manimlib.scene.transcript.transcribe", lambda source, **o: SAID)
+    monkeypatch.setattr("datacut.scene.transcript.transcribe", lambda source, **o: SAID)
     clip = SoundClip(source="overview1.wav", scene_start=12.0, transcription={"language": "es"})
     assert clip.at("matemática más densa") == pytest.approx(14.48)
     assert clip.at("densa", end=True) == pytest.approx(15.8)
@@ -113,7 +113,7 @@ def test_a_quiet_clip_knows_how_long_it_is(tmp_path, monkeypatch):
     # One handed back while nothing is written, as when skipping or previewing
     path = tmp_path / "n.wav"
     Sound.tone(440, 1.25).save(str(path))
-    monkeypatch.setattr("manimlib.utils.sounds.get_full_sound_file_path", lambda f: f)
+    monkeypatch.setattr("datacut.utils.sounds.get_full_sound_file_path", lambda f: f)
     clip = SoundClip(source=str(path), scene_start=3.0)
     assert clip.is_null
     assert clip.duration == pytest.approx(1.25)
@@ -126,7 +126,7 @@ def test_a_quiet_clip_knows_how_long_it_is(tmp_path, monkeypatch):
 def test_options_reach_transcribe(monkeypatch):
     seen = []
     monkeypatch.setattr(
-        "manimlib.scene.transcript.transcribe",
+        "datacut.scene.transcript.transcribe",
         lambda source, **o: seen.append((source, o)) or SAID,
     )
     clip = SoundClip(source="x.wav", transcription={"language": "es", "model": "small"})
@@ -138,7 +138,7 @@ def test_options_reach_transcribe(monkeypatch):
 
 
 def test_wait_until():
-    from manimlib.scene.scene import Scene
+    from datacut.scene.scene import Scene
 
     class Clock:
         time = 2.0
@@ -163,8 +163,8 @@ def test_wait_until():
 
 def test_subtitles_from_voices(tmp_path, monkeypatch):
     pytest.importorskip("pydub")
-    from manimlib.scene.scene_file_writer import SceneFileWriter
-    monkeypatch.setattr("manimlib.scene.transcript.transcribe", lambda source, **o: SAID)
+    from datacut.scene.scene_file_writer import SceneFileWriter
+    monkeypatch.setattr("datacut.scene.transcript.transcribe", lambda source, **o: SAID)
 
     class Clock:
         def get_time(self):
@@ -196,7 +196,7 @@ NARRATION = os.path.join(os.path.dirname(__file__), "..", "overview1.wav")
 @pytest.mark.skipif(not os.path.exists(NARRATION), reason="needs overview1.wav")
 def test_whisper_on_a_real_narration(tmp_path, monkeypatch):
     pytest.importorskip("faster_whisper")
-    from manimlib.scene import transcript as module
+    from datacut.scene import transcript as module
     monkeypatch.setattr(module, "_cache_path", lambda key: str(tmp_path / f"{key}.json"))
     t0 = time.perf_counter()
     first = module.transcribe(NARRATION, language="es", model="small")
@@ -213,7 +213,7 @@ def test_whisper_on_a_real_narration(tmp_path, monkeypatch):
 
 
 def test_default_model():
-    from manimlib.scene.transcript import DEFAULT_MODEL, transcribe
+    from datacut.scene.transcript import DEFAULT_MODEL, transcribe
     import inspect
     assert DEFAULT_MODEL == "large-v3-turbo"
     assert inspect.signature(transcribe).parameters["model"].default == "large-v3-turbo"

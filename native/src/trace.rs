@@ -1,7 +1,7 @@
 //! Tracing an svg path into a VMobject's points, as VMobjectFromSVGPath.handle_commands does
 //! through VMobject's start_new_path, add_line_to, add_quadratic_bezier_curve_to,
-//! add_cubic_bezier_curve_to and close_path, see manimlib/mobject/types/vectorized_mobject.py
-//! and get_quadratic_approximation_of_cubic in manimlib/utils/bezier.py.
+//! add_cubic_bezier_curve_to and close_path, see datacut/mobject/types/vectorized_mobject.py
+//! and get_quadratic_approximation_of_cubic in datacut/utils/bezier.py.
 //!
 //! Points are kept as the mobject keeps them, in float32, and every value read back from them
 //! is that float32 value. Where numpy works in float64 (a float32 point meeting a float64 one)

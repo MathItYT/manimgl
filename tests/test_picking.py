@@ -1,17 +1,17 @@
 """
 Telling what the mouse is over, and dragging it, with the camera turned in 3D, see
-manimlib/event_handler/picking.py.
+datacut/event_handler/picking.py.
 """
 from __future__ import annotations
 
 import numpy as np
 import pytest
 
-from manimlib.camera.camera_frame import CameraFrame
-from manimlib.constants import DEGREES, RIGHT
-from manimlib.event_handler.picking import is_touching, mouse_event_data, point_on
-from manimlib.mobject.geometry import Square
-from manimlib.mobject.interactive import MotionMobject
+from datacut.camera.camera_frame import CameraFrame
+from datacut.constants import DEGREES, RIGHT
+from datacut.event_handler.picking import is_touching, mouse_event_data, point_on
+from datacut.mobject.geometry import Square
+from datacut.mobject.interactive import MotionMobject
 
 
 def event(frame, fixed_xy):

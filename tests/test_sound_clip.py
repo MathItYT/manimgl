@@ -1,5 +1,5 @@
 """
-Sounds as Scene.add_sound mixes them, see manimlib/scene/sound_clip.py: fades, changes of
+Sounds as Scene.add_sound mixes them, see datacut/scene/sound_clip.py: fades, changes of
 volume, stopping early and ducking under narration, heard in the audio the file writer mixes.
 
 Every sound here is a pure tone at a known level, so how loud the mix is at any moment says
@@ -13,8 +13,8 @@ import pytest
 pydub = pytest.importorskip("pydub")
 from pydub.generators import Sine
 
-from manimlib.scene.scene_file_writer import SceneFileWriter
-from manimlib.scene.sound_clip import SoundClip, gain_at
+from datacut.scene.scene_file_writer import SceneFileWriter
+from datacut.scene.sound_clip import SoundClip, gain_at
 
 
 RATE = 44100
@@ -48,7 +48,7 @@ def writer(tmp_path, monkeypatch):
         return str(path)
 
     monkeypatch.setattr(
-        "manimlib.scene.scene_file_writer.get_full_sound_file_path", lambda f: files.get(f, f)
+        "datacut.scene.scene_file_writer.get_full_sound_file_path", lambda f: files.get(f, f)
     )
     fw.tone = tone
     return fw
@@ -221,7 +221,7 @@ def test_loop_until_stopped(writer):
 
 
 def test_sounds_need_no_file(writer):
-    from manimlib.scene.sound import Sound
+    from datacut.scene.sound import Sound
     tone = Sound.tone(440, 1.0, volume=-12)
     clip = add(writer, tone, fade_out=0.5)
     assert clip.duration == pytest.approx(1.0)
@@ -231,7 +231,7 @@ def test_sounds_need_no_file(writer):
 
 
 def test_master_audio(writer):
-    from manimlib.scene.sound import Sound
+    from datacut.scene.sound import Sound
     add(writer, Sound.noise(3.0, "pink", volume=-30))
     writer.master_audio = lambda mix: mix.normalize_loudness(-14).limit(-1)
     rate, width = writer.audio_segment.frame_rate, writer.audio_segment.sample_width

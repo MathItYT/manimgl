@@ -1,18 +1,18 @@
-// Massively expanded, manually authored Quickstart tour & ManimGL + Editor documentation.
+// Massively expanded, manually authored Quickstart tour & DataCut + Editor documentation.
 // Every code example is backed by a dedicated multi-file project in DOCS_EXAMPLES
 // with a unique reserved ID ("example:...") and an "Add as project" button.
-// All code examples are 100% pure native ManimGL.
+// All code examples are 100% pure native DataCut.
 
 export { DOCS_EXAMPLES } from "./docs_examples.js";
 
 export const QUICKSTART_STEPS = [
   {
     id: "welcome",
-    title: "Welcome to the ManimGL Editor",
+    title: "Welcome to the DataCut Editor",
     target: null,
     body: `
-      <p>This environment lets you write and run <strong>ManimGL</strong> animations directly in the browser with <strong>WebGPU</strong> acceleration, with nothing to install.</p>
-      <p>Write <strong>pure native ManimGL code</strong>: the editor automatically transforms it for the browser when you run it.</p>
+      <p>This environment lets you write and run <strong>DataCut</strong> animations directly in the browser with <strong>WebGPU</strong> acceleration, with nothing to install.</p>
+      <p>Write <strong>pure native DataCut code</strong>: the editor automatically transforms it for the browser when you run it.</p>
       <p>This quick tour walks you through every part of the editor. You can <strong>skip it at any step</strong> and reopen it whenever you like with the <strong>Quickstart</strong> button.</p>
     `,
   },
@@ -118,7 +118,7 @@ export const QUICKSTART_STEPS = [
     title: "Automatic transformation for the Web",
     target: "#preview-drawer",
     body: `
-      <p>Your native ManimGL code is translated automatically before running in the browser.</p>
+      <p>Your native DataCut code is translated automatically before running in the browser.</p>
       <p>You don't need to modify your Python code or learn any special web API. If you ever want to inspect the result, you can expand the <strong>Generated Web Code</strong> panel at the bottom.</p>
     `,
   },
@@ -129,7 +129,7 @@ export const QUICKSTART_STEPS = [
     isFinal: true,
     body: `
       <p>You now know all of the editor's tools.</p>
-      <p>Explore the <strong>full Documentation</strong> to dive deeper into every editor feature, learn ManimGL with interactive examples you can <strong>add as a project in one click</strong>, see what's new compared to <code>3b1b/manim</code>, and browse the <strong>API Reference</strong>.</p>
+      <p>Explore the <strong>full Documentation</strong> to dive deeper into every editor feature, learn DataCut with interactive examples you can <strong>add as a project in one click</strong>, see what's new compared to <code>3b1b/manim</code>, and browse the <strong>API Reference</strong>.</p>
     `,
   },
 ];
@@ -139,12 +139,12 @@ export const DOCS_SECTIONS = [
     id: "intro",
     title: "Introduction",
     html: `
-      <h1>ManimGL Web Editor</h1>
-      <p>This environment runs <strong>ManimGL</strong> in real time directly in the browser using <strong>WebGPU</strong> and <strong>Pyodide</strong>, while staying fully compatible with native desktop Python code.</p>
+      <h1>DataCut Web Editor</h1>
+      <p>This environment runs <strong>DataCut</strong> in real time directly in the browser using <strong>WebGPU</strong> and <strong>Pyodide</strong>, while staying fully compatible with native desktop Python code.</p>
 
       <div class="doc-callout">
         <strong>100% native code, automatic transformation:</strong>
-        Always write pure, synchronous ManimGL code (<code>Typst(...)</code>, <code>Text(...)</code>, <code>Tex(...)</code>, <code>self.play(...)</code>, <code>self.wait(...)</code>, etc.). The editor analyzes your code's AST and automatically converts it to browser-compatible code before running it. Every example you see here is pure native code, and you can open it as a project in one click.
+        Always write pure, synchronous DataCut code (<code>Typst(...)</code>, <code>Text(...)</code>, <code>Tex(...)</code>, <code>self.play(...)</code>, <code>self.wait(...)</code>, etc.). The editor analyzes your code's AST and automatically converts it to browser-compatible code before running it. Every example you see here is pure native code, and you can open it as a project in one click.
       </div>
 
       <h2>Your first scene</h2>
@@ -152,7 +152,7 @@ export const DOCS_SECTIONS = [
       <div class="doc-example" data-example-id="example:intro-hello-manim"></div>
 
       <h2><code>*</code> or qualified imports</h2>
-      <p>You can use <code>from manimlib import *</code> or import the module with an alias (<code>import manimlib as ml</code>, <code>import manimlib</code>). Both autocompletion and the automatic transformation support every import style:</p>
+      <p>You can use <code>from datacut import *</code> or import the module with an alias (<code>import datacut as ml</code>, <code>import datacut</code>). Both autocompletion and the automatic transformation support every import style:</p>
       <div class="doc-example" data-example-id="example:intro-qualified-imports"></div>
 
       <h2>Multi-file projects</h2>
@@ -165,35 +165,35 @@ export const DOCS_SECTIONS = [
     title: "Local Installation",
     html: `
       <h1>Local Installation (Desktop / OS)</h1>
-      <p>To run this same version of ManimGL (<a href="https://github.com/MathItYT/manimgl" target="_blank" rel="noopener noreferrer">MathItYT/manimgl</a>) directly on your operating system —with maximum native performance, GPU video encoding, audio recording and hot reload— install it with <strong>pip</strong> or <strong>uv</strong>.</p>
+      <p>To run DataCut (<a href="https://github.com/MathItYT/datacut" target="_blank" rel="noopener noreferrer">source on GitHub</a>) directly on your operating system —with maximum native performance, GPU video encoding, audio recording and hot reload— install it with <strong>pip</strong> or <strong>uv</strong>.</p>
 
       <h2>Option 1: With <code>pip</code></h2>
-      <pre><code class="lang-bash">pip install git+https://github.com/MathItYT/manimgl.git</code></pre>
+      <pre><code class="lang-bash">pip install git+https://github.com/MathItYT/datacut.git</code></pre>
 
       <h2>Option 2: With <code>uv</code> in a project (<code>pyproject.toml</code>)</h2>
       <p>If you work inside a project managed by <code>uv</code> (you can start one with <code>uv init</code>):</p>
-      <pre><code class="lang-bash">uv add git+https://github.com/MathItYT/manimgl.git</code></pre>
+      <pre><code class="lang-bash">uv add git+https://github.com/MathItYT/datacut.git</code></pre>
       <p>Run your scenes using the project's environment:</p>
-      <pre><code class="lang-bash">uv run manimgl main.py HelloManim</code></pre>
+      <pre><code class="lang-bash">uv run datacut main.py HelloManim</code></pre>
 
       <h2>Option 3: With <code>uv</code> without a project</h2>
       <p>If you prefer to install directly into the active virtual environment without a <code>pyproject.toml</code>:</p>
-      <pre><code class="lang-bash">uv pip install git+https://github.com/MathItYT/manimgl.git</code></pre>
+      <pre><code class="lang-bash">uv pip install git+https://github.com/MathItYT/datacut.git</code></pre>
 
       <h2>Most common CLI commands and flags</h2>
       <table>
         <thead><tr><th>Command</th><th>Effect</th></tr></thead>
         <tbody>
-          <tr><td><code>manimgl scene.py MyScene</code></td><td>Opens the interactive WebGPU window</td></tr>
-          <tr><td><code>manimgl scene.py MyScene -w</code></td><td>Renders and exports to a video file (requires FFmpeg)</td></tr>
-          <tr><td><code>manimgl scene.py MyScene -w --quality youtube</code></td><td>Quality profiles: <code>preview</code>, <code>youtube</code>, <code>master</code>, <code>alpha</code>, <code>lossless</code></td></tr>
-          <tr><td><code>manimgl scene.py MyScene -w --encoder gpu</code></td><td>Uses the GPU's hardware video encoder (<code>auto</code>, <code>gpu</code>, <code>cpu</code>)</td></tr>
-          <tr><td><code>manimgl scene.py MyScene -w --incremental</code></td><td>Incremental rendering: reuses unchanged segments</td></tr>
-          <tr><td><code>manimgl scene.py MyScene --autoreload</code></td><td>Automatically reloads the scene when you save changes</td></tr>
-          <tr><td><code>manimgl scene.py MyScene --presenter_mode</code></td><td>Interactive slide-by-slide presentation mode</td></tr>
-          <tr><td><code>manimgl scene.py MyScene -t -w</code></td><td>Exports video with a transparent background (alpha channel)</td></tr>
-          <tr><td><code>manimgl scene.py MyScene -r 1920x1080 --fps 60</code></td><td>Sets a custom resolution and frame rate</td></tr>
-          <tr><td><code>manimgl scene.py MyScene --aspect 9:16 --safe_zones youtube_shorts</code></td><td>Vertical Shorts/Reels/TikTok preset (<code>9:16</code>, <code>1:1</code>, <code>4:5</code>, <code>21:9</code>) with preview-only safe-zone guides</td></tr>
+          <tr><td><code>datacut scene.py MyScene</code></td><td>Opens the interactive WebGPU window</td></tr>
+          <tr><td><code>datacut scene.py MyScene -w</code></td><td>Renders and exports to a video file (requires FFmpeg)</td></tr>
+          <tr><td><code>datacut scene.py MyScene -w --quality youtube</code></td><td>Quality profiles: <code>preview</code>, <code>youtube</code>, <code>master</code>, <code>alpha</code>, <code>lossless</code></td></tr>
+          <tr><td><code>datacut scene.py MyScene -w --encoder gpu</code></td><td>Uses the GPU's hardware video encoder (<code>auto</code>, <code>gpu</code>, <code>cpu</code>)</td></tr>
+          <tr><td><code>datacut scene.py MyScene -w --incremental</code></td><td>Incremental rendering: reuses unchanged segments</td></tr>
+          <tr><td><code>datacut scene.py MyScene --autoreload</code></td><td>Automatically reloads the scene when you save changes</td></tr>
+          <tr><td><code>datacut scene.py MyScene --presenter_mode</code></td><td>Interactive slide-by-slide presentation mode</td></tr>
+          <tr><td><code>datacut scene.py MyScene -t -w</code></td><td>Exports video with a transparent background (alpha channel)</td></tr>
+          <tr><td><code>datacut scene.py MyScene -r 1920x1080 --fps 60</code></td><td>Sets a custom resolution and frame rate</td></tr>
+          <tr><td><code>datacut scene.py MyScene --aspect 9:16 --safe_zones youtube_shorts</code></td><td>Vertical Shorts/Reels/TikTok preset (<code>9:16</code>, <code>1:1</code>, <code>4:5</code>, <code>21:9</code>) with preview-only safe-zone guides</td></tr>
         </tbody>
       </table>
     `,
@@ -229,7 +229,7 @@ export const DOCS_SECTIONS = [
 
       <h2>2. Smart Assistance in Monaco</h2>
       <ul>
-        <li><strong>Dynamic <code>import *</code> autocompletion:</strong> works with any library (ManimGL, the stdlib, packages installed with <code>micropip</code> and your own <code>.py</code> files).</li>
+        <li><strong>Dynamic <code>import *</code> autocompletion:</strong> works with any library (DataCut, the stdlib, packages installed with <code>micropip</code> and your own <code>.py</code> files).</li>
         <li><strong>Completion from explicit and inferred types:</strong> if you write <code>x: StringMobject</code> or <code>x = make_formula()</code>, typing <code>x.</code> gives you every method and property of the actual type (including fluent chaining such as <code>Typst("x").set_color(RED).</code> and <code>.animate.</code>).</li>
         <li><strong>Hover and Signature Help:</strong> hover over any symbol to see its signature and docstring, and see the active parameter highlighted as you type arguments.</li>
         <li><strong>Lint and Format:</strong> check for errors with <code>pyflakes</code> and format your code with <code>Black</code>.</li>
@@ -241,7 +241,7 @@ export const DOCS_SECTIONS = [
       <p>The other scenes of the file can also play <strong>inside</strong> the selected one, each as a <code>VideoMobject.from_scene(OtherScene)</code>. Several can play at once, and in Visual Mode the timeline rewinds and replays them with the scene that holds them (see <strong>Images, SVG and Video</strong>).</p>
 
       <h3>Python scripts without scenes</h3>
-      <p>A file doesn't need a <code>Scene</code> to run. If it defines none, <strong>Run</strong> executes it as a plain Python script: nothing is drawn on the canvas, and everything it prints (<code>print()</code>, <code>sys.stderr</code>) appears in the <strong>Output</strong> panel below the canvas. Scripts can import your project's modules, read and write project files, and use ManimGL objects (for example to measure a <code>Text</code>). <code>if __name__ == "__main__":</code> blocks run as usual, and <code>sys.exit(0)</code> ends the script cleanly.</p>
+      <p>A file doesn't need a <code>Scene</code> to run. If it defines none, <strong>Run</strong> executes it as a plain Python script: nothing is drawn on the canvas, and everything it prints (<code>print()</code>, <code>sys.stderr</code>) appears in the <strong>Output</strong> panel below the canvas. Scripts can import your project's modules, read and write project files, and use DataCut objects (for example to measure a <code>Text</code>). <code>if __name__ == "__main__":</code> blocks run as usual, and <code>sys.exit(0)</code> ends the script cleanly.</p>
       <pre><code class="lang-python">import numpy as np
 
 data = np.random.default_rng(0).normal(size=1000)
@@ -346,7 +346,7 @@ print(f"mean = {data.mean():.3f}, std = {data.std():.3f}")</code></pre>
       <div class="doc-example" data-example-id="example:visual-mode-workflow"></div>
 
       <h2>6. Making Your Own Classes Editor-Aware</h2>
-      <p>Your project's classes join the shelf on their own. To give them the same inspector as ManimGL's, describe their parameters with the hints in <code>manimlib.typing</code> (all of them are in the <strong>API Reference</strong>, category <em>Editor Typing &amp; Hints</em>). They are only annotations: the class runs exactly the same on desktop.</p>
+      <p>Your project's classes join the shelf on their own. To give them the same inspector as DataCut's, describe their parameters with the hints in <code>datacut.typing</code> (all of them are in the <strong>API Reference</strong>, category <em>Editor Typing &amp; Hints</em>). They are only annotations: the class runs exactly the same on desktop.</p>
       <table>
         <thead><tr><th>Hint</th><th>What the editor does</th></tr></thead>
         <tbody>
@@ -373,7 +373,7 @@ print(f"mean = {data.mean():.3f}, std = {data.std():.3f}")</code></pre>
         <li><strong>Motion:</strong>
           <ul>
             <li><em>Transition:</em> property, duration and easing, written as <code>transition</code>; <em>+ transition_class</em> adds a state change to the timeline.</li>
-            <li><em>Animator:</em> split into chars, words, lines or children, a <strong>lag ratio</strong> slider, the order (forward, reverse, center, edges, random), a duration, and a <strong>curve editor</strong>: drag the two handles (overshoot above 1 and anticipation below 0 are allowed, <code>Shift</code> snaps), or start from a curve preset. The curve is shown as <code>cubic-bezier(...)</code>, used by the presets, the transition and the keyframes, and can be saved as a <code>rate_func</code> for any Manim animation.</li>
+            <li><em>Animator:</em> split into chars, words, lines or children, a <strong>lag ratio</strong> slider, the order (forward, reverse, center, edges, random), a duration, and a <strong>curve editor</strong>: drag the two handles (overshoot above 1 and anticipation below 0 are allowed, <code>Shift</code> snaps), or start from a curve preset. The curve is shown as <code>cubic-bezier(...)</code>, used by the presets, the transition and the keyframes, and can be saved as a <code>rate_func</code> for any DataCut animation.</li>
             <li><em>UI presets:</em> hover a chip to preview it on the selected object with the animator's settings, click it to add <code>self.play(ui_animate(obj, "pop-in", by="char", lag_ratio=0.08, easing="cubic-bezier(...)"))</code> at the playhead, or drag it onto any object on the canvas.</li>
             <li><em>@keyframes timeline:</em> stops on a track (click to add one, drag to move it, edit its declarations), a scrub slider that previews on the canvas, <em>Save to stylesheet</em> and <em>+ Play on object</em>.</li>
           </ul>
@@ -508,7 +508,7 @@ marks = VGroup(Checkmark(height=0.6), Exmark(height=0.6)).arrange(RIGHT)</code><
       <div class="doc-example" data-example-id="example:media-image-svg"></div>
 
       <h2><code>VideoMobject</code> and Nested Scenes (<code>from_scene</code>)</h2>
-      <p><code>VideoMobject("clip.mp4")</code> plays videos directly in the scene with speed and audio control. In addition, <code>VideoMobject.from_scene(OtherScene)</code> lets you embed a complete ManimGL scene (even an interactive one) as an object inside another scene:</p>
+      <p><code>VideoMobject("clip.mp4")</code> plays videos directly in the scene with speed and audio control. In addition, <code>VideoMobject.from_scene(OtherScene)</code> lets you embed a complete DataCut scene (even an interactive one) as an object inside another scene:</p>
       <div class="doc-example" data-example-id="example:media-video-from-scene"></div>
       <h3>Several scenes at once</h3>
       <p>A file can embed as many of its other scenes as it likes, and each plays on its own clock, in step with the scene that holds them:</p>
@@ -573,7 +573,7 @@ marks = VGroup(Checkmark(height=0.6), Exmark(height=0.6)).arrange(RIGHT)</code><
       <div class="doc-example" data-example-id="example:3d-surfaces"></div>
 
       <h2>3D Camera and Cinematography</h2>
-      <p>ManimGL includes a complete cinematic camera system (<code>manimlib.camera.cinematography</code>) built directly into <code>self.frame</code> and the post-processing pipeline:</p>
+      <p>DataCut includes a complete cinematic camera system (<code>datacut.camera.cinematography</code>) built directly into <code>self.frame</code> and the post-processing pipeline:</p>
       <ul>
         <li><strong>Orientation and HUD:</strong> <code>self.frame.reorient(theta, phi, gamma)</code> (in degrees), <code>increment_theta</code>, <code>increment_phi</code>, <code>increment_gamma</code>, and <code>mob.fix_in_frame()</code> to pin text or overlays to the screen.</li>
         <li><strong>Aiming (<code>look_at</code>):</strong> <code>self.frame.look_at(target, up=OUT)</code> or animated with <code>self.play(self.frame.animate.look_at(target))</code>. Rotates the camera from its current position to aim at a 3D point or a <code>Mobject</code>, keeping <code>up</code> vertical.</li>
@@ -620,8 +620,8 @@ marks = VGroup(Checkmark(height=0.6), Exmark(height=0.6)).arrange(RIGHT)</code><
       <div class="doc-example" data-example-id="example:timeline-chapters"></div>
 
       <h2><code>SceneTask</code>: Background Animations and Scheduled Events</h2>
-      <p><code>SceneTask</code> (<code>manimlib.scene.scene_task</code>) is the deterministic concurrency mechanism driven by the scene clock (<code>scene.time</code>). All active tasks live in <code>self.tasks</code> and advance automatically on every frame of <code>play()</code>, <code>wait()</code> and during interactive pauses.</p>
-      <h3>Where is <code>SceneTask</code> used in ManimGL?</h3>
+      <p><code>SceneTask</code> (<code>datacut.scene.scene_task</code>) is the deterministic concurrency mechanism driven by the scene clock (<code>scene.time</code>). All active tasks live in <code>self.tasks</code> and advance automatically on every frame of <code>play()</code>, <code>wait()</code> and during interactive pauses.</p>
+      <h3>Where is <code>SceneTask</code> used in DataCut?</h3>
       <ul>
         <li><strong><code>self.play_background(*anims, run_time=..., rate_func=..., at=...)</code> → <code>BackgroundAnimation(SceneTask)</code>:</strong> plays animations in parallel without blocking <code>construct()</code>. Returns the task for direct control:
           <ul>
@@ -632,8 +632,8 @@ marks = VGroup(Checkmark(height=0.6), Exmark(height=0.6)).arrange(RIGHT)</code><
         </li>
         <li><strong><code>self.add(*mobjects, at=...)</code> &amp; <code>self.remove(*mobjects, at=...)</code>:</strong> add or remove mobjects at a specific instant on the scene clock without blocking <code>construct()</code> or wrapping them manually in <code>self.schedule(...)</code>.</li>
         <li><strong><code>self.schedule(time, function)</code> → <code>ScheduledCall(SceneTask)</code>:</strong> runs <code>function()</code> at exactly the instant <code>time</code> on the clock (for example <code>voice.at("word")</code> from a narration transcribed with Whisper, or <code>self.get_time() + 1.5</code>). While the callback runs, <code>scene.time</code> reads that exact instant (ideal for triggering sample-accurate <code>add_sfx</code> or custom callbacks). <em>Note:</em> don't call <code>self.play()</code> or <code>self.wait()</code> inside the callback; use <code>self.play_background()</code>.</li>
-        <li><strong>Interactive recording (<code>RecordingTrack(SceneTask)</code>):</strong> in <code>manimlib.scene.recording</code>, camera and mobject tracks recorded from the window are played back as <code>SceneTask</code>s synced to the clock.</li>
-        <li><strong>Navigable timeline (<code>manimlib.scene.timeline</code>):</strong> the timeline saves and restores the signatures and states of <code>self.tasks</code> so that when you rewind or jump chapters, active tasks return exactly to their corresponding state.</li>
+        <li><strong>Interactive recording (<code>RecordingTrack(SceneTask)</code>):</strong> in <code>datacut.scene.recording</code>, camera and mobject tracks recorded from the window are played back as <code>SceneTask</code>s synced to the clock.</li>
+        <li><strong>Navigable timeline (<code>datacut.scene.timeline</code>):</strong> the timeline saves and restores the signatures and states of <code>self.tasks</code> so that when you rewind or jump chapters, active tasks return exactly to their corresponding state.</li>
         <li><strong>Custom subclasses:</strong> inherit from <code>SceneTask</code>, define <code>@property def end</code> and <code>advance(self, time)</code>, and register it with <code>self.tasks.append(my_task)</code>.</li>
       </ul>
       <div class="doc-example" data-example-id="example:scene-task-background"></div>
@@ -644,7 +644,7 @@ marks = VGroup(Checkmark(height=0.6), Exmark(height=0.6)).arrange(RIGHT)</code><
     id: "physics-reactive-layouts-css",
     title: "Physics, Reactive, Layouts & CSS",
     html: `
-      <h1>Spring Physics, Reactive State, Layouts &amp; Manim CSS</h1>
+      <h1>Spring Physics, Reactive State, Layouts &amp; DataCut CSS</h1>
 
       <h2>Real Spring Physics &amp; Animations</h2>
       <ul>
@@ -653,7 +653,7 @@ marks = VGroup(Checkmark(height=0.6), Exmark(height=0.6)).arrange(RIGHT)</code><
       </ul>
       <div class="doc-example" data-example-id="example:physics-springs"></div>
 
-      <h2>Reactive State System (<code>manimlib.reactive</code>)</h2>
+      <h2>Reactive State System (<code>datacut.reactive</code>)</h2>
       <p>Fine-grained signals inspired by modern reactive UI frameworks:</p>
       <ul>
         <li><code>State(initial)</code> (alias <code>Signal</code>): reactive value with <code>.value</code>, <code>.set()</code>, <code>.update()</code>, <code>.peek()</code>, and <code>.animate_to(target)</code> to animate signals directly inside <code>self.play(...)</code>.</li>
@@ -662,9 +662,9 @@ marks = VGroup(Checkmark(height=0.6), Exmark(height=0.6)).arrange(RIGHT)</code><
         <li><code>ReactiveStore(...)</code>, <code>bind(mob, ...)</code> and <code>ReactiveGroup(builder)</code>.</li>
       </ul>
 
-      <h2>Declarative Reactive Layouts &amp; Manim CSS</h2>
-      <p>Containers (<code>Box</code>, <code>HStack</code>, <code>VStack</code>, <code>ZStack</code>, <code>FlexBox</code>, <code>Grid</code>, <code>Card</code>, <code>Spacer</code>) use <code>manimlib.reactive</code> underneath: pass a <code>State</code> to <code>gap</code>, <code>padding</code>, <code>width</code>, <code>background</code>, etc., and animate it live.</p>
-      <p><strong>Manim CSS</strong> (<code>StyleSheet</code>, <code>apply_css</code>) implements W3C CSS selectors (type, <code>.class</code>, <code>#id</code>, attributes, combinators <code>&gt; + ~</code>, pseudo-classes <code>:nth-child</code>, <code>:not</code>, <code>:root</code>), specificity &amp; inheritance, custom properties (<code>--var</code> / <code>var()</code>), <code>calc()</code>, <code>@media</code> queries (including <code>orientation: portrait</code>), and GPU WGSL <code>ShaderFill</code> for <code>linear-gradient</code>, <code>radial-gradient</code>, <code>conic-gradient</code> and <code>background-image: url(...)</code> — also supported natively in Rust-parsed <code>SVGMobject</code>!</p>
+      <h2>Declarative Reactive Layouts &amp; DataCut CSS</h2>
+      <p>Containers (<code>Box</code>, <code>HStack</code>, <code>VStack</code>, <code>ZStack</code>, <code>FlexBox</code>, <code>Grid</code>, <code>Card</code>, <code>Spacer</code>) use <code>datacut.reactive</code> underneath: pass a <code>State</code> to <code>gap</code>, <code>padding</code>, <code>width</code>, <code>background</code>, etc., and animate it live.</p>
+      <p><strong>DataCut CSS</strong> (<code>StyleSheet</code>, <code>apply_css</code>) implements W3C CSS selectors (type, <code>.class</code>, <code>#id</code>, attributes, combinators <code>&gt; + ~</code>, pseudo-classes <code>:nth-child</code>, <code>:not</code>, <code>:root</code>), specificity &amp; inheritance, custom properties (<code>--var</code> / <code>var()</code>), <code>calc()</code>, <code>@media</code> queries (including <code>orientation: portrait</code>), and GPU WGSL <code>ShaderFill</code> for <code>linear-gradient</code>, <code>radial-gradient</code>, <code>conic-gradient</code> and <code>background-image: url(...)</code> — also supported natively in Rust-parsed <code>SVGMobject</code>!</p>
       <div class="doc-example" data-example-id="example:reactive-layouts-css"></div>
     `,
   },
@@ -672,7 +672,7 @@ marks = VGroup(Checkmark(height=0.6), Exmark(height=0.6)).arrange(RIGHT)</code><
     id: "ui-animations-css",
     title: "UI Animations & CSS Motion",
     html: `
-      <h1>UI Animations with Manim CSS</h1>
+      <h1>UI Animations with DataCut CSS</h1>
       <p>Style a layout with a stylesheet, then animate it the way a web UI animates: <strong>transitions</strong> between states, <strong><code>@keyframes</code></strong>, a library of ready-made <strong>motion presets</strong>, <strong>FLIP layout transitions</strong>, <strong>text animators</strong> with lag and custom curves, and ready-made <strong>UI components</strong>. Styling is idempotent: applying a sheet twice, or removing a class, puts everything back exactly.</p>
 
       <h2>1. What the engine understands</h2>
@@ -686,10 +686,10 @@ marks = VGroup(Checkmark(height=0.6), Exmark(height=0.6)).arrange(RIGHT)</code><
           <tr><td><strong>Transforms</strong></td><td><code>transform</code> (<code>translate</code>, <code>scale</code>, <code>rotate</code>, <code>skew</code>, <code>matrix</code>), <code>translate</code>/<code>rotate</code>/<code>scale</code> properties, <code>transform-origin</code>. As in CSS, a transform does not move anything else in the layout.</td></tr>
           <tr><td><strong>Typography</strong></td><td><code>font-size</code>, <code>font-weight</code>, <code>font-family</code>, <code>font-style</code>, <code>letter-spacing</code> on <code>Text</code>. A new weight, family or style builds the glyphs again; in the browser that happens in the background and frames wait for it, so the first frame already shows the bold or italic text.</td></tr>
           <tr><td><strong>Motion</strong></td><td><code>transition</code>, <code>@keyframes</code> + <code>animation</code> (delay, iterations, direction, fill mode, per-keyframe <code>animation-timing-function</code>)</td></tr>
-          <tr><td><strong>Easings</strong></td><td><code>ease</code>, <code>ease-in</code>/<code>-out</code>/<code>-in-out</code>, <code>linear</code>, <code>cubic-bezier(x1, y1, x2, y2)</code> (overshoot allowed), <code>steps(n)</code>, <code>linear(0, .8, 1)</code>, <code>spring(mass, stiffness, damping)</code>, and <code>ease-out-quint</code>, <code>ease-out-expo</code>, <code>ease-out-back</code>, <code>emphasized</code>, <code>snappy</code>… plus every Manim rate function by name</td></tr>
+          <tr><td><strong>Easings</strong></td><td><code>ease</code>, <code>ease-in</code>/<code>-out</code>/<code>-in-out</code>, <code>linear</code>, <code>cubic-bezier(x1, y1, x2, y2)</code> (overshoot allowed), <code>steps(n)</code>, <code>linear(0, .8, 1)</code>, <code>spring(mass, stiffness, damping)</code>, and <code>ease-out-quint</code>, <code>ease-out-expo</code>, <code>ease-out-back</code>, <code>emphasized</code>, <code>snappy</code>… plus every DataCut rate function by name</td></tr>
         </tbody>
       </table>
-      <p>Lengths take <code>px</code> (100px = 1 Manim unit), <code>u</code> (Manim units), <code>%</code>, <code>em</code>/<code>rem</code>, <code>vw</code>/<code>vh</code>. Stylesheets stay <strong>live</strong>: <code>add_class</code>, <code>remove_class</code>, <code>toggle_class</code>, <code>set_classes</code>, <code>set_state</code>, <code>set_id</code> and <code>update_css_style</code> restyle at once (group many with <code>with css_batch():</code>).</p>
+      <p>Lengths take <code>px</code> (100px = 1 DataCut unit), <code>u</code> (DataCut units), <code>%</code>, <code>em</code>/<code>rem</code>, <code>vw</code>/<code>vh</code>. Stylesheets stay <strong>live</strong>: <code>add_class</code>, <code>remove_class</code>, <code>toggle_class</code>, <code>set_classes</code>, <code>set_state</code>, <code>set_id</code> and <code>update_css_style</code> restyle at once (group many with <code>with css_batch():</code>).</p>
 
       <h2>2. Transitions between states</h2>
       <p>Declare <code>transition</code> in CSS, then change a class, state, inline style or variable through one of these helpers. Each property eases with its own duration, delay and curve, and a new change takes over a running one from where it is, as in a browser.</p>
@@ -717,7 +717,7 @@ marks = VGroup(Checkmark(height=0.6), Exmark(height=0.6)).arrange(RIGHT)</code><
       <h2>4. Text animators: per character, word or line</h2>
       <p><code>text_animate(text, keyframes, by="char" | "word" | "line", lag_ratio=..., order=..., easing=...)</code> plays one animation on each piece of a text, one after another, as motion design tools do. It works on <strong>any <code>StringMobject</code></strong> (<code>Text</code>, <code>MarkupText</code>, <code>Tex</code>, <code>TexText</code>), on <code>Typst</code>/<code>TypstText</code>, and on groups of them nested to any depth. Glyphs are the leaves of the family. Words and lines come from the source string: a word is a run of non-space source (<code>e^{i\\pi}</code>, <code>+</code>, <code>1</code>; <code>&lt;b&gt;Bold&lt;/b&gt;</code> counts as <code>Bold</code>), and lines break at newlines and at Tex's <code>\\\\</code>. Texts placed side by side in a group share a line. Anything without a source string is grouped by where its glyphs sit.</p>
       <ul>
-        <li><code>lag_ratio</code>: Manim's meaning, each piece starts <code>lag_ratio × duration</code> after the one before (or give <code>stagger</code> in seconds)</li>
+        <li><code>lag_ratio</code>: DataCut's meaning, each piece starts <code>lag_ratio × duration</code> after the one before (or give <code>stagger</code> in seconds)</li>
         <li><code>order</code>: <code>forward</code>, <code>reverse</code>, <code>center</code> (from the middle out), <code>edges</code>, <code>random</code> (with <code>seed</code>)</li>
         <li><code>easing</code>: any easing above, e.g. <code>"cubic-bezier(.2, 1.4, .4, 1)"</code> to overshoot or <code>"spring(1, 180, 12)"</code></li>
         <li>A word or line moves as one piece: <code>scale</code>, <code>rotate</code> and <code>skew</code> turn it around its own center (not each letter around its own), and percentages in <code>translate</code> are of the word's size</li>
@@ -745,22 +745,22 @@ marks = VGroup(Checkmark(height=0.6), Exmark(height=0.6)).arrange(RIGHT)</code><
     title: "What's New vs 3b1b/manim",
     html: `
       <h1>What's New Compared to <code>3b1b/manim</code></h1>
-      <p>Both <a href="https://github.com/3b1b/manim" target="_blank" rel="noopener noreferrer">3b1b/manim</a> and this fork (<a href="https://github.com/MathItYT/manimgl" target="_blank" rel="noopener noreferrer">MathItYT/manimgl</a>) share the modern engine built on <strong>WebGPU (<code>wgpu</code> + WGSL)</strong>, <code>VideoMobject</code> and SVG export. On top of that verified foundation, <code>MathItYT/manimgl</code> adds:</p>
+      <p>Both <a href="https://github.com/3b1b/manim" target="_blank" rel="noopener noreferrer">3b1b/manim</a> and DataCut (<a href="https://github.com/MathItYT/datacut" target="_blank" rel="noopener noreferrer">source</a>) share the modern engine built on <strong>WebGPU (<code>wgpu</code> + WGSL)</strong>, <code>VideoMobject</code> and SVG export. On top of that verified foundation, <code>MathItYT/datacut</code> adds:</p>
 
       <table>
         <thead>
-          <tr><th>Area</th><th><code>3b1b/manim</code> (upstream)</th><th><code>MathItYT/manimgl</code> (this editor)</th></tr>
+          <tr><th>Area</th><th><code>3b1b/manim</code> (upstream)</th><th>DataCut</th></tr>
         </thead>
         <tbody>
-          <tr><td><strong>WebGPU + Rust + Browser</strong></td><td>WebGPU (<code>wgpu</code> + WGSL) on desktop</td><td>Same WebGPU engine + full execution in the <strong>browser (Pyodide/WebGPU)</strong> and a native <strong>Rust</strong> module (<code>manimlib_native</code>)</td></tr>
+          <tr><td><strong>WebGPU + Rust + Browser</strong></td><td>WebGPU (<code>wgpu</code> + WGSL) on desktop</td><td>Same WebGPU engine + full execution in the <strong>browser (Pyodide/WebGPU)</strong> and a native <strong>Rust</strong> module (<code>datacut_native</code>)</td></tr>
           <tr><td><strong>GPU VFX and Post-processing</strong></td><td>No VFX pipeline</td><td>Complete GPU pipeline (<code>post_process.py</code>, <code>vfx_presets.py</code>): Glow, Gaussian Blur, Drop Shadow, Vignette, Grain, Glitch, Chromatic Aberration, Liquid Glass, Masks, <code>CustomVFX</code> and 2D DAG ordering</td></tr>
           <tr><td><strong>Typography</strong></td><td>LaTeX + Pango</td><td>Adds <strong>native Typst</strong> (<code>Typst</code>, <code>TypstText</code>), a fast SVG parser and path caching (<code>path_cache.py</code>, <code>svg_parse.py</code>)</td></tr>
           <tr><td><strong>3D PBR, Lights and Models</strong></td><td><code>Surface</code> and basic shading</td><td><code>Mesh3D</code>, <strong>PBRMaterial</strong>, direct loading of <code>.glb/.gltf/.obj/.ply/.stl</code> (<code>load_model</code>), lights, <strong>shadow maps</strong> and environment maps</td></tr>
           <tr><td><strong>Cinematography</strong></td><td>Manual <code>CameraFrame</code> control</td><td><code>look_at</code>, <code>follow</code>/<code>stop_following</code>, <code>CameraPath</code>, <code>KeyframePath</code>, <code>DepthOfField</code>, <code>Haze</code> and <code>RotationalBlur</code></td></tr>
           <tr><td><strong>Audio, SFX and Whisper</strong></td><td>Basic <code>add_sound</code> on export</td><td><code>Sound</code> (synthesis and DSP), <code>SoundClip</code>, <code>register_sfx</code>/<code>add_sfx</code> library, live mixing and playback, transcription with <code>faster-whisper</code> (<code>Transcript</code>, <code>wait_for_word</code>) and <code>Subtitles</code></td></tr>
           <tr><td><strong>Timeline and Production</strong></td><td>Linear playback</td><td><strong>Navigable timeline</strong> (<code>p</code>, chapters, range export, erase future), interactive recording (<code>Shift+R/M/O</code>), <code>SceneTask</code>, performance overlay (<code>Shift+P</code>), <code>PresentationScene</code>, 2D/3D picking, incremental rendering, quality profiles, GPU encoding, <strong>vertical aspect/safe-zone presets</strong> (<code>--aspect</code>, <code>--safe_zones</code>, <code>Shift+G</code>) and <strong>in-browser video/PNG export</strong></td></tr>
-          <tr><td><strong>Physics, Reactive, Layouts &amp; Manim CSS</strong></td><td>Manual positioning &amp; 2-color fills</td><td><strong>Spring physics</strong> (<code>SpringTracker</code>, <code>SpringAnimation</code>, <code>CameraShake</code>), <strong>Reactive State</strong> (<code>State</code>, <code>Computed</code>, <code>Effect</code>, <code>ReactiveStore</code>), <strong>Declarative Layouts</strong> (<code>HStack</code>, <code>VStack</code>, <code>ZStack</code>, <code>FlexBox</code>, <code>Grid</code>, <code>Card</code>), <strong>Manim CSS</strong> (W3C selectors, <code>var()</code>, <code>calc()</code>, <code>@media</code>, box model, transforms, filters), <strong>UI animations</strong> (CSS <code>transition</code>, <code>@keyframes</code>, 40 motion presets, FLIP <code>LayoutTransition</code>, text animators by char/word/line with lag and custom curves, UI components), <strong>GPU WGSL ShaderFill</strong> gradients/images with interpolation, Rust SVG gradients/patterns, and <strong>Cinematic VFX</strong> (<code>ColorGrading</code>, <code>AnamorphicLensFlare</code>, <code>Halation</code>, <code>Letterbox</code>)</td></tr>
-          <tr><td><strong>Visual Mode</strong></td><td>Code-only workflow</td><td>Built-in <strong>lossless AST Visual Mode</strong>: drag-and-drop shelf with thumbnails, animations &amp; VFX dropped onto the object they apply to (transformations pick their target with a click), a <strong>typed live-preview inspector</strong> (parameters, configs like <code>axis_config</code>, construction alternatives, inherited methods) driven by <code>manimlib.typing</code> hints your own classes can use, an Illustrator-like <strong>pen tool</strong> (<code>PenPath</code>), axis-bound graphs, live WebGPU gizmo (move/scale/3D rotate), deep submobject selection, multi-track timeline (<code>self.add/remove(..., at=t)</code>, <code>play_background</code>), live-validated Typst/Pango/Code editor, Axes/NumberLine custom numbers, <strong>Typst → Typst Equation Morph</strong>, <strong>Keyframe Animator</strong>, <strong>Cubic-Bezier Spline</strong> <code>rate_func</code> editor, and a DevTools-like <strong>CSS panel</strong> (rules, computed styles, flexbox controls with an on-canvas box model, transitions, UI presets, a lag/curve text animator and a <code>@keyframes</code> timeline)</td></tr>
+          <tr><td><strong>Physics, Reactive, Layouts &amp; DataCut CSS</strong></td><td>Manual positioning &amp; 2-color fills</td><td><strong>Spring physics</strong> (<code>SpringTracker</code>, <code>SpringAnimation</code>, <code>CameraShake</code>), <strong>Reactive State</strong> (<code>State</code>, <code>Computed</code>, <code>Effect</code>, <code>ReactiveStore</code>), <strong>Declarative Layouts</strong> (<code>HStack</code>, <code>VStack</code>, <code>ZStack</code>, <code>FlexBox</code>, <code>Grid</code>, <code>Card</code>), <strong>DataCut CSS</strong> (W3C selectors, <code>var()</code>, <code>calc()</code>, <code>@media</code>, box model, transforms, filters), <strong>UI animations</strong> (CSS <code>transition</code>, <code>@keyframes</code>, 40 motion presets, FLIP <code>LayoutTransition</code>, text animators by char/word/line with lag and custom curves, UI components), <strong>GPU WGSL ShaderFill</strong> gradients/images with interpolation, Rust SVG gradients/patterns, and <strong>Cinematic VFX</strong> (<code>ColorGrading</code>, <code>AnamorphicLensFlare</code>, <code>Halation</code>, <code>Letterbox</code>)</td></tr>
+          <tr><td><strong>Visual Mode</strong></td><td>Code-only workflow</td><td>Built-in <strong>lossless AST Visual Mode</strong>: drag-and-drop shelf with thumbnails, animations &amp; VFX dropped onto the object they apply to (transformations pick their target with a click), a <strong>typed live-preview inspector</strong> (parameters, configs like <code>axis_config</code>, construction alternatives, inherited methods) driven by <code>datacut.typing</code> hints your own classes can use, an Illustrator-like <strong>pen tool</strong> (<code>PenPath</code>), axis-bound graphs, live WebGPU gizmo (move/scale/3D rotate), deep submobject selection, multi-track timeline (<code>self.add/remove(..., at=t)</code>, <code>play_background</code>), live-validated Typst/Pango/Code editor, Axes/NumberLine custom numbers, <strong>Typst → Typst Equation Morph</strong>, <strong>Keyframe Animator</strong>, <strong>Cubic-Bezier Spline</strong> <code>rate_func</code> editor, and a DevTools-like <strong>CSS panel</strong> (rules, computed styles, flexbox controls with an on-canvas box model, transitions, UI presets, a lag/curve text animator and a <code>@keyframes</code> timeline)</td></tr>
         </tbody>
       </table>
     `,

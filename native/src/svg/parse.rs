@@ -598,7 +598,7 @@ fn make_path(values: &Values, width: f64, height: f64) -> Result<(Obj, bool), E>
     Ok((Obj::Path(st, segs, dstr), parse_error.is_some()))
 }
 
-/// Text and Image are kept only as what they are, manimlib drawing neither; their colors
+/// Text and Image are kept only as what they are, datacut drawing neither; their colors
 /// are still parsed, as svgelements parses them
 fn check_colors(values: &Values) -> Result<(), E> {
     style_of(values).map(|_| ())

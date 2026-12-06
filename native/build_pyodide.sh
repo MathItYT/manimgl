@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the manimlib_native wheel for the browser (Pyodide), into native/dist.
+# Builds the datacut_native wheel for the browser (Pyodide), into native/dist.
 #
 # Needs, on Linux (WSL works): pyodide-build in an active Python of the same minor version
 # as the Pyodide release, its cross-build environment, and the Emscripten it pins:
@@ -22,7 +22,7 @@ if [[ -n "${NATIVE_VERSION:-}" ]]; then
     trap 'mv pyproject.toml.version-backup pyproject.toml' EXIT
     sed -i -E "s/^version = .*/version = \"$NATIVE_VERSION\"/" pyproject.toml
 fi
-rm -f "$HERE"/dist/manimlib_native-*wasm32.whl
+rm -f "$HERE"/dist/datacut_native-*wasm32.whl
 
 command -v pyodide >/dev/null 2>&1 || { echo "error: pyodide-build not found" >&2; exit 1; }
 
@@ -40,7 +40,7 @@ rustup target add --toolchain "$TOOLCHAIN" wasm32-unknown-emscripten
 rustup component add --toolchain "$TOOLCHAIN" rust-src || true
 export RUSTUP_TOOLCHAIN="$TOOLCHAIN"
 # Kept apart from the native build's target directory, which may belong to another OS
-export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/.cache/manimlib-native-target}"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/.cache/datacut-native-target}"
 
 pyodide build --outdir "$HERE/dist"
 ls -1 "$HERE"/dist/*emscripten*.whl

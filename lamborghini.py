@@ -2,16 +2,16 @@
 Un Lamborghini Temerario por una calle de ciudad, con cielo, edificios, árboles y faroles, sus
 ruedas rodando exactamente lo que avanza. Con el modelo al lado de este archivo:
 
-    manimgl lamborghini.py StreetDrive          ventana
-    manimgl lamborghini.py StreetDrive -w       a video
+    datacut lamborghini.py StreetDrive          ventana
+    datacut lamborghini.py StreetDrive -w       a video
 """
 import os
 import time
 
 from PIL import Image
 
-from manimlib import *
-from manimlib.mobject.mesh3d import STROKE_WIDTH_CONVERSION
+from datacut import *
+from datacut.mobject.mesh3d import STROKE_WIDTH_CONVERSION
 
 CAR_FILE = "2025_lamborghini_temerario.glb"
 
@@ -970,7 +970,7 @@ def play_without_advancing(
     Como `scene.play`, pero no avanza el tiempo de la escena ni de `timeline`. Con `update=False`
     congela todo salvo eventos de ventana y actualiza solo los mobjects de `mobjects_to_update`.
     """
-    from manimlib.animation.animation import prepare_animation
+    from datacut.animation.animation import prepare_animation
 
     if args and (args[0] is None or isinstance(args[0], (list, tuple, set))):
         first, proto_animations = args[0], args[1:]
@@ -1108,7 +1108,7 @@ class CiudadProcedural(ThreeDScene):
     El auto por una ciudad hecha aquí mismo, ver ciudad.py: cuadras de edificios de muchos
     estilos, calles con árboles, plazas, sombras del sol de la tarde y el aire a lo lejos.
 
-        manimgl lamborghini.py CiudadProcedural -w
+        datacut lamborghini.py CiudadProcedural -w
     """
     samples = 4
     default_camera_config = {"fps": 60}

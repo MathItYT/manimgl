@@ -1,7 +1,7 @@
 import numpy as np
 
-from manimlib.constants import OUT
-from manimlib.utils.space_ops import rotate_vector
+from datacut.constants import OUT
+from datacut.utils.space_ops import rotate_vector
 
 
 def test_rotate_single_2d_vector():

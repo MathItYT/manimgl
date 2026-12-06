@@ -1,4 +1,4 @@
-//! The SVG parser's face to Python, see svg/ and manimlib/mobject/svg/svg_parse.py.
+//! The SVG parser's face to Python, see svg/ and datacut/mobject/svg/svg_parse.py.
 
 use crate::svg;
 use pyo3::prelude::*;
@@ -120,7 +120,7 @@ fn tagged<'py>(py: Python<'py>, kind: &str, st: &Style, rest: Bound<'py, PyAny>)
     Ok(PyTuple::new(py, items)?.into_any())
 }
 
-/// SVG.parse of an svg document, as tuples for manimlib/mobject/svg/svg_parse.py: every
+/// SVG.parse of an svg document, as tuples for datacut/mobject/svg/svg_parse.py: every
 /// object made, the order elements() yields them in, and root.objects
 #[pyfunction]
 pub fn parse_svg<'py>(py: Python<'py>, text: &str) -> PyResult<Bound<'py, PyAny>> {

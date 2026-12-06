@@ -1,6 +1,6 @@
 // The Visual Editor's CSS panel: a DevTools-like inspector for scenes styled with
-// manimlib.css (apply_css, layout boxes, UI components). Its Python side is
-// manimlib/utils/visual_css.py.
+// datacut.css (apply_css, layout boxes, UI components). Its Python side is
+// datacut/utils/visual_css.py.
 //
 //   Rules     the rules matching the node, the winning declaration of each property and
 //             the overridden ones struck through; every value editable, previewed live on
@@ -17,7 +17,7 @@
 // Nothing written here is kept on the canvas unless it is in the code: the next run of
 // the scene shows the code.
 
-const PY_LIVE = "import json\nfrom manimlib.scene.timeline import active_timeline\n_tl = active_timeline()\n";
+const PY_LIVE = "import json\nfrom datacut.scene.timeline import active_timeline\n_tl = active_timeline()\n";
 
 function esc(str) {
   return String(str ?? "")
@@ -123,7 +123,7 @@ export function createCssPanel(ctx) {
     const asked = gen;
     try {
       const raw = await py.runPythonAsync(
-        PY_LIVE + "from manimlib.utils.visual_css import inspect_css_json\n" +
+        PY_LIVE + "from datacut.utils.visual_css import inspect_css_json\n" +
         `inspect_css_json(_tl.scene, ${pyStr(r)}) if _tl is not None else None`
       );
       if (asked !== gen) return info;  // read from a scene that has since been replaced
@@ -143,7 +143,7 @@ export function createCssPanel(ctx) {
     const asked = gen;
     try {
       const raw = await py.runPythonAsync(
-        PY_LIVE + "from manimlib.utils.visual_css import preview_css_json\n" +
+        PY_LIVE + "from datacut.utils.visual_css import preview_css_json\n" +
         `preview_css_json(_tl.scene, ${pyStr({ ref: r, action, ...extra })}) if _tl is not None else None`
       );
       const res = raw ? JSON.parse(String(raw)) : null;
@@ -442,7 +442,7 @@ export function createCssPanel(ctx) {
         </div>
         <div class="vs-row">
           <input id="vs-css-rf-name" class="vs-input" style="flex:1" value="${esc(motion.rfName)}" title="Name of the rate function">
-          <button type="button" class="vs-mini" id="vs-css-rf-save" title="Write this curve as a rate_func for any Manim animation">Save as rate_func</button>
+          <button type="button" class="vs-mini" id="vs-css-rf-save" title="Write this curve as a rate_func for any animation">Save as rate_func</button>
         </div>
       </div>`;
   }
@@ -497,7 +497,7 @@ export function createCssPanel(ctx) {
     const src = getSource();
     if (!py || ownSheetCache.src === src) return;
     const raw = await py.runPythonAsync(
-      "import json\nfrom manimlib.utils.visual_css import stylesheet_from_source\n" +
+      "import json\nfrom datacut.utils.visual_css import stylesheet_from_source\n" +
       `stylesheet_from_source(json.loads(${pyStr(src)}))`
     );
     ownSheetCache = { src, text: String(raw ?? "") };

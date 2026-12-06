@@ -31,7 +31,7 @@ fi
     "PANGO_CAIRO_WASM_DIR is not a git checkout: $PANGO_CAIRO_WASM_DIR"
 
 # Normalize the checkout path before changing directory. PANGO_CAIRO_WASM_DIR
-# is commonly supplied as a relative path from the ManimGL checkout; after
+# is commonly supplied as a relative path from the DataCut checkout; after
 # cd-ing into the checkout, using that relative path again would incorrectly
 # resolve it relative to itself.
 PANGO_CAIRO_WASM_DIR="$(cd "$PANGO_CAIRO_WASM_DIR" && pwd)"

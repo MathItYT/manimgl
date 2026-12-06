@@ -26,7 +26,7 @@ class BrowserWasmRequestHandler(http.server.SimpleHTTPRequestHandler):
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Serve the ManimGL browser WASM example."
+        description="Serve the DataCut browser WASM example."
     )
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)

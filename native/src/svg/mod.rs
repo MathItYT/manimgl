@@ -1,6 +1,6 @@
 //! An SVG parser computing exactly what svgelements' SVG.parse does (with its defaults: reify,
-//! 96 ppi, ignoring errors as it ignores them), for what manimlib reads of it, see
-//! manimlib/mobject/svg/svg_parse.py. Laid out as usvg is, a tree read first and resolved
+//! 96 ppi, ignoring errors as it ignores them), for what datacut reads of it, see
+//! datacut/mobject/svg/svg_parse.py. Laid out as usvg is, a tree read first and resolved
 //! after, but every number is worked out in svgelements' order of operations, in f64.
 
 pub mod bbox;

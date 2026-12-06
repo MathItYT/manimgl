@@ -1,7 +1,7 @@
 """
-What the Visual Editor reads from manimlib's code (manimlib/utils/editor_signatures.py): parameters
-from signatures and manimlib.typing annotations, construction redirects, editor methods; and the
-live previews of inspector parameters in manimlib/utils/visual_editor.py.
+What the Visual Editor reads from datacut's code (datacut/utils/editor_signatures.py): parameters
+from signatures and datacut.typing annotations, construction redirects, editor methods; and the
+live previews of inspector parameters in datacut/utils/visual_editor.py.
 """
 from __future__ import annotations
 
@@ -10,10 +10,10 @@ import json
 
 import numpy as np
 
-import manimlib
-from manimlib.scene.scene import Scene
-from manimlib.utils import editor_signatures as es
-from manimlib.utils.visual_editor import (
+import datacut
+from datacut.scene.scene import Scene
+from datacut.utils import editor_signatures as es
+from datacut.utils.visual_editor import (
     apply_visual_operation,
     forget_live_previews,
     get_visual_catalog,
@@ -40,30 +40,30 @@ def _scene() -> Scene:
 
 
 def test_params_come_from_signatures_up_the_mro():
-    names = [s["name"] for s in es.param_specs(manimlib.Square)]
+    names = [s["name"] for s in es.param_specs(datacut.Square)]
     # Square's own, then what it passes on through **kwargs; Rectangle's width and height it
     # sets itself, and so are not offered
     assert names[0] == "side_length"
     assert "fill_opacity" in names and "stroke_width" in names and "color" in names
     assert "width" not in names and "height" not in names
-    assert _spec(manimlib.Square, "side_length")["owner"] == "Square"
-    assert _spec(manimlib.Square, "fill_opacity")["owner"] == "VMobject"
+    assert _spec(datacut.Square, "side_length")["owner"] == "Square"
+    assert _spec(datacut.Square, "fill_opacity")["owner"] == "VMobject"
 
 
 def test_widgets_from_semantic_types():
-    assert _spec(manimlib.Circle, "color")["widget"] == "color"
-    assert _spec(manimlib.Arc, "angle")["widget"] == "angle"
-    op = _spec(manimlib.Circle, "fill_opacity")
+    assert _spec(datacut.Circle, "color")["widget"] == "color"
+    assert _spec(datacut.Arc, "angle")["widget"] == "angle"
+    op = _spec(datacut.Circle, "fill_opacity")
     assert (op["min"], op["max"], op["strict"]) == (0.0, 1.0, True)
-    assert _spec(manimlib.Text, "text")["widget"] == "compilable_text"
-    assert _spec(manimlib.Typst, "typst_strings")["widget"] == "compilable_text"
-    assert _spec(manimlib.Text, "font")["widget"] == "font"
-    assert _spec(manimlib.Arc, "arc_center")["widget"] == "point3"
-    assert _spec(manimlib.ImageMobject, "filename")["widget"] == "file"
-    glow = _spec(manimlib.Glow, "radius")
+    assert _spec(datacut.Text, "text")["widget"] == "compilable_text"
+    assert _spec(datacut.Typst, "typst_strings")["widget"] == "compilable_text"
+    assert _spec(datacut.Text, "font")["widget"] == "font"
+    assert _spec(datacut.Arc, "arc_center")["widget"] == "point3"
+    assert _spec(datacut.ImageMobject, "filename")["widget"] == "file"
+    glow = _spec(datacut.Glow, "radius")
     assert (glow["widget"], glow["min"], glow["max"]) == ("float", 0.0, 120.0)
-    assert _spec(manimlib.ZoomBlur, "mode")["enum"] == ["'auto'", "'outward'", "'inward'", "'both'"]
-    assert _spec(manimlib.Animation, "rate_func")["widget"] == "rate_func"
+    assert _spec(datacut.ZoomBlur, "mode")["enum"] == ["'auto'", "'outward'", "'inward'", "'both'"]
+    assert _spec(datacut.Animation, "rate_func")["widget"] == "rate_func"
 
 
 def test_unannotated_params_take_their_name_and_default():
@@ -80,7 +80,7 @@ def test_catalog_is_built_from_code_and_lists_bases():
     assert {"Mobject", "VMobject", "Group", "VGroup"} <= set(mobs)
     # What cannot be made at all is not
     assert "StringMobject" not in mobs and "CoordinateSystem" not in mobs
-    assert mobs["Text"]["positional"] == ['"Hello ManimGL"']
+    assert mobs["Text"]["positional"] == ['"Hello DataCut"']
     assert mobs["SurroundingRectangle"]["positional"] == ["{selected}"]
     assert mobs["Circle"]["category"] == "2D Geometry"
     vfx = {v["name"]: v for v in cat["vfx"]}
@@ -92,14 +92,14 @@ def test_catalog_is_built_from_code_and_lists_bases():
 
 
 def test_redirects_and_their_params():
-    redirects = es.redirect_specs(manimlib.FunctionGraph)
+    redirects = es.redirect_specs(datacut.FunctionGraph)
     assert redirects[0]["via"] == "CoordinateSystem.get_graph"
     names = [p["name"] for p in redirects[0]["params"]]
     assert names[:3] == ["function", "x_range", "bind"]
     # Passed on to ParametricCurve, less what get_graph makes itself
     assert "stroke_width" in names and "t_range" not in names and "t_func" not in names
-    assert es.redirect_specs(manimlib.FunctionGraph, "ThreeDAxes")[0]["returns"] == "ParametricSurface"
-    mesh = es.redirect_specs(manimlib.Mesh3D)[0]
+    assert es.redirect_specs(datacut.FunctionGraph, "ThreeDAxes")[0]["returns"] == "ParametricSurface"
+    mesh = es.redirect_specs(datacut.Mesh3D)[0]
     assert mesh["via"] == "load_model" and mesh["returns"] == "Model3D"
     assert "smooth_angle" in [p["name"] for p in mesh["params"]]
     assert es.redirect_owner("load_model", is_method=False) == "Mesh3D"
@@ -118,7 +118,7 @@ def test_remap_between_ways_of_building():
 
 
 def test_editor_methods_keep_parent_types_in_overrides():
-    methods = {m["name"]: m for m in es.method_specs(manimlib.Circle)}
+    methods = {m["name"]: m for m in es.method_specs(datacut.Circle)}
     assert {"shift", "move_to", "scale", "rotate", "set_color", "set_opacity", "set_fill"} <= set(methods)
     # VMobject.rotate says `angle: float`; Mobject.rotate's Angle still holds
     assert methods["rotate"]["params"][0]["widget"] == "angle"
@@ -126,7 +126,7 @@ def test_editor_methods_keep_parent_types_in_overrides():
 
 
 def test_parser_recognizes_redirects_and_live_class():
-    src = '''from manimlib import *
+    src = '''from datacut import *
 
 class S(Scene):
     def construct(self):
@@ -145,7 +145,7 @@ class S(Scene):
 
 
 def test_update_args_keeps_callee_and_chain():
-    src = '''from manimlib import *
+    src = '''from datacut import *
 
 class S(Scene):
     def construct(self):
@@ -172,11 +172,11 @@ class S(Scene):
 
 
 def test_function_graph_uses_its_color():
-    assert manimlib.FunctionGraph(lambda x: x).get_stroke_color().upper() == manimlib.YELLOW.upper()
+    assert datacut.FunctionGraph(lambda x: x).get_stroke_color().upper() == datacut.YELLOW.upper()
 
 
 def test_implicit_curve_on_axes():
-    ax = manimlib.Axes(x_range=(-3, 3), y_range=(-3, 3), width=6, height=3)
+    ax = datacut.Axes(x_range=(-3, 3), y_range=(-3, 3), width=6, height=3)
     curve = ax.get_implicit_curve(lambda x, y: x**2 + y**2 - 4)
     # A circle of radius 2 in coordinates: an ellipse on axes twice as wide as high
     assert abs(curve.get_width() - 4.0) < 0.2
@@ -185,7 +185,7 @@ def test_implicit_curve_on_axes():
 
 def test_live_param_preview_swaps_and_reverts():
     scene = _scene()
-    circle = manimlib.Circle(radius=1).shift(manimlib.RIGHT * 2)
+    circle = datacut.Circle(radius=1).shift(datacut.RIGHT * 2)
     scene.add(circle)
     i = scene.mobjects.index(circle)
     res = asyncio.run(preview_live_object_params_async(scene, {
@@ -211,7 +211,7 @@ def test_live_param_preview_swaps_and_reverts():
 
 def test_live_text_preview_reverts_on_compile_error():
     scene = _scene()
-    text = manimlib.MarkupText("<b>Hi</b>")
+    text = datacut.MarkupText("<b>Hi</b>")
     scene.add(text)
     i = scene.mobjects.index(text)
     payload = {"mob_ref": i, "class_name": "MarkupText", "original_args": ['"<b>Hi</b>"'], "original_kwargs": {}}
@@ -223,8 +223,8 @@ def test_live_text_preview_reverts_on_compile_error():
 
 def test_live_method_and_vfx_previews():
     scene = _scene()
-    square = manimlib.Square()
-    square.add_vfx(manimlib.Glow(radius=10))
+    square = datacut.Square()
+    square.add_vfx(datacut.Glow(radius=10))
     scene.add(square)
     i = scene.mobjects.index(square)
     res = preview_live_object_method(scene, {"mob_ref": [i], "method": "set_opacity", "args": ["0.25"], "kwargs": {}})
@@ -248,8 +248,8 @@ def test_describe_class_json_round_trips():
     assert data["params"][0]["example"] == "lambda x: np.sin(x)"
 
 
-PROJECT_SHAPES = '''from manimlib import *
-from manimlib.typing import Annotated, Example, ManimColor, Opacity, PositiveInt, editor_method
+PROJECT_SHAPES = '''from datacut import *
+from datacut.typing import Annotated, Example, ManimColor, Opacity, PositiveInt, editor_method
 
 __all__ = ["Star5", "Badge"]
 __editor_category__ = "My Shapes"
@@ -279,7 +279,7 @@ class Helper(Circle):
 
 
 def test_typed_project_classes_join_the_catalog():
-    from manimlib.utils.visual_editor import describe_visual_class_json, discover_custom_classes
+    from datacut.utils.visual_editor import describe_visual_class_json, discover_custom_classes
     found = discover_custom_classes({"main.py": "from shapes import *\n", "shapes.py": PROJECT_SHAPES})
     mobs = {m["name"]: m for m in found["mobjects"]}
     # Exposed through __all__; Helper is not
@@ -306,7 +306,7 @@ def test_typed_project_classes_join_the_catalog():
     assert "twinkle" in {m["name"] for m in badge["methods"]}
 
 
-class ProjectDot(manimlib.Dot):
+class ProjectDot(datacut.Dot):
     def __init__(self, size: float = 0.1, **kwargs):
         super().__init__(radius=size, **kwargs)
 
@@ -338,16 +338,16 @@ def test_previews_build_classes_from_the_scene_module():
 
 def test_params_a_parent_call_would_get_twice_are_not_offered():
     # **kwargs goes to CoordinateSystem.__init__ too, which takes no colors
-    axes = [s["name"] for s in es.param_specs(manimlib.Axes)]
+    axes = [s["name"] for s in es.param_specs(datacut.Axes)]
     assert "color" not in axes and "stroke_width" not in axes
     assert "num_sampled_graph_points_per_tick" in axes
     # ...and to Point.__init__ as well as VMobject.__init__
-    assert "artificial_width" not in [s["name"] for s in es.param_specs(manimlib.VectorizedPoint)]
+    assert "artificial_width" not in [s["name"] for s in es.param_specs(datacut.VectorizedPoint)]
     # Tex, its label, sets stroke_width itself
-    assert "stroke_width" not in [s["name"] for s in es.param_specs(manimlib.BraceLabel)]
+    assert "stroke_width" not in [s["name"] for s in es.param_specs(datacut.BraceLabel)]
 
 
-PROJECT_DUPES = '''from manimlib import *
+PROJECT_DUPES = '''from datacut import *
 
 
 class Filled(VMobject):
@@ -370,7 +370,7 @@ class Spread(Polygon):
 
 
 def test_project_classes_leave_out_what_they_set():
-    from manimlib.utils.visual_editor import describe_visual_class_json, discover_custom_classes
+    from datacut.utils.visual_editor import describe_visual_class_json, discover_custom_classes
     found = {m["name"]: m for m in discover_custom_classes({"main.py": PROJECT_DUPES})["mobjects"]}
 
     def names(cls_name):
@@ -388,12 +388,12 @@ def test_project_classes_leave_out_what_they_set():
 
 def test_no_listed_class_is_offered_a_param_that_breaks_it():
     import re
-    env = dict(vars(manimlib), np=np)
+    env = dict(vars(datacut), np=np)
     bad = re.compile(r"multiple values|unexpected keyword")
     for name in ("Axes", "NumberPlane", "VectorizedPoint", "BraceLabel", "Square", "Arrow", "DashedLine", "Brace"):
-        cls = getattr(manimlib, name)
+        cls = getattr(datacut, name)
         specs = es.param_specs(cls)
-        args = [manimlib.Square() if a == "{selected}" else eval(a, env) for a in es._required_args(specs)]
+        args = [datacut.Square() if a == "{selected}" else eval(a, env) for a in es._required_args(specs)]
         kw = {}
         for s in specs:
             if s["kind"] == "keyword" and not s["required"] and s["default"] and not s["hidden"]:
@@ -408,14 +408,14 @@ def test_no_listed_class_is_offered_a_param_that_breaks_it():
 
 
 def test_unsigned_and_positive_bounds():
-    radius = _spec(manimlib.Circle, "radius")
+    radius = _spec(datacut.Circle, "radius")
     assert (radius["lower"], radius["exclusive"]) == (0.0, True)
     assert radius["min"] > 0  # the slider never sits on the forbidden 0
-    assert _spec(manimlib.Torus, "r1")["lower"] == 0.0 and not _spec(manimlib.Torus, "r1")["exclusive"]
-    assert _spec(manimlib.Piano, "n_white_keys")["lower"] == 1
-    assert _spec(manimlib.RegularPolygon, "n")["lower"] == 3
-    assert _spec(manimlib.Circle, "stroke_width")["lower"] == 0.0
-    assert _spec(manimlib.Circle, "fill_opacity")["upper"] == 1.0
+    assert _spec(datacut.Torus, "r1")["lower"] == 0.0 and not _spec(datacut.Torus, "r1")["exclusive"]
+    assert _spec(datacut.Piano, "n_white_keys")["lower"] == 1
+    assert _spec(datacut.RegularPolygon, "n")["lower"] == 3
+    assert _spec(datacut.Circle, "stroke_width")["lower"] == 0.0
+    assert _spec(datacut.Circle, "fill_opacity")["upper"] == 1.0
     # An unannotated or loosely annotated size still takes its name's bound
     assert es._hint_from_name_and_default("corner_radius", "0.5").lower == 0.0
     assert es.bound_violation(radius, -1) == "radius must be > 0"
@@ -425,7 +425,7 @@ def test_unsigned_and_positive_bounds():
 
 def test_previews_refuse_values_past_their_bounds():
     scene = _scene()
-    circle = manimlib.Circle()
+    circle = datacut.Circle()
     scene.add(circle)
     i = scene.mobjects.index(circle)
     res = asyncio.run(preview_live_object_params_async(scene, {
@@ -438,10 +438,10 @@ def test_previews_refuse_values_past_their_bounds():
 
 
 def test_parameters_that_cannot_be_set_together():
-    svg = {s["name"]: s for s in es.param_specs(manimlib.SVGMobject)}
+    svg = {s["name"]: s for s in es.param_specs(datacut.SVGMobject)}
     assert svg["file_name"]["one_of"] == svg["svg_string"]["one_of"] == "source"
     assert svg["svg_string"]["widget"] == "compilable_text"
-    text = {s["name"]: s for s in es.param_specs(manimlib.Text)}
+    text = {s["name"]: s for s in es.param_specs(datacut.Text)}
     assert text["t2c"]["one_of"] == text["text2color"]["one_of"]
     assert es.call_conflict(list(svg.values()), 0, ["file_name", "svg_string"]) == "file_name and svg_string cannot be set together"
     # Positionally given counts as set
@@ -454,7 +454,7 @@ SQUARE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect 
 
 def test_svg_string_previews_when_it_parses():
     scene = _scene()
-    mob = manimlib.SVGMobject(svg_string=SQUARE_SVG)
+    mob = datacut.SVGMobject(svg_string=SQUARE_SVG)
     scene.add(mob)
     i = scene.mobjects.index(mob)
     payload = {"mob_ref": [i], "class_name": "SVGMobject", "args": [], "original_args": [],
@@ -471,7 +471,7 @@ def test_svg_string_previews_when_it_parses():
 def test_shader_code_previews_only_when_it_compiles():
     scene = _scene()
     body = "return vec4f(uv * 0.5 + 0.5, 0.5, 1.0);"
-    mob = manimlib.ShaderMobject(body)
+    mob = datacut.ShaderMobject(body)
     scene.add(mob)
     i = scene.mobjects.index(mob)
     payload = {"mob_ref": [i], "class_name": "ShaderMobject", "kwargs": {}, "original_args": [repr(body)], "original_kwargs": {}}
@@ -485,7 +485,7 @@ def test_shader_code_previews_only_when_it_compiles():
 
 def test_catalog_stand_ins_become_scene_mobjects():
     src = (
-        "from manimlib import *\n\n"
+        "from datacut import *\n\n"
         "class S(Scene):\n"
         "    def construct(self):\n"
         "        sq = Square()\n"
@@ -511,7 +511,7 @@ def test_catalog_stand_ins_become_scene_mobjects():
 
 def test_every_catalog_class_has_its_own_thumbnail():
     from pathlib import Path
-    from manimlib.utils.editor_thumbnails import catalog_classes, own_thumbnail
+    from datacut.utils.editor_thumbnails import catalog_classes, own_thumbnail
     path = Path(__file__).resolve().parents[1] / "editor" / "docs" / "mobject_thumbnails.json"
     shipped = json.loads(path.read_text(encoding="utf-8"))
     run = "run python editor/scripts/generate_thumbnails.py"
@@ -526,10 +526,10 @@ def test_every_catalog_class_has_its_own_thumbnail():
 
 def test_the_deploys_export_of_thumbnails_matches_the_classes():
     # Pages regenerates the shelf's JSON with export_thumbnails.py, which reads the source
-    # without importing manimlib: it must find what the classes hold, in the same sections
+    # without importing datacut: it must find what the classes hold, in the same sections
     import importlib.util
     from pathlib import Path
-    from manimlib.utils.editor_thumbnails import catalog_classes, own_thumbnail
+    from datacut.utils.editor_thumbnails import catalog_classes, own_thumbnail
     script = Path(__file__).resolve().parents[1] / "editor" / "scripts" / "export_thumbnails.py"
     spec = importlib.util.spec_from_file_location("export_thumbnails", script)
     mod = importlib.util.module_from_spec(spec)
@@ -541,14 +541,14 @@ def test_the_deploys_export_of_thumbnails_matches_the_classes():
 
 
 def test_a_project_class_is_shown_by_its_own_thumbnail():
-    from manimlib.utils.editor_thumbnails import thumbnails_json_async
+    from datacut.utils.editor_thumbnails import thumbnails_json_async
 
-    class Badge(manimlib.Circle):
+    class Badge(datacut.Circle):
         editor_thumbnail = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>'
 
-    class Plain(manimlib.Square):
+    class Plain(datacut.Square):
         def __init__(self, **kwargs):
-            super().__init__(color=manimlib.RED, **kwargs)
+            super().__init__(color=datacut.RED, **kwargs)
 
     scene = Scene(file_writer_config={"write_to_movie": False, "quiet": True})
     import sys
@@ -560,56 +560,56 @@ def test_a_project_class_is_shown_by_its_own_thumbnail():
         del module.Badge, module.Plain
     assert got["Badge"] == Badge.editor_thumbnail
     # Without one of its own it is drawn, not shown as its parent
-    assert got["Plain"].startswith("<svg") and got["Plain"] != manimlib.Square.editor_thumbnail
+    assert got["Plain"].startswith("<svg") and got["Plain"] != datacut.Square.editor_thumbnail
 
 
 def test_config_dicts_are_typed_by_what_they_configure():
-    axis = _spec(manimlib.Axes, "axis_config")
+    axis = _spec(datacut.Axes, "axis_config")
     assert axis["widget"] == "kwargs"
     names = {f["name"] for f in axis["fields"]}
     # Axes hands each NumberLine its range and length, and every axis its unit_size
     assert "color" in names and "include_tip" in names
     assert not names & {"x_range", "width", "unit_size"}
-    one = {f["name"] for f in _spec(manimlib.Axes, "x_axis_config")["fields"]}
+    one = {f["name"] for f in _spec(datacut.Axes, "x_axis_config")["fields"]}
     assert "unit_size" in one and not one & {"x_range", "width"}
-    lines = {f["name"] for f in _spec(manimlib.NumberPlane, "background_line_style")["fields"]}
+    lines = {f["name"] for f in _spec(datacut.NumberPlane, "background_line_style")["fields"]}
     assert lines == {"stroke_color", "stroke_width", "stroke_opacity"}
-    tip = _spec(manimlib.NumberLine, "tip_config")
+    tip = _spec(datacut.NumberLine, "tip_config")
     assert {"width", "length"} <= {f["name"] for f in tip["fields"]}
     assert all(not f["required"] for f in tip["fields"])
     # What the fields say builds: an axis colored through its config
-    ax = manimlib.Axes(axis_config=dict(color=manimlib.RED), y_axis_config=dict(unit_size=0.5))
-    assert ax.x_axis.get_color().lower() == manimlib.RED.lower()
+    ax = datacut.Axes(axis_config=dict(color=datacut.RED), y_axis_config=dict(unit_size=0.5))
+    assert ax.x_axis.get_color().lower() == datacut.RED.lower()
 
 
 def test_checkmark_and_exmark_are_filled_paths():
-    for cls, color in ((manimlib.Checkmark, manimlib.GREEN), (manimlib.Exmark, manimlib.RED)):
+    for cls, color in ((datacut.Checkmark, datacut.GREEN), (datacut.Exmark, datacut.RED)):
         mark = cls()
-        assert isinstance(mark, manimlib.VMobject) and mark.has_points()
+        assert isinstance(mark, datacut.VMobject) and mark.has_points()
         assert mark.get_fill_opacity() == 1.0 and mark.get_fill_color().lower() == color.lower()
         assert abs(mark.get_height() - 0.4) < 1e-6
 
 
 def test_bubble_bodies_are_one_filled_outline():
-    for cls in (manimlib.Bubble, manimlib.SpeechBubble):
+    for cls in (datacut.Bubble, datacut.SpeechBubble):
         assert len(cls().body.get_subpaths()) == 1
 
 
 def test_pen_path_from_nodes():
-    path = manimlib.PenPath([(-2, -1), ((0, 1.5), (-1, 1.5), (1, 1.5)), (2, -1)], closed=True)
+    path = datacut.PenPath([(-2, -1), ((0, 1.5), (-1, 1.5), (1, 1.5)), (2, -1)], closed=True)
     assert path.is_closed()
     assert np.allclose(path.get_start(), [-2, -1, 0])
     # Corners join by lines, the smooth anchor by curves through it
     assert abs(path.get_top()[1] - 1.5) < 0.05
-    spec = _spec(manimlib.PenPath, "nodes")
+    spec = _spec(datacut.PenPath, "nodes")
     assert spec["widget"] == "path_nodes" and spec["required"] and spec["example"]
 
 
 def test_a_scene_played_in_another_is_a_video_mobject():
-    from manimlib.utils.editor_signatures import redirect_specs
-    from manimlib.utils.visual_editor import parse_scene_visual_model
+    from datacut.utils.editor_signatures import redirect_specs
+    from datacut.utils.visual_editor import parse_scene_visual_model
     src = (
-        "from manimlib import *\n\n"
+        "from datacut import *\n\n"
         "class InnerA(Scene):\n    def construct(self):\n        self.add(Square())\n\n"
         "class InnerB(Scene):\n    def construct(self):\n        self.add(Circle())\n\n"
         "class Main(Scene):\n    def construct(self):\n"
@@ -623,12 +623,12 @@ def test_a_scene_played_in_another_is_a_video_mobject():
         assert objs[var]["class_name"] == "VideoMobject" and not objs[var]["is_external"]
         assert objs[var]["constructor"]["via"] == "VideoMobject.from_scene"
         assert objs[var]["args"] == [scene]
-    (redirect,) = [r for r in redirect_specs(manimlib.VideoMobject) if r["via"] == "VideoMobject.from_scene"]
+    (redirect,) = [r for r in redirect_specs(datacut.VideoMobject) if r["via"] == "VideoMobject.from_scene"]
     params = {s["name"]: s for s in redirect["params"]}
     # The scene is picked among the file's other scenes; no capture-device options for a scene
     assert params["scene"]["widget"] == "scene_class" and params["scene"]["required"]
     assert not {"live", "device_format", "preload", "filename"} & set(params)
     # Built on the class itself, not on an instance of a scene's object
     assert redirect["static"]
-    (graph,) = [r for r in redirect_specs(manimlib.FunctionGraph) if r["callable"] == "get_graph"]
+    (graph,) = [r for r in redirect_specs(datacut.FunctionGraph) if r["callable"] == "get_graph"]
     assert not graph["static"]

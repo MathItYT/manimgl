@@ -1,6 +1,6 @@
-// Visual Mode for ManimGL Web Editor
+// Visual Mode for DataCut Web Editor
 // Drag-and-drop Motion Graphics Studio (After Effects / Blender / Figma style)
-// 100% lossless round-trip with Python Code Mode via manimlib.utils.visual_editor.
+// 100% lossless round-trip with Python Code Mode via datacut.utils.visual_editor.
 
 import { createParamInspector } from "./visual_params.js";
 import { createPenTool } from "./visual_pen.js";
@@ -44,8 +44,8 @@ const ICON_SVGS = {
   Card: '<rect x="4" y="5" width="16" height="14" rx="3" fill="rgba(99,102,241,0.25)" stroke="#818cf8" stroke-width="1.6"/><line x1="7" y1="10" x2="17" y2="10" stroke="#e2e8f0" stroke-width="1.6"/><line x1="7" y1="14" x2="13" y2="14" stroke="#94a3b8" stroke-width="1.4"/>',
 };
 
-// Thumbnails drawn from the mobjects themselves (manimlib/utils/editor_thumbnails.py):
-// manimlib's from docs/mobject_thumbnails.json, a project's own built when first shown
+// Thumbnails drawn from the mobjects themselves (datacut/utils/editor_thumbnails.py):
+// datacut's from docs/mobject_thumbnails.json, a project's own built when first shown
 // (animations as frames of them playing, VFX rendered on a few shapes)
 const MOBJECT_THUMBNAILS = new Map();
 const ANIMATION_THUMBNAILS = new Map();
@@ -206,15 +206,15 @@ export function createVisualEditor({
   const thumbnailsRequested = new Set();
 
   // Thumbnails for classes the shipped ones lack, a project's own: built from the live scene's
-  // module, where those classes are, else by name from manimlib
+  // module, where those classes are, else by name from datacut
   function requestMissingThumbnails(names, map = MOBJECT_THUMBNAILS) {
     const py = getPyodide();
     const missing = names.filter(n => !map.has(n) && !thumbnailsRequested.has(n));
     if (!py || !missing.length) return;
     missing.forEach(n => thumbnailsRequested.add(n));
     py.runPythonAsync(
-      "import json\nfrom manimlib.scene.timeline import active_timeline\n" +
-      "from manimlib.utils.editor_thumbnails import thumbnails_json_async\n_tl = active_timeline()\n" +
+      "import json\nfrom datacut.scene.timeline import active_timeline\n" +
+      "from datacut.utils.editor_thumbnails import thumbnails_json_async\n_tl = active_timeline()\n" +
       `await thumbnails_json_async(json.loads(${JSON.stringify(JSON.stringify(missing))}), _tl.scene if _tl is not None else None)`
     ).then(raw => {
       const got = JSON.parse(String(raw));
@@ -223,7 +223,7 @@ export function createVisualEditor({
     }).catch(() => {});
   }
 
-  // Parameters, construction and methods of the selected object, read from manimlib's code
+  // Parameters, construction and methods of the selected object, read from datacut's code
   const paramInspector = createParamInspector({
     getPyodide,
     getCatalog: () => catalog,
@@ -277,7 +277,7 @@ export function createVisualEditor({
     const py = getPyodide();
     if (!py) return null;
     const raw = await py.runPythonAsync(
-      "import json\nfrom manimlib.utils.visual_editor import get_visual_catalog\njson.dumps(get_visual_catalog())"
+      "import json\nfrom datacut.utils.visual_editor import get_visual_catalog\njson.dumps(get_visual_catalog())"
     );
     catalog = JSON.parse(String(raw));
     return catalog;
@@ -492,7 +492,7 @@ export function createVisualEditor({
     try {
       liveTickFn?.destroy?.();
     } catch (_) {}
-    liveTickFn = py.pyimport("manimlib.utils.visual_editor").live_editor_tick;
+    liveTickFn = py.pyimport("datacut.utils.visual_editor").live_editor_tick;
     liveTickPy = py;
     return liveTickFn;
   }
@@ -584,7 +584,7 @@ export function createVisualEditor({
       const activePath = typeof getActiveFilePath === "function" ? getActiveFilePath() : "main.py";
       const raw = await py.runPythonAsync(
         "import json\n" +
-        "from manimlib.utils.visual_editor import discover_custom_classes\n" +
+        "from datacut.utils.visual_editor import discover_custom_classes\n" +
         `json.dumps(discover_custom_classes(json.loads(${JSON.stringify(JSON.stringify(sourcesByPath))}), json.loads(${JSON.stringify(JSON.stringify(activePath))})))`
       );
       const next = JSON.parse(String(raw));
@@ -606,7 +606,7 @@ export function createVisualEditor({
       const sceneName = getSelectedSceneName() || null;
       const raw = await py.runPythonAsync(
         "import json\n" +
-        "from manimlib.utils.visual_editor import parse_scene_visual_model\n" +
+        "from datacut.utils.visual_editor import parse_scene_visual_model\n" +
         `json.dumps(parse_scene_visual_model(json.loads(${JSON.stringify(JSON.stringify(source))}), json.loads(${JSON.stringify(JSON.stringify(sceneName))})))`
       );
       model = JSON.parse(String(raw));
@@ -737,7 +737,7 @@ export function createVisualEditor({
     try {
       const raw = await py.runPythonAsync(
         "import json\n" +
-        "from manimlib.utils.visual_editor import apply_visual_operation\n" +
+        "from datacut.utils.visual_editor import apply_visual_operation\n" +
         `json.dumps(apply_visual_operation(json.loads(${JSON.stringify(JSON.stringify(getSource()))}), json.loads(${JSON.stringify(JSON.stringify(payload))})))`
       );
       const res = JSON.parse(String(raw));
@@ -822,7 +822,7 @@ export function createVisualEditor({
     return (catalog?.mobjects || []).find(m => m.name === clsName)
       || (customClasses.mobjects || []).find(m => m.name === clsName) || null;
   }
-  // A coordinate system: what a graph can be drawn on (manimlib's CoordinateSystem)
+  // A coordinate system: what a graph can be drawn on (datacut's CoordinateSystem)
   function isAxisClass(clsName) {
     const e = catalogEntryOf(clsName);
     return !!e && (e.bases || []).includes("CoordinateSystem");
@@ -919,7 +919,7 @@ export function createVisualEditor({
               ${m.is_custom ? `<small class="vs-tag" style="margin:0;font-size:8.5px">Custom</small>` : ""}
             </div>`).join("")}
         </div>
-        ${!q ? `<div class="vs-hint">Search above to browse all ${catalog.mobjects.length} ManimGL objects${customMobs.length ? ` + ${customMobs.length} custom` : ""}</div>` : ""}
+        ${!q ? `<div class="vs-hint">Search above to browse all ${catalog.mobjects.length} DataCut objects${customMobs.length ? ` + ${customMobs.length} custom` : ""}</div>` : ""}
       `;
     } else if (shelfTab === "anims") {
       const customAnims = (customClasses.animations || [])
@@ -1090,8 +1090,8 @@ export function createVisualEditor({
     pendingLiveMove = null;
     livePreviewBusy = true;
     py.runPythonAsync(
-      "from manimlib.scene.timeline import active_timeline\n" +
-      "from manimlib.utils.visual_editor import preview_live_object_move\n" +
+      "from datacut.scene.timeline import active_timeline\n" +
+      "from datacut.utils.visual_editor import preview_live_object_move\n" +
       "_tl = active_timeline()\n" +
       `if _tl is not None: preview_live_object_move(_tl.scene, ${JSON.stringify(req.ref)}, [${Number(req.pos[0])}, ${Number(req.pos[1])}, ${Number(req.pos[2] || 0)}])`
     ).catch(() => {}).finally(() => {
@@ -1108,8 +1108,8 @@ export function createVisualEditor({
     pendingLiveScale = 1.0;
     livePreviewBusy = true;
     py.runPythonAsync(
-      "from manimlib.scene.timeline import active_timeline\n" +
-      "from manimlib.utils.visual_editor import preview_live_object_scale\n" +
+      "from datacut.scene.timeline import active_timeline\n" +
+      "from datacut.utils.visual_editor import preview_live_object_scale\n" +
       "_tl = active_timeline()\n" +
       `if _tl is not None: preview_live_object_scale(_tl.scene, ${JSON.stringify(mobRef)}, ${Number(step)})`
     ).catch(() => {}).finally(() => {
@@ -1129,8 +1129,8 @@ export function createVisualEditor({
     pendingLiveRotRad = 0.0;
     livePreviewBusy = true;
     py.runPythonAsync(
-      "from manimlib.scene.timeline import active_timeline\n" +
-      "from manimlib.utils.visual_editor import preview_live_object_rotate\n" +
+      "from datacut.scene.timeline import active_timeline\n" +
+      "from datacut.utils.visual_editor import preview_live_object_rotate\n" +
       "_tl = active_timeline()\n" +
       `if _tl is not None: preview_live_object_rotate(_tl.scene, ${JSON.stringify(mobRef)}, ${Number(rad)}, ${JSON.stringify(ax)})`
     ).catch(() => {}).finally(() => {
@@ -2667,7 +2667,7 @@ export function createVisualEditor({
       renderBottomDock();
     });
 
-    // Ruler scrub -> seek live ManimGL timeline AND set insertion time!
+    // Ruler scrub -> seek live DataCut timeline AND set insertion time!
     const rulerLane = bottomDockEl.querySelector("#vs-ruler-lane");
     if (rulerLane) {
       // The playhead sticks to the clips' edges (not to where it is itself)

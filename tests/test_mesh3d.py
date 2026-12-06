@@ -1,5 +1,5 @@
 """
-Mobjects made solid and reshaped in 3D, see manimlib/mobject/mesh3d.py: the geometry each
+Mobjects made solid and reshaped in 3D, see datacut/mobject/mesh3d.py: the geometry each
 modifier makes, how maps are read, and that moving, copying and fading a mesh keep it whole.
 """
 from __future__ import annotations
@@ -8,14 +8,14 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from manimlib.animation.fading import FadeIn
-from manimlib.constants import DEGREES, OUT, PI, RIGHT, UP
-from manimlib.mobject.geometry import Circle, Rectangle, Square
-from manimlib.mobject.mesh3d import (
+from datacut.animation.fading import FadeIn
+from datacut.constants import DEGREES, OUT, PI, RIGHT, UP
+from datacut.mobject.geometry import Circle, Rectangle, Square
+from datacut.mobject.mesh3d import (
     AnimateModifier, Bend, Displace, Extrude, Mesh3D, Noise, Taper, Twist, _shared_normals,
 )
-from manimlib.mobject.three_dimensions import Cube, Sphere
-from manimlib.scene.scene import Scene
+from datacut.mobject.three_dimensions import Cube, Sphere
+from datacut.scene.scene import Scene
 
 
 def flat(side=2.0):
@@ -166,7 +166,7 @@ def test_a_stroke_only_shape_becomes_a_strip():
 
 
 def test_write_on_the_source_shows_on_the_mesh():
-    from manimlib.animation.creation import Write
+    from datacut.animation.creation import Write
     scene = Scene(
         window=None, camera_config={"resolution": (160, 90), "fps": 10},
         file_writer_config={"write_to_movie": False, "quiet": True}, show_animation_progress=False,
@@ -183,7 +183,7 @@ def test_write_on_the_source_shows_on_the_mesh():
 
 
 def test_animate_source_takes_play_s_run_time():
-    from manimlib.animation.transform import Transform
+    from datacut.animation.transform import Transform
     mesh = Mesh3D(Square(2).set_fill("#ff0000", 1), Extrude(0.2))
     anim = mesh.animate_source(Transform, Circle().set_fill("#00ff00", 1))
     anim.update_rate_info(run_time=3)

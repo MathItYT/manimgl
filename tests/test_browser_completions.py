@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from manimlib.utils.browser_completions import (
+from datacut.utils.browser_completions import (
     complete_python_source,
     hover_python_source,
     signature_help_python_source,
@@ -22,8 +22,8 @@ def _labels(result: dict) -> set[str]:
 
 
 class BrowserCompletionsTests(unittest.TestCase):
-    def test_star_import_manimlib_exposes_all_symbols(self):
-        source = "from manimlib import *\n"
+    def test_star_import_datacut_exposes_all_symbols(self):
+        source = "from datacut import *\n"
         result = _complete(source, line=2, column=1)
         self.assertEqual(result["mode"], "global")
         names = _labels(result)
@@ -44,7 +44,7 @@ class BrowserCompletionsTests(unittest.TestCase):
         self.assertIn("stdev", _labels(result2))
 
     def test_manual_typing_variable_and_param(self):
-        source = """from manimlib import *
+        source = """from datacut import *
 
 class Demo(Scene):
     def construct(self):
@@ -60,10 +60,10 @@ class Demo(Scene):
         self.assertIn("set_color", names)
 
     def test_manual_typing_param_and_optional_and_qualified(self):
-        source = """import manimlib
+        source = """import datacut
 from typing import Optional
 
-def inspect_mob(a: Optional[manimlib.StringMobject], b: manimlib.Typst | None):
+def inspect_mob(a: Optional[datacut.StringMobject], b: datacut.Typst | None):
     a.
 """
         result = _complete(source, line=5, column=7)
@@ -78,7 +78,7 @@ def inspect_mob(a: Optional[manimlib.StringMobject], b: manimlib.Typst | None):
         self.assertIn("get_string", _labels(result_b))
 
     def test_automatic_typing_from_annotated_return(self):
-        source = """from manimlib import *
+        source = """from datacut import *
 
 def get_fancy_typst(text: str) -> Typst:
     return Typst(text)
@@ -94,7 +94,7 @@ x.
         self.assertIn("set_color", names)
 
     def test_automatic_typing_inferred_from_function_body(self):
-        source = """from manimlib import *
+        source = """from datacut import *
 
 def get_fancy_typst(text):
     t = Typst(text)
@@ -112,7 +112,7 @@ x.
         self.assertIn("set_color", names)
 
     def test_direct_call_and_fluent_chaining(self):
-        source = """from manimlib import *
+        source = """from datacut import *
 
 def get_fancy_typst(text):
     return Typst(text).set_color(BLUE).scale(1.5)
@@ -126,7 +126,7 @@ get_fancy_typst("a").
         self.assertIn("shift", names)
 
     def test_container_subscript_and_for_loop_inference(self):
-        source = """from manimlib import *
+        source = """from datacut import *
 
 items: list[Typst] = []
 items[0].
@@ -135,7 +135,7 @@ items[0].
         self.assertTrue(result["resolved"])
         self.assertIn("get_string", _labels(result))
 
-        source_loop = """from manimlib import *
+        source_loop = """from datacut import *
 
 items = [Typst("a"), Typst("b")]
 for item in items:
@@ -146,7 +146,7 @@ for item in items:
         self.assertIn("get_string", _labels(result_loop))
 
     def test_user_class_self_and_inheritance(self):
-        source = """from manimlib import *
+        source = """from datacut import *
 
 class CustomScene(Scene):
     label: Typst
@@ -172,7 +172,7 @@ class CustomScene(Scene):
         self.assertIn("wait", names_self)
 
     def test_animate_proxy_completes_mobject_methods(self):
-        source = """from manimlib import *
+        source = """from datacut import *
 
 t = Typst("hello")
 t.animate.
@@ -184,7 +184,7 @@ t.animate.
         self.assertIn("set_color", names)
 
     def test_qualified_module_completion(self):
-        source = """import manimlib as ml
+        source = """import datacut as ml
 
 x = ml.Typst("hi")
 x.
@@ -193,7 +193,7 @@ x.
         self.assertTrue(result["resolved"])
         self.assertIn("get_string", _labels(result))
 
-        source_mod = """import manimlib as ml
+        source_mod = """import datacut as ml
 
 ml.Typ
 """
@@ -202,7 +202,7 @@ ml.Typ
         self.assertIn("Typst", _labels(result_mod))
 
     def test_hover_scene_play_method_signature_and_doc(self):
-        source = """from manimlib import *
+        source = """from datacut import *
 
 class Demo(Scene):
     def construct(self):
@@ -221,7 +221,7 @@ class Demo(Scene):
         self.assertEqual(result["endColumn"], 18)
 
     def test_hover_class_variable_and_user_function(self):
-        source = """from manimlib import *
+        source = """from datacut import *
 
 def get_fancy_typst(text: str):
     \"\"\"Build a fancy Typst mobject.\"\"\"
@@ -249,7 +249,7 @@ x.set_color(RED)
         self.assertIn("(class) Typst(", cls_hover["signature"])
 
     def test_signature_help_active_parameter_for_varargs_and_kwargs(self):
-        source = """from manimlib import *
+        source = """from datacut import *
 
 class Demo(Scene):
     def construct(self):
@@ -273,7 +273,7 @@ class Demo(Scene):
         self.assertTrue(res_kw["label"][s_kw:e_kw].startswith("run_time"))
 
     def test_signature_help_positional_user_function(self):
-        source = """from manimlib import *
+        source = """from datacut import *
 
 def move_obj(mob: Mobject, dx: float, dy: float = 0.0) -> Mobject:
     \"\"\"Move a mobject.\"\"\"

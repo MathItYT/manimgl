@@ -1,6 +1,6 @@
 //! Native versions of two things the renderer works out for every frame, see
-//! manimlib/renderer/renderer.py (Renderer.optimize_leaders_dag) and
-//! manimlib/renderer/post_process.py (PostProcessor.get_scissor_rect).
+//! datacut/renderer/renderer.py (Renderer.optimize_leaders_dag) and
+//! datacut/renderer/post_process.py (PostProcessor.get_scissor_rect).
 //!
 //! As everywhere in this crate, each gives exactly what the Python it stands in for gives:
 //! the first is comparisons alone, the second the same float64 operations in the same order,

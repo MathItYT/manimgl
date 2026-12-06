@@ -1,16 +1,16 @@
 """
-How movies are encoded, see manimlib/scene/scene_file_writer.py: the graphics card's H.264 encoder
+How movies are encoded, see datacut/scene/scene_file_writer.py: the graphics card's H.264 encoder
 where there is one, named quality profiles, and where each frame's time goes, see
-manimlib/scene/performance.py. Nothing here runs ffmpeg: what it would be told is looked at.
+datacut/scene/performance.py. Nothing here runs ffmpeg: what it would be told is looked at.
 """
 from __future__ import annotations
 
 import pytest
 
-import manimlib.scene.scene_file_writer as writer_module
-from manimlib.event_keys import Mods
-from manimlib.scene.performance import PerformanceMonitor
-from manimlib.scene.scene import Scene
+import datacut.scene.scene_file_writer as writer_module
+from datacut.event_keys import Mods
+from datacut.scene.performance import PerformanceMonitor
+from datacut.scene.scene import Scene
 
 
 def make_scene(**file_writer_config) -> Scene:
@@ -102,7 +102,7 @@ def test_frames_are_split_into_stages():
     scene = make_scene()
     perf = PerformanceMonitor(scene)
     clock = iter([0.0, 0.010, 0.020, 0.030])
-    import manimlib.scene.performance as performance_module
+    import datacut.scene.performance as performance_module
     real = performance_module.time.perf_counter
     performance_module.time.perf_counter = lambda: next(clock)
     try:

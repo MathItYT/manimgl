@@ -3,8 +3,8 @@ from __future__ import annotations
 import unittest
 import numpy as np
 
-from manimlib import *
-from manimlib.mobject.types.video_mobject import VideoSource
+from datacut import *
+from datacut.mobject.types.video_mobject import VideoSource
 
 
 class MovingDotScene(Scene):
@@ -59,7 +59,7 @@ class InteractiveInnerScene(Scene):
 class TestVideoFromScene(unittest.TestCase):
     def tearDown(self):
         VideoSource.close_all()
-        from manimlib.event_handler import EVENT_DISPATCHER
+        from datacut.event_handler import EVENT_DISPATCHER
         for et in tuple(EVENT_DISPATCHER.event_listners.keys()):
             EVENT_DISPATCHER.event_listners[et].clear()
         EVENT_DISPATCHER.draggable_object_listners.clear()
@@ -168,7 +168,7 @@ class TestVideoFromScene(unittest.TestCase):
         self.assertAlmostEqual(a.get_time(), 0.7, places=5)
 
     def test_interactive_events_forwarded_and_mapped(self):
-        from manimlib.mobject.types.video_mobject import _InnerWindowProxy
+        from datacut.mobject.types.video_mobject import _InnerWindowProxy
 
         outer = Scene(
             window=None,
@@ -227,7 +227,7 @@ class TestVideoFromScene(unittest.TestCase):
                 if symbol == ord("s") and self.c is not None:
                     self.play(self.c.animate.scale(1.2), run_time=1.0)
 
-        from manimlib.mobject.types.video_mobject import _InnerWindowProxy
+        from datacut.mobject.types.video_mobject import _InnerWindowProxy
 
         s = Scene(
             window=None,
@@ -292,7 +292,7 @@ class TestVideoFromScene(unittest.TestCase):
         self.assertGreater(np.sum(outer_img[..., 0] > 10), 500)
 
     def test_interactive_selection_does_not_corrupt_inner_vmobjects(self):
-        from manimlib.scene.interactive_scene import InteractiveScene
+        from datacut.scene.interactive_scene import InteractiveScene
 
         class InnerBoxScene(Scene):
             def construct(self):

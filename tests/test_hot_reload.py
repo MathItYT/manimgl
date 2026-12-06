@@ -1,6 +1,6 @@
 """
 Saving a scene's file makes the scene again from it, carrying on from where it had got to, see
-Scene.check_hot_reload and manimlib.__main__.run_scenes. Scenes here have no window, so the file
+Scene.check_hot_reload and datacut.__main__.run_scenes. Scenes here have no window, so the file
 is watched, and the timeline kept, by hand.
 """
 from __future__ import annotations
@@ -9,12 +9,12 @@ import os
 
 import pytest
 
-from manimlib.animation.creation import ShowCreation
-from manimlib.animation.transform import ApplyMethod
-from manimlib.constants import RIGHT
-from manimlib.mobject.geometry import Square
-from manimlib.scene.scene import ReloadScene, Scene
-from manimlib.utils.rate_functions import linear
+from datacut.animation.creation import ShowCreation
+from datacut.animation.transform import ApplyMethod
+from datacut.constants import RIGHT
+from datacut.mobject.geometry import Square
+from datacut.scene.scene import ReloadScene, Scene
+from datacut.utils.rate_functions import linear
 
 FPS = 10
 
@@ -134,8 +134,8 @@ def test_a_scene_ending_short_of_where_the_last_had_got_stops_skipping():
 
 
 def test_run_scenes_makes_the_scene_again(monkeypatch):
-    import manimlib.__main__ as main
-    import manimlib.extract_scene
+    import datacut.__main__ as main
+    import datacut.extract_scene
 
     made = []
 
@@ -157,7 +157,7 @@ def test_run_scenes_makes_the_scene_again(monkeypatch):
         made.append(scene)
         return [scene]
 
-    monkeypatch.setattr(manimlib.extract_scene, "main", fake_main)
+    monkeypatch.setattr(datacut.extract_scene, "main", fake_main)
     monkeypatch.setattr(main.manim_config.run, "show_in_window", False)
     main.run_scenes()
     assert len(made) == 2 and made[0].released

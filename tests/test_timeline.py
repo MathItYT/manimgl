@@ -1,5 +1,5 @@
 """
-The scene's timeline, see manimlib/scene/timeline.py: snapshots of the scene's past, going to any
+The scene's timeline, see datacut/scene/timeline.py: snapshots of the scene's past, going to any
 moment of it, frame for frame as it was played, playing it again with its sound, and the keys and
 bar a window works it with. Scenes here have no window, so the timeline is turned on by hand.
 """
@@ -8,15 +8,15 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-import manimlib.scene.timeline as timeline_module
-from manimlib.animation.creation import ShowCreation
-from manimlib.animation.fading import FadeIn
-from manimlib.animation.transform import ApplyMethod
-from manimlib.constants import RIGHT, UP
-from manimlib.event_keys import Keys, Mods
-from manimlib.mobject.geometry import Circle, Dot, Square
-from manimlib.scene.scene import Scene
-from manimlib.utils.rate_functions import linear
+import datacut.scene.timeline as timeline_module
+from datacut.animation.creation import ShowCreation
+from datacut.animation.fading import FadeIn
+from datacut.animation.transform import ApplyMethod
+from datacut.constants import RIGHT, UP
+from datacut.event_keys import Keys, Mods
+from datacut.mobject.geometry import Circle, Dot, Square
+from datacut.scene.scene import Scene
+from datacut.utils.rate_functions import linear
 
 FPS = 10
 
@@ -366,7 +366,7 @@ def test_sound_plays_with_the_past(scene, sounds):
 def test_sounds_still_to_come_are_not_started_on_coming_back(monkeypatch):
     scene = make_scene()
     played = []
-    monkeypatch.setattr("manimlib.scene.scene.play_sound", lambda f, t=0: played.append((f, t)))
+    monkeypatch.setattr("datacut.scene.scene.play_sound", lambda f, t=0: played.append((f, t)))
     scene.window = object()  # Only for replay_interactive_sounds to think there is one
     scene._interactive_sound_events = [(0.0, "a.wav", 5.0), (3.0, "b.wav", 1.0)]
     scene.replay_interactive_sounds(1.0)
@@ -436,8 +436,8 @@ def test_the_bar_is_not_kept_in_the_past(scene):
 
 def test_what_comes_into_the_scene_later_is_as_it_first_came():
     """A value tracker read by an always_redraw, only added once something animates it"""
-    from manimlib.mobject.value_tracker import ValueTracker
-    from manimlib.mobject.mobject_update_utils import always_redraw
+    from datacut.mobject.value_tracker import ValueTracker
+    from datacut.mobject.mobject_update_utils import always_redraw
     scene = make_scene()
     frames = record_frames(scene)
     tracker = ValueTracker(0)
@@ -455,7 +455,7 @@ def test_what_comes_into_the_scene_later_is_as_it_first_came():
 
 
 def test_what_has_left_the_scene_comes_back_to_now_as_it_is():
-    from manimlib.animation.fading import FadeOut
+    from datacut.animation.fading import FadeOut
     scene = make_scene()
     square = Square()
     scene.play(FadeIn(square))
@@ -668,7 +668,7 @@ def test_the_bar_names_the_chapter_and_what_is_under_the_mouse(scene):
 
 
 def test_interactive_3d_rotation_does_not_alter_timeline(scene):
-    from manimlib.scene.recording import frame_state
+    from datacut.scene.recording import frame_state
 
     sq = Square()
     initial_frame = frame_state(scene.frame)
@@ -703,7 +703,7 @@ def test_interactive_3d_rotation_does_not_alter_timeline(scene):
 
 
 def test_reset_key_during_play_leaves_no_timeline_gap(scene):
-    from manimlib.scene.recording import frame_state
+    from datacut.scene.recording import frame_state
 
     sq = Square()
     initial_frame = frame_state(scene.frame)
@@ -734,7 +734,7 @@ def test_reset_key_during_play_leaves_no_timeline_gap(scene):
 
 def test_reset_key_during_browser_play_async_has_no_dt_spike():
     from unittest.mock import patch
-    from manimlib.scene.recording import frame_state
+    from datacut.scene.recording import frame_state
 
     class _YieldOnce:
         def __await__(self):
@@ -783,7 +783,7 @@ def test_reset_key_during_browser_play_async_has_no_dt_spike():
     scene.emit_frame = lambda *a, **kw: None
 
     from types import SimpleNamespace
-    import manimlib.scene.scene as scene_module
+    import datacut.scene.scene as scene_module
 
     fake_audio = SimpleNamespace(can_advance_scene=lambda *a: True, sync=lambda *a: None)
     with patch("sys.platform", "emscripten"), patch.object(scene_module, "browser_audio", fake_audio, create=True):

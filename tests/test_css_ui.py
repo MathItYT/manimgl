@@ -8,16 +8,16 @@ if not any(a in sys.argv for a in ("-w", "--write_file")):
 import numpy as np
 import pytest
 
-import manimlib  # noqa: F401  (configures manimlib before the imports below)
-from manimlib import Circle, HStack, Scene, Square, Tex, Text, VStack, VGroup
-from manimlib.css import (
+import datacut  # noqa: F401  (configures datacut before the imports below)
+from datacut import Circle, HStack, Scene, Square, Tex, Text, VStack, VGroup
+from datacut.css import (
     add_class, apply_css, get_computed_style, remove_class, set_classes, set_state,
     text_animate, text_glyphs, text_units, transition_class, ui_animate,
 )
-from manimlib.css.easing import parse_easing
-from manimlib.css.gradients import parse_css_color_strict
-from manimlib.css.values import interpolate_css_value
-from manimlib.layout import Avatar, Badge, Button, ProgressBar, Toast, Toggle
+from datacut.css.easing import parse_easing
+from datacut.css.gradients import parse_css_color_strict
+from datacut.css.values import interpolate_css_value
+from datacut.layout import Avatar, Badge, Button, ProgressBar, Toast, Toggle
 
 
 def test_easings():
@@ -139,13 +139,13 @@ def test_set_classes_replaces():
     sq = Square()
     add_class(sq, "a b")
     set_classes(sq, "c")
-    from manimlib.css import get_css_classes
+    from datacut.css import get_css_classes
     assert get_css_classes(sq) == ["c"]
 
 
 # ---------------------------------------------------------------- the editor's side
 
-SRC = '''from manimlib import *
+SRC = '''from datacut import *
 
 CSS = """
 .card { padding: 10px; }
@@ -162,14 +162,14 @@ class S(Scene):
 
 
 def _op(op, src=SRC):
-    from manimlib.utils.visual_editor import apply_visual_operation
+    from datacut.utils.visual_editor import apply_visual_operation
     res = apply_visual_operation(src, op)
     assert res["ok"], res
     return res["source"]
 
 
 def test_css_text_editing():
-    from manimlib.utils.visual_css import css_set_declaration, css_set_keyframes
+    from datacut.utils.visual_css import css_set_declaration, css_set_keyframes
     css = ".card { padding: 10px;\n  gap: 4px; }\n.x{color:red}"
     assert "gap: 8px" in css_set_declaration(css, ".card", "gap", "8px")
     assert "color" not in css_set_declaration(css, ".x", "color", None)
@@ -196,7 +196,7 @@ def test_css_operations_write_code():
 
 
 def test_live_inspect_and_preview():
-    from manimlib.utils.visual_css import inspect_css, preview_css
+    from datacut.utils.visual_css import inspect_css, preview_css
     scene = Scene()
     a = VStack(Square(), css_class="card")
     row = HStack(a, Square())
@@ -221,7 +221,7 @@ def test_live_inspect_and_preview():
 
 
 def test_text_units_read_the_source():
-    from manimlib import MarkupText, TexText
+    from datacut import MarkupText, TexText
     m = MarkupText("<b>Bold</b> and <i>italic</i> words")
     assert [len(u) for u in text_units(m, "word")] == [4, 3, 6, 5]
     t = TexText(r"Hello brave \\ new world")
@@ -266,7 +266,7 @@ def test_words_transform_around_their_center(make):
 
 def test_browser_font_rebuild_is_async(monkeypatch):
     import asyncio
-    from manimlib.css import engine
+    from datacut.css import engine
     built = []
 
     class Slow(Text):

@@ -1,7 +1,7 @@
 // Dedicated file-system projects for every documentation example.
 // Every example has a unique reserved ID ("example:...") so it can be added
 // as a project in the editor without duplication (prompting before overwrite).
-// All Python code is 100% pure native ManimGL.
+// All Python code is 100% pure native DataCut.
 
 const SAMPLE_PNG_B64 =
   "iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAnUlEQVR42u3UsQmAMABE0dNkGGdy/zVMLKwUFWvz0qQQgjw+Ny1r7yVbSrbUtNNd0lIv9/H97dvTG+/v3r/x5d3r/f3falpq5gx9AAAYHqAoAAAAG6AAAAAAGEEFAABgAxQAAAAAI6gAAABsgAIAAABgBBUAAIANUAAAAACMoAIAALABCgAAAIARVAAAADZAAQAAADCCCgAAwAb84exaOENB0SUspwAAAABJRU5ErkJggg==";
@@ -35,12 +35,12 @@ f 4//5 1//5 5//5
 export const DOCS_EXAMPLES = {
   "example:intro-hello-manim": {
     id: "example:intro-hello-manim",
-    title: "Example: Hello ManimGL",
+    title: "Example: Hello DataCut",
     activeFile: "main.py",
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 class HelloManim(Scene):
     def construct(self):
@@ -65,12 +65,12 @@ class HelloManim(Scene):
     files: [
       {
         path: "main.py",
-        content: `import manimlib as ml
+        content: `import datacut as ml
 
 class QualifiedImportsScene(ml.Scene):
     def construct(self):
         formula = ml.Typst("a^2 + b^2 = c^2").scale(1.4)
-        subtitle = ml.Text("Using import manimlib as ml", font_size=28)
+        subtitle = ml.Text("Using import datacut as ml", font_size=28)
         subtitle.next_to(formula, ml.DOWN, buff=0.5)
 
         self.play(ml.Write(formula))
@@ -89,7 +89,7 @@ class QualifiedImportsScene(ml.Scene):
       { path: "utils", kind: "dir" },
       {
         path: "utils/cards.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 def make_card(title: str, formula: str, color=BLUE) -> VGroup:
     backdrop = RoundedRectangle(width=4.6, height=2.2, corner_radius=0.2)
@@ -107,7 +107,7 @@ def make_card(title: str, formula: str, color=BLUE) -> VGroup:
       },
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 from utils.cards import make_card
 
 class ModularProject(Scene):
@@ -130,7 +130,7 @@ class ModularProject(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 class CircleScene(Scene):
     def construct(self):
@@ -159,7 +159,7 @@ class StarScene(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 class GeometryAndLayout(Scene):
     def construct(self):
@@ -193,7 +193,7 @@ class GeometryAndLayout(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 class BooleanOperations(Scene):
     def construct(self):
@@ -230,12 +230,12 @@ class BooleanOperations(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 class ModernTypography(Scene):
     def construct(self):
         title = Text(
-            "ManimGL supports Text, MarkupText and Typst",
+            "DataCut supports Text, MarkupText and Typst",
             font_size=34,
             t2c={"Text": BLUE, "MarkupText": GREEN, "Typst": YELLOW},
         ).to_edge(UP)
@@ -268,7 +268,7 @@ class ModernTypography(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 class MatricesAndNumbers(Scene):
     def construct(self):
@@ -294,7 +294,7 @@ class MatricesAndNumbers(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 class GraphWithArea(Scene):
     def construct(self):
@@ -329,7 +329,7 @@ class GraphWithArea(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 class VectorFieldDemo(Scene):
     def construct(self):
@@ -359,7 +359,7 @@ class VectorFieldDemo(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 class AnimationComposition(Scene):
     def construct(self):
@@ -397,7 +397,7 @@ class AnimationComposition(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 class ReactiveEpicycle(Scene):
     def construct(self):
@@ -439,7 +439,7 @@ class ReactiveEpicycle(Scene):
       { path: "assets/gradient.png", base64: SAMPLE_PNG_B64 },
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 class ImageAndSVG(Scene):
     def construct(self):
@@ -464,7 +464,7 @@ class ImageAndSVG(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 class InnerScene(Scene):
     def construct(self):
@@ -493,7 +493,7 @@ class ContainerScene(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 
 class Orbit(Scene):
@@ -531,7 +531,7 @@ class Dashboard(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 class VFXEffects(Scene):
     def construct(self):
@@ -560,7 +560,7 @@ class VFXEffects(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 class MaskAndCustomVFX(Scene):
     def construct(self):
@@ -590,7 +590,7 @@ class MaskAndCustomVFX(Scene):
       { path: "assets/pyramid.obj", content: SAMPLE_OBJ },
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 class PBRModel3D(Scene):
     def construct(self):
@@ -621,7 +621,7 @@ class PBRModel3D(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 class Surface3D(Scene):
     def construct(self):
@@ -651,7 +651,7 @@ class Surface3D(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 class CinematographyDemo(Scene):
     def construct(self):
@@ -696,7 +696,7 @@ class CinematographyDemo(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 class AudioProcedural(Scene):
     def construct(self):
@@ -731,7 +731,7 @@ class AudioProcedural(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 class InteractiveDemo(Scene):
     def construct(self):
@@ -768,7 +768,7 @@ class InteractiveDemo(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 class TimelineChapters(Scene):
     def construct(self):
@@ -792,7 +792,7 @@ class TimelineChapters(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 class BackgroundTasks(Scene):
     def construct(self):
@@ -832,7 +832,7 @@ class BackgroundTasks(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 class ScheduledPulse(SceneTask):
     """Custom task that pulses a mobject at fixed clock intervals."""
@@ -886,7 +886,7 @@ class CustomTask(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 
 class SpringPhysicsDemo(Scene):
@@ -926,7 +926,7 @@ class SpringPhysicsDemo(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 CSS = """
 :root { --accent: #6366f1; --card: #1e293b; }
@@ -971,7 +971,7 @@ class CSSTransitions(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 CSS = """
 @keyframes rise {
@@ -1016,7 +1016,7 @@ class KeyframesAndPresets(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 
 class TextAnimators(Scene):
@@ -1050,7 +1050,7 @@ class TextAnimators(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 
 class Components(Scene):
@@ -1080,13 +1080,13 @@ class Components(Scene):
   },
   "example:reactive-layouts-css": {
     id: "example:reactive-layouts-css",
-    title: "Reactive Layouts & Manim CSS",
+    title: "Reactive Layouts & DataCut CSS",
     activeFile: "main.py",
-    description: "Declarative HStack/VStack/Card layouts driven by reactive State signals and styled with W3C Manim CSS.",
+    description: "Declarative HStack/VStack/Card layouts driven by reactive State signals and styled with W3C DataCut CSS.",
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 
 CSS = """
@@ -1114,7 +1114,7 @@ class ReactiveCSSLayoutDemo(Scene):
         gap = State(0.25)
         pills = [
             Box(Text(label, font_size=24, color=WHITE), css_class="pill")
-            for label in ("Reactive", "Flexbox", "Manim CSS")
+            for label in ("Reactive", "Flexbox", "DataCut CSS")
         ]
         row = HStack(*pills, gap=gap)
         header = Text("Declarative Reactive Layout", font_size=34, color=WHITE)
@@ -1136,7 +1136,7 @@ class ReactiveCSSLayoutDemo(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 
 class CinematicShaderFillDemo(Scene):
@@ -1161,13 +1161,13 @@ class CinematicShaderFillDemo(Scene):
     id: "example:visual-mode-editor-aware",
     title: "Example: An editor-aware project class",
     activeFile: "main.py",
-    description: "A Badge whose parameters, method and thumbnail Visual Mode shows like ManimGL's own: open it in Visual Mode and select a badge.",
+    description: "A Badge whose parameters, method and thumbnail Visual Mode shows like DataCut's own: open it in Visual Mode and select a badge.",
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
-from manimlib.typing import Annotated, Bounds, Example, Label, ManimColor, OneOf, PlainText, Range
-from manimlib.typing import editor_method
+        content: `from datacut import *
+from datacut.typing import Annotated, Bounds, Example, Label, ManimColor, OneOf, PlainText, Range
+from datacut.typing import editor_method
 
 
 class Badge(VGroup):
@@ -1223,7 +1223,7 @@ class BadgeScene(Scene):
     files: [
       {
         path: "main.py",
-        content: `from manimlib import *
+        content: `from datacut import *
 
 
 def snappy_ease(t):

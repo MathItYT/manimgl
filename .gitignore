@@ -17,7 +17,7 @@ uv.lock
 build/
 develop-eggs/
 dist/
-manimlib.egg-info/
+datacut.egg-info/
 
 downloads/
 eggs/
@@ -80,7 +80,6 @@ instance/
 .scrapy
 
 # Sphinx documentation
-docs/_build/
 doc/_build/
 
 # PyBuilder
@@ -186,7 +185,7 @@ pango-cairo-wasm/
 llm_course/
 scratch/
 loquendo/
-manimgl_generative/
+datacut_generative/
 ai_cache.json
 ai_video_cache.json
 loquendo.py
@@ -202,3 +201,5 @@ live_stream.py
 !editor/fonts/fonts.json
 !editor/browser_wasm/dist/wheels/wheels.json
 *.glb
+!logo/*.png
+!editor/img/*.png

@@ -1,5 +1,5 @@
 """
-Tests for real-time window audio mixing (manimlib/utils/window_audio.py) and its
+Tests for real-time window audio mixing (datacut/utils/window_audio.py) and its
 integration with Scene.add_sound / SoundClip / Timeline.
 
 Verifies that:
@@ -17,9 +17,9 @@ import pytest
 pydub = pytest.importorskip("pydub")
 from pydub.generators import Sine
 
-from manimlib.scene.scene import Scene
-from manimlib.scene.sound import Sound
-from manimlib.utils.window_audio import SAMPLE_RATE, WindowAudioMixer
+from datacut.scene.scene import Scene
+from datacut.scene.sound import Sound
+from datacut.utils.window_audio import SAMPLE_RATE, WindowAudioMixer
 
 
 class FakeClockScene:
@@ -70,7 +70,7 @@ class FakeClockScene:
 def window_scene(tmp_path, monkeypatch):
     scene = FakeClockScene(tmp_path)
     monkeypatch.setattr(
-        "manimlib.scene.scene.get_full_sound_file_path",
+        "datacut.scene.scene.get_full_sound_file_path",
         lambda f: scene._files.get(f, f),
     )
     yield scene
@@ -242,7 +242,7 @@ def test_winmm_output_lifecycle():
     import sys
     if sys.platform != "win32":
         pytest.skip("Windows-only test")
-    from manimlib.utils.window_audio import _WinMMOutput
+    from datacut.utils.window_audio import _WinMMOutput
     out = _WinMMOutput()
     if out.open():
         silence = bytes(out.block_bytes)
@@ -281,7 +281,7 @@ class _FakeHTMLAudio:
 
 
 def _make_browser_audio(monkeypatch, durations: dict[str, float]):
-    import manimlib.utils.browser_audio as ba_mod
+    import datacut.utils.browser_audio as ba_mod
     created: list[_FakeHTMLAudio] = []
 
     class FakeDocument:
@@ -312,7 +312,7 @@ def _make_browser_audio(monkeypatch, durations: dict[str, float]):
 
 
 def test_browser_audio_multiple_overlapping_same_file(monkeypatch):
-    from manimlib.scene.sound_clip import SoundClip
+    from datacut.scene.sound_clip import SoundClip
     ba, _ = _make_browser_audio(monkeypatch, {"hit.wav": 2.0})
     page = type("Page", (), {"time": 0.0, "get_time": lambda self: self.time})()
 
@@ -331,7 +331,7 @@ def test_browser_audio_multiple_overlapping_same_file(monkeypatch):
 
 
 def test_browser_audio_gain_fades_duck_stop_and_bg(monkeypatch):
-    from manimlib.scene.sound_clip import SoundClip
+    from datacut.scene.sound_clip import SoundClip
     ba, _ = _make_browser_audio(monkeypatch, {"music.mp3": 6.0, "voice.wav": 1.0, "sfx.wav": 1.0})
     page = type("Page", (), {"time": 0.0, "get_time": lambda self: self.time})()
 
@@ -375,7 +375,7 @@ def test_browser_audio_gain_fades_duck_stop_and_bg(monkeypatch):
 
 
 def test_browser_audio_loop_count_and_infinite(monkeypatch):
-    from manimlib.scene.sound_clip import SoundClip
+    from datacut.scene.sound_clip import SoundClip
     ba, _ = _make_browser_audio(monkeypatch, {"ding.wav": 0.5})
     page = type("Page", (), {"time": 0.0, "get_time": lambda self: self.time})()
 
@@ -442,7 +442,7 @@ def test_sync_clock_does_not_reset_output_on_window_lag(window_scene):
 
 
 def test_browser_audio_never_pauses_or_rewinds_on_lag(monkeypatch):
-    from manimlib.scene.sound_clip import SoundClip
+    from datacut.scene.sound_clip import SoundClip
     ba, _ = _make_browser_audio(monkeypatch, {"track.wav": 10.0})
     page = type("Page", (), {"time": 0.0, "get_time": lambda self: self.time})()
 

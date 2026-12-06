@@ -1,6 +1,6 @@
 # Browser WASM backends
 
-The Pyodide build uses browser-native/WASM replacements for native-only ManimGL dependencies:
+The Pyodide build uses browser-native/WASM replacements for native-only DataCut dependencies:
 
 - typst-wasm for Typst SVG compilation.
 - pathkit-wasm for boolean path operations.
@@ -33,7 +33,7 @@ Emscripten provides `emconfigure`, `emcmake` and `emmake` for configuring/buildi
 
 ### 2. Build PangoCairo locally
 
-The ManimGL script can clone the PangoCairo source automatically:
+The DataCut script can clone the PangoCairo source automatically:
 
     ./editor/browser_wasm/build_pango_wasm.sh
 
@@ -90,7 +90,7 @@ which calls `build_async()`. That executes `construct()`, and accepts an async `
 
 ## Monaco Manim editor
 
-The branch also contains `editor/index.html`, a browser editor backed by Monaco and Pyodide. It accepts native synchronous ManimGL scene code and transforms it to the asynchronous browser API before executing it. Start the development server with:
+The branch also contains `editor/index.html`, a browser editor backed by Monaco and Pyodide. It accepts native synchronous DataCut scene code and transforms it to the asynchronous browser API before executing it. Start the development server with:
 
     python editor/serve.py
 

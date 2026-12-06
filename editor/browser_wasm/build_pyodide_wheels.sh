@@ -26,11 +26,14 @@ import secrets
 print(secrets.randbelow(10**18))
 PY
 )"
-MANIM_VERSION="1.7.2.dev${BUILD_ID}"
+# The release in setup.cfg, as a dev build of it
+BASE_VERSION="$(sed -n -E 's/^version = ([0-9.]+).*/\1/p' "$ROOT/setup.cfg")"
+[[ -n "$BASE_VERSION" ]] || die "no version in setup.cfg"
+DATACUT_VERSION="${BASE_VERSION}.dev${BUILD_ID}"
 WGPU_VERSION="0.32.0.dev${BUILD_ID}"
 
 echo "==> Browser build id: $BUILD_ID"
-echo "    ManimGL version: $MANIM_VERSION"
+echo "    DataCut version: $DATACUT_VERSION"
 echo "    wgpu version:    $WGPU_VERSION"
 
 
@@ -64,18 +67,18 @@ if actual != expected:
 PY
 }
 
-echo "==> Building ManimGL wheel"
-rm -rf -- "$ROOT/build" "$ROOT/manimgl.egg-info" "$ROOT/src/manimgl.egg-info"
-find "$OUT" -maxdepth 1 -type f -name "manimgl-*.whl" -delete
+echo "==> Building DataCut wheel"
+rm -rf -- "$ROOT/build" "$ROOT/datacut.egg-info" "$ROOT/src/datacut.egg-info"
+find "$OUT" -maxdepth 1 -type f -name "datacut-*.whl" -delete
 SETUP_CFG_BACKUP="$CACHE/setup.cfg.pyodide-wheel-backup"
 cp "$ROOT/setup.cfg" "$SETUP_CFG_BACKUP"
 trap 'cp "$SETUP_CFG_BACKUP" "$ROOT/setup.cfg"; rm -f "$SETUP_CFG_BACKUP"' EXIT
-sed -i -E "s/^version = .*/version = $MANIM_VERSION/" "$ROOT/setup.cfg"
+sed -i -E "s/^version = .*/version = $DATACUT_VERSION/" "$ROOT/setup.cfg"
 python -m pip wheel "$ROOT" --no-deps --no-cache-dir --no-build-isolation --wheel-dir "$OUT"
 
-MANIM_WHEEL="$(find "$OUT" -maxdepth 1 -type f -name 'manimgl-*.whl' -print -quit)"
-[[ -n "$MANIM_WHEEL" ]] || die "ManimGL wheel was not produced"
-verify_wheel_version "$MANIM_WHEEL" "$MANIM_VERSION"
+DATACUT_WHEEL="$(find "$OUT" -maxdepth 1 -type f -name 'datacut-*.whl' -print -quit)"
+[[ -n "$DATACUT_WHEEL" ]] || die "DataCut wheel was not produced"
+verify_wheel_version "$DATACUT_WHEEL" "$DATACUT_VERSION"
 
 echo "==> Preparing wgpu-py checkout"
 if [[ ! -d "$WGPU_DIR/.git" ]]; then
@@ -105,34 +108,34 @@ WGPU_WHEEL="$(find "$OUT" -maxdepth 1 -type f -name 'wgpu-*.whl' -print -quit)"
 verify_wheel_version "$WGPU_WHEEL" "$WGPU_VERSION"
 
 echo "==> Building the native helpers wheel"
-# manimlib's SVG parsing and per-frame geometry, in Rust (native/), which manimlib needs: built
+# datacut's SVG parsing and per-frame geometry, in Rust (native/), which datacut needs: built
 # here where pyodide-build is installed (see native/build_pyodide.sh), and otherwise taken
 # from native/dist as last built there
-find "$OUT" -maxdepth 1 -type f -name "manimlib_native-*.whl" -delete
+find "$OUT" -maxdepth 1 -type f -name "datacut_native-*.whl" -delete
 if command -v pyodide >/dev/null 2>&1; then
     NATIVE_VERSION="0.1.0.dev${BUILD_ID}" bash "$ROOT/native/build_pyodide.sh"
 fi
-NATIVE_SRC="$(ls -t "$ROOT"/native/dist/manimlib_native-*wasm32.whl 2>/dev/null | head -1 || true)"
-[[ -n "$NATIVE_SRC" ]] || die "no manimlib_native wheel for Pyodide: install pyodide-build (see native/build_pyodide.sh)"
+NATIVE_SRC="$(ls -t "$ROOT"/native/dist/datacut_native-*wasm32.whl 2>/dev/null | head -1 || true)"
+[[ -n "$NATIVE_SRC" ]] || die "no datacut_native wheel for Pyodide: install pyodide-build (see native/build_pyodide.sh)"
 cp "$NATIVE_SRC" "$OUT/"
 NATIVE_ENTRY=",
   \"native\": \"$(basename "$NATIVE_SRC")\""
 echo "    using $(basename "$NATIVE_SRC")"
 
 echo "==> Writing wheel manifest"
-MANIM_NAME="$(basename "$MANIM_WHEEL")"
+DATACUT_NAME="$(basename "$DATACUT_WHEEL")"
 WGPU_NAME="$(basename "$WGPU_WHEEL")"
 
 cat > "$OUT/wheels.json" <<EOF
 {
-  "manimgl": "$MANIM_NAME",
+  "datacut": "$DATACUT_NAME",
   "wgpu": "$WGPU_NAME"$NATIVE_ENTRY
 }
 EOF
 
 echo
 echo "Wheels ready:"
-echo "  $MANIM_NAME"
+echo "  $DATACUT_NAME"
 echo "  $WGPU_NAME"
 echo "  $(basename "$NATIVE_SRC")"
 echo "  wheels.json"

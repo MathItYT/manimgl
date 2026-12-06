@@ -1,5 +1,5 @@
 """
-What is done in a scene's window, recorded and played back, see manimlib/scene/recording.py. With
+What is done in a scene's window, recorded and played back, see datacut/scene/recording.py. With
 no window, input is made by hand, between the recorder's before_input and after_input, as the
 window does for every event, see Window._dispatch_scene_event.
 """
@@ -10,12 +10,12 @@ import json
 import numpy as np
 import pytest
 
-from manimlib.config import manim_config
-from manimlib.constants import RIGHT, UP
-from manimlib.event_keys import Keys, Mods
-from manimlib.mobject.geometry import Circle, Dot, Square
-from manimlib.scene.recording import FRAME, Recording, RecordingTrack, frame_state
-from manimlib.scene.scene import Scene
+from datacut.config import manim_config
+from datacut.constants import RIGHT, UP
+from datacut.event_keys import Keys, Mods
+from datacut.mobject.geometry import Circle, Dot, Square
+from datacut.scene.recording import FRAME, Recording, RecordingTrack, frame_state
+from datacut.scene.scene import Scene
 
 FPS = 10
 
@@ -257,7 +257,7 @@ def test_a_movie_always_plays_them(scene_file):
 # Recordings as code
 
 def test_a_recording_becomes_code_which_moves_as_it_did(scene_file):
-    from manimlib.camera.cinematography import CameraPath, KeyframePath
+    from datacut.camera.cinematography import CameraPath, KeyframePath
     scene = make_scene()
     dot = Dot()
     scene.add(dot)

@@ -1,13 +1,13 @@
-// Inspector cards built from manimlib's own code for the Visual Mode right dock.
+// Inspector cards built from datacut's own code for the Visual Mode right dock.
 //
-// Nothing here lists a class's parameters: manimlib.utils.editor_signatures reads them from
-// signatures and manimlib.typing annotations (project classes included, read from their
+// Nothing here lists a class's parameters: datacut.utils.editor_signatures reads them from
+// signatures and datacut.typing annotations (project classes included, read from their
 // source), and this module turns each spec into a widget. Edits preview live on the canvas
 // (the Python side swaps a rebuilt mobject in and keeps the original aside), apply as code,
 // or revert to what was there. Text that does not compile is never shown: the preview fails
 // and the canvas keeps the mobject as it was.
 
-const PY_LIVE = "from manimlib.scene.timeline import active_timeline\n_tl = active_timeline()\n";
+const PY_LIVE = "from datacut.scene.timeline import active_timeline\n_tl = active_timeline()\n";
 const RESET = null; // a draft value meaning "back to the default": the keyword is dropped
 
 function esc(str) {
@@ -202,7 +202,7 @@ export function createParamInspector(ctx) {
     if (!py) return null;
     describeCache.set(key, "pending");
     py.runPythonAsync(
-      "import json\nfrom manimlib.utils.visual_editor import describe_visual_class_json\n" +
+      "import json\nfrom datacut.utils.visual_editor import describe_visual_class_json\n" +
       `describe_visual_class_json(json.loads(${pyStr(className)}), json.loads(${pyStr(receiverClass)}), ${entry ? pyStr(entry) : "None"})`
     ).then(raw => {
       describeCache.set(key, JSON.parse(String(raw)));
@@ -330,7 +330,7 @@ export function createParamInspector(ctx) {
     if (!livePreviewed) return Promise.resolve();
     livePreviewed = mobRef !== null && livePreviewed;
     return runLive(
-      "from manimlib.utils.visual_editor import revert_live_previews\nimport json\n" +
+      "from datacut.utils.visual_editor import revert_live_previews\nimport json\n" +
       `json.dumps({"ok": revert_live_previews(_tl.scene, json.loads(${pyStr(mobRef)}))}) if _tl is not None else None`
     ).then(() => ctx.redrawOverlay?.());
   }
@@ -339,7 +339,7 @@ export function createParamInspector(ctx) {
     livePreviewed = false;
     const py = getPyodide();
     if (!py) return;
-    py.runPythonAsync("from manimlib.utils.visual_editor import forget_live_previews\nforget_live_previews()").catch(() => {});
+    py.runPythonAsync("from datacut.utils.visual_editor import forget_live_previews\nforget_live_previews()").catch(() => {});
   }
 
   // A live preview of obj built with other args/kwargs, from the canvas (the pen's anchors...)
@@ -353,7 +353,7 @@ export function createParamInspector(ctx) {
     };
     schedulePreview({
       run: () => runLive(
-        "from manimlib.utils.visual_editor import preview_live_object_params_json\n" +
+        "from datacut.utils.visual_editor import preview_live_object_params_json\n" +
         `(await preview_live_object_params_json(_tl.scene, ${pyStr(payload)})) if _tl is not None else None`
       ),
     }, 40);
@@ -776,7 +776,7 @@ export function createParamInspector(ctx) {
       setStatusEl("", "Previewing…");
       schedulePreview({
         run: () => runLive(
-          "from manimlib.utils.visual_editor import preview_live_object_params_json\n" +
+          "from datacut.utils.visual_editor import preview_live_object_params_json\n" +
           `(await preview_live_object_params_json(_tl.scene, ${pyStr(payload)})) if _tl is not None else None`
         ),
         done: res => {
@@ -969,7 +969,7 @@ export function createParamInspector(ctx) {
       const payload = { mob_ref: live, method: m.name, args, kwargs, refs: liveRefs() };
       schedulePreview({
         run: () => runLive(
-          "from manimlib.utils.visual_editor import preview_live_object_method_json\n" +
+          "from datacut.utils.visual_editor import preview_live_object_method_json\n" +
           `preview_live_object_method_json(_tl.scene, ${pyStr(payload)}) if _tl is not None else None`
         ),
         done: res => {
@@ -1095,7 +1095,7 @@ export function createParamInspector(ctx) {
       const payload = { target_ref: ref, preset, kwargs: kwargsNow(), refs: liveRefs() };
       schedulePreview({
         run: () => runLive(
-          "from manimlib.utils.visual_editor import preview_live_vfx_params_json\n" +
+          "from datacut.utils.visual_editor import preview_live_vfx_params_json\n" +
           `preview_live_vfx_params_json(_tl.scene, ${pyStr(payload)}) if _tl is not None else None`
         ),
         done: res => {
@@ -1145,7 +1145,7 @@ export function createParamInspector(ctx) {
     const payload = { mob_ref: live, method, args, kwargs: {}, refs: liveRefs() };
     schedulePreview({
       run: () => runLive(
-        "from manimlib.utils.visual_editor import preview_live_object_method_json\n" +
+        "from datacut.utils.visual_editor import preview_live_object_method_json\n" +
         `preview_live_object_method_json(_tl.scene, ${pyStr(payload)}) if _tl is not None else None`
       ),
       done: res => {

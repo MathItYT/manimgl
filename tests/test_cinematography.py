@@ -1,17 +1,17 @@
 """
-The camera moved as a film camera is, see manimlib/camera/cinematography.py
+The camera moved as a film camera is, see datacut/camera/cinematography.py
 """
 from __future__ import annotations
 
 import numpy as np
 import pytest
 
-from manimlib.camera.cinematography import (
+from datacut.camera.cinematography import (
     CameraPath, KeyframePath, euler_to_quat, quat_to_euler,
 )
-from manimlib.constants import RIGHT, UP
-from manimlib.mobject.geometry import Dot
-from manimlib.scene.scene import Scene, ThreeDScene
+from datacut.constants import RIGHT, UP
+from datacut.mobject.geometry import Dot
+from datacut.scene.scene import Scene, ThreeDScene
 
 FPS = 10
 
@@ -120,8 +120,8 @@ def test_keyframe_path_for_any_mobject():
 
 
 def test_depth_of_field_draws():
-    from manimlib.camera.cinematography import DepthOfField
-    from manimlib.mobject.geometry import Square
+    from datacut.camera.cinematography import DepthOfField
+    from datacut.mobject.geometry import Square
     scene = make_scene(ThreeDScene)
     near = Square().set_fill("#FF0000", 1).shift(3 * UP)
     scene.add(near)
@@ -135,8 +135,8 @@ def test_depth_of_field_draws():
 
 
 def test_depth_of_field_smooths_focused_silhouette_without_background_bleed():
-    from manimlib.camera.cinematography import DepthOfField
-    from manimlib.mobject.three_dimensions import Sphere
+    from datacut.camera.cinematography import DepthOfField
+    from datacut.mobject.three_dimensions import Sphere
     scene = ThreeDScene(
         window=None,
         camera_config={"resolution": (320, 180), "fps": FPS},

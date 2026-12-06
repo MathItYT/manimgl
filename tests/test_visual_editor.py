@@ -1,10 +1,10 @@
-"""Tests for the lossless AST-backed Visual Editor bridge (manimlib/utils/visual_editor.py)."""
+"""Tests for the lossless AST-backed Visual Editor bridge (datacut/utils/visual_editor.py)."""
 from __future__ import annotations
 
 import ast
 import pytest
 
-from manimlib.utils.visual_editor import (
+from datacut.utils.visual_editor import (
     apply_visual_operation,
     discover_custom_classes,
     get_visual_catalog,
@@ -14,7 +14,7 @@ from manimlib.utils.visual_editor import (
 
 
 PANDAS_SCENE = '''import pandas as pd
-from manimlib import *
+from datacut import *
 
 # Custom helper outside Scene
 def load_sales_table():
@@ -233,7 +233,7 @@ def test_drag_drop_position_and_timeline_clip_resize():
 
 
 def test_continuous_play_background_and_schedule_timeline():
-    scene = '''from manimlib import *
+    scene = '''from datacut import *
 
 class TimedScene(InteractiveScene):
     def construct(self):
@@ -302,7 +302,7 @@ class TimedScene(InteractiveScene):
 
 
 def test_destroy_object_cascades_to_animations_vfx_tasks_and_prunes_multi_play():
-    scene = '''from manimlib import *
+    scene = '''from datacut import *
 
 class CascadeScene(InteractiveScene):
     def construct(self):
@@ -338,7 +338,7 @@ class CascadeScene(InteractiveScene):
 
 
 def test_background_tasks_timing_with_at_vars_and_task_wait():
-    scene = '''from manimlib import *
+    scene = '''from datacut import *
 
 class BackgroundTasks(Scene):
     def construct(self):
@@ -389,9 +389,9 @@ class BackgroundTasks(Scene):
 
 def test_live_layout_projection_handles_rotated_and_zoomed_frame():
     from types import SimpleNamespace
-    from manimlib.camera.camera_frame import CameraFrame
-    from manimlib.mobject.geometry import RegularPolygon
-    from manimlib.constants import LEFT
+    from datacut.camera.camera_frame import CameraFrame
+    from datacut.mobject.geometry import RegularPolygon
+    from datacut.constants import LEFT
 
     frame = CameraFrame()
     gear = RegularPolygon(8, radius=1.3).to_edge(LEFT, buff=1.3)
@@ -415,7 +415,7 @@ def test_live_layout_projection_handles_rotated_and_zoomed_frame():
 
 def test_discover_custom_classes_across_modules_and_auto_import():
     sources = {
-        "components/cards.py": '''from manimlib import *
+        "components/cards.py": '''from datacut import *
 
 class BaseCard(VGroup):
     def __init__(self, label="Card", radius=0.2):
@@ -435,7 +435,7 @@ class NeonAura(CustomVFX):
 class PulseTask(SceneTask):
     pass
 ''',
-        "main.py": '''from manimlib import *
+        "main.py": '''from datacut import *
 
 class MyScene(InteractiveScene):
     def construct(self):
@@ -516,7 +516,7 @@ def test_set_object_scale_updates_in_place():
 
 
 def test_set_object_position_replaces_to_edge_and_next_to():
-    scene = '''from manimlib import *
+    scene = '''from datacut import *
 
 class LayoutScene(InteractiveScene):
     def construct(self):
@@ -670,7 +670,7 @@ def test_animation_mobject_compatibility_fallbacks_and_guards():
     assert "VMobject" in r3["error"]
 
     # Custom animation inheriting from Write or annotating mobject: Mesh3D
-    custom_src = '''from manimlib import *
+    custom_src = '''from datacut import *
 
 class Planet(Sphere):
     pass
@@ -727,7 +727,7 @@ class CustomCompatScene(InteractiveScene):
 
 
 def test_validate_text_mobject_async_detects_markup_errors():
-    from manimlib.utils.visual_editor import validate_text_mobject_async
+    from datacut.utils.visual_editor import validate_text_mobject_async
 
     def _run_sync(coro):
         try:
@@ -749,9 +749,9 @@ def test_validate_text_mobject_async_detects_markup_errors():
 
 def test_submobjects_transform_typst_morph_keyframes_and_spline_rate_func():
     from types import SimpleNamespace
-    from manimlib.camera.camera_frame import CameraFrame
-    from manimlib.mobject.geometry import Circle, Square
-    from manimlib.mobject.types.vectorized_mobject import VGroup
+    from datacut.camera.camera_frame import CameraFrame
+    from datacut.mobject.geometry import Circle, Square
+    from datacut.mobject.types.vectorized_mobject import VGroup
 
     # 1. inspect_live_scene_layout includes nested submobjects with sub_path
     grp = VGroup(Circle(), Square())
@@ -764,7 +764,7 @@ def test_submobjects_transform_typst_morph_keyframes_and_spline_rate_func():
     assert subs[1]["sub_path"] == [1]
 
     # 2. Submobject target (`eq1[2]`) position + scale works without breaking def_end clamp
-    eq_scene = '''from manimlib import *
+    eq_scene = '''from datacut import *
 
 class EqScene(InteractiveScene):
     def construct(self):
@@ -847,7 +847,7 @@ class EqScene(InteractiveScene):
 
 
 def test_retime_declarations_and_add_play_clips():
-    scene = '''from manimlib import *
+    scene = '''from datacut import *
 
 class RetimeDeclScene(InteractiveScene):
     def construct(self):
@@ -907,7 +907,7 @@ class RetimeDeclScene(InteractiveScene):
     assert t_step_after["start_time"] == pytest.approx(1.5)
 
     # 4. Drag a declaration EARLIER across a blocking self.play (from t=1.0s to t=0.3s)
-    scene_hoist = '''from manimlib import *
+    scene_hoist = '''from datacut import *
 
 class HoistScene(InteractiveScene):
     def construct(self):
@@ -933,7 +933,7 @@ class HoistScene(InteractiveScene):
     assert dot_after["start_time"] == pytest.approx(0.3)
 
     # 5. Typst -> Typst morph at t=0.0 MUST insert AFTER both `eq1` and `eq2` declarations & setup!
-    scene_morph0 = '''from manimlib import *
+    scene_morph0 = '''from datacut import *
 
 class MorphAtZero(InteractiveScene):
     def construct(self):
@@ -992,7 +992,7 @@ class MorphAtZero(InteractiveScene):
 
 
 def test_axis_numbers_custom_labels_and_axis_bound_graphs():
-    scene = '''from manimlib import *
+    scene = '''from datacut import *
 
 class PlotScene(InteractiveScene):
     def construct(self):
@@ -1091,7 +1091,7 @@ class PlotScene(InteractiveScene):
     ast.parse(r_sa["source"])
 
     # 5. Multiple axes: switching a graph declared BEFORE `ax2` to `ax2` relocates it safely after `ax2`
-    multi_ax_scene = '''from manimlib import *
+    multi_ax_scene = '''from datacut import *
 
 class MultiAxesScene(InteractiveScene):
     def construct(self):

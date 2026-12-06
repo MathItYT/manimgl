@@ -7,7 +7,7 @@ físicos (color, relieve y rugosidad) hechos aquí mismo, sin archivos.
     self.add(city)
     city.route(...)                      # un camino por sus calles, para un auto
 
-Las texturas se generan una vez y se guardan en ~/.cache/manimgl/ciudad; las mallas se juntan
+Las texturas se generan una vez y se guardan en ~/.cache/datacut/ciudad; las mallas se juntan
 por material, para que la ciudad entera se dibuje en unas pocas decenas de pasadas.
 """
 from __future__ import annotations
@@ -19,11 +19,11 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-from manimlib import *
+from datacut import *
 
 # Cambiar esto rehace todas las texturas guardadas
 TEXTURE_VERSION = 6
-CACHE = Path.home() / ".cache" / "manimgl" / "ciudad"
+CACHE = Path.home() / ".cache" / "datacut" / "ciudad"
 
 
 # Ruido y texturas

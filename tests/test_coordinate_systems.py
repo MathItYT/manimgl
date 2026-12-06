@@ -2,8 +2,8 @@ import unittest
 
 import numpy as np
 
-from manimlib.mobject.coordinate_systems import CoordinateSystem
-from manimlib.utils.simple_functions import binary_search
+from datacut.mobject.coordinate_systems import CoordinateSystem
+from datacut.utils.simple_functions import binary_search
 
 
 class StubCoordinateSystem(CoordinateSystem):

@@ -8,21 +8,21 @@ import pytest
 from PIL import Image
 from pydub import AudioSegment
 
-from manimlib.animation.movement import MoveAlongPath
-from manimlib.animation.numbers import ChangeDecimalToValue, ChangingDecimal
-from manimlib.constants import LEFT, ORIGIN, RIGHT
-from manimlib.event_keys import Mods
-from manimlib.mobject.geometry import Dot, Line
-from manimlib.mobject.numbers import DecimalNumber
-from manimlib.mobject.types.image_mobject import ImageMobject
-from manimlib.mobject.types.shader_mobject import ShaderMobject
-from manimlib.renderer.shader_source import read_shader_file
-from manimlib.scene.interactive_scene import InteractiveScene
-from manimlib.scene.scene import Scene
-from manimlib.scene.scene_file_writer import SceneFileWriter
-from manimlib.utils.color import get_colormap_list
-from manimlib.utils.directories import get_shader_dir
-from manimlib.utils.vfx_presets import VFXAnimation
+from datacut.animation.movement import MoveAlongPath
+from datacut.animation.numbers import ChangeDecimalToValue, ChangingDecimal
+from datacut.constants import LEFT, ORIGIN, RIGHT
+from datacut.event_keys import Mods
+from datacut.mobject.geometry import Dot, Line
+from datacut.mobject.numbers import DecimalNumber
+from datacut.mobject.types.image_mobject import ImageMobject
+from datacut.mobject.types.shader_mobject import ShaderMobject
+from datacut.renderer.shader_source import read_shader_file
+from datacut.scene.interactive_scene import InteractiveScene
+from datacut.scene.scene import Scene
+from datacut.scene.scene_file_writer import SceneFileWriter
+from datacut.utils.color import get_colormap_list
+from datacut.utils.directories import get_shader_dir
+from datacut.utils.vfx_presets import VFXAnimation
 
 
 class _DummyWindow:
@@ -227,7 +227,7 @@ def test_get_colormap_list_works_on_modern_matplotlib():
 
 
 def test_interactive_scene_selection_survives_key_repeat():
-    from manimlib.mobject.mobject import Group
+    from datacut.mobject.mobject import Group
 
     scene = InteractiveScene(window=_DummyWindow(), skip_animations=True)
     scene.get_information_label = lambda: Group()

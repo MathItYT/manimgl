@@ -1,37 +1,89 @@
-name: Upload Python Package
+name: Publish to PyPI
+
+# Publishing a GitHub release tagged vX.Y.Z (matching `version` in setup.cfg) builds DataCut
+# with uv and uploads it to PyPI. Run it by hand to upload to TestPyPI instead.
+#
+# Authentication is PyPI's trusted publishing (no tokens or secrets): on pypi.org (and on
+# test.pypi.org for the manual run), add a publisher for the project "datacut" with owner
+# MathItYT, repository datacut, workflow publish.yml and environment "pypi" (or "testpypi").
 
 on:
   release:
-    types: [created]
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["py37", "py38", "py39", "py310"]
-
     steps:
-    - uses: actions/checkout@v6
+      - name: Checkout
+        uses: actions/checkout@v4
 
-    - name: Set up Python
-      uses: actions/setup-python@v6
-      with:
-        python-version: '3.8'
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
 
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install setuptools wheel twine build
+      - name: Check the tag matches the version
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION="$(uv run --no-project python -c "import configparser; c = configparser.ConfigParser(); c.read('setup.cfg'); print(c['metadata']['version'])")"
+          if [ "${TAG#v}" != "$VERSION" ]; then
+            echo "::error::Release tag $TAG does not match version $VERSION in setup.cfg"
+            exit 1
+          fi
 
-    - name: Build wheels
-      run: python setup.py bdist_wheel --python-tag ${{ matrix.python }}
+      - name: Build sdist and wheel
+        run: uv build
 
-    - name: Upload wheels
-      env:
-        TWINE_USERNAME: ${{ secrets.PYPI_USERNAME }}
-        TWINE_PASSWORD: ${{ secrets.PYPI_PASSWORD }}
-      run: |
-        twine upload dist/*
+      # PyPI refuses packages whose dependencies point at a URL (name @ git+https://...)
+      - name: Check for direct URL dependencies
+        run: |
+          uv run --no-project python - <<'PY'
+          import sys, zipfile, pathlib
+          wheel = next(pathlib.Path("dist").glob("*.whl"))
+          with zipfile.ZipFile(wheel) as zf:
+              meta = next(n for n in zf.namelist() if n.endswith(".dist-info/METADATA"))
+              requires = [l for l in zf.read(meta).decode().splitlines() if l.startswith("Requires-Dist:")]
+          direct = [r for r in requires if " @ " in r.split(";")[0]]
+          for r in direct:
+              print(f"::error::PyPI does not accept direct URL dependencies: {r}")
+          sys.exit(1 if direct else 0)
+          PY
+
+      - name: Upload the distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.event_name == 'release' && 'pypi' || 'testpypi' }}
+      url: ${{ github.event_name == 'release' && 'https://pypi.org/p/datacut' || 'https://test.pypi.org/p/datacut' }}
+    permissions:
+      id-token: write
+    steps:
+      - name: Download the distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Publish to PyPI
+        if: github.event_name == 'release'
+        run: uv publish --trusted-publishing always
+
+      - name: Publish to TestPyPI
+        if: github.event_name != 'release'
+        run: uv publish --trusted-publishing always --publish-url https://test.pypi.org/legacy/

@@ -1,5 +1,5 @@
-//! Native versions of the per-mobject geometry manimlib works out on every frame of an
-//! animation, for VMobjects, see manimlib/mobject/types/vectorized_mobject.py.
+//! Native versions of the per-mobject geometry datacut works out on every frame of an
+//! animation, for VMobjects, see datacut/mobject/types/vectorized_mobject.py.
 //!
 //! Each function here computes exactly what the numpy code it stands in for computes, to the
 //! last bit: the same float32 operations on the same values in the same order, and sums
@@ -153,7 +153,7 @@ fn scale_points<'py>(
 
 /// `np.dot(points - about, matrix) + about`, back in float32, as VMobject.rotate moves a
 /// mobject's points. Each entry of the product is what OpenBLAS's gemm gives for an inner
-/// dimension of three, a chain of fused multiply-adds; manimlib.utils.native holds this
+/// dimension of three, a chain of fused multiply-adds; datacut.utils.native holds this
 /// against np.dot before ever using it, since which kernel numpy's BLAS runs depends on
 /// the machine.
 #[pyfunction]
@@ -326,7 +326,7 @@ fn family_refs<'py>(
 }
 
 #[pymodule]
-fn manimlib_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
+fn datacut_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(area_vector, m)?)?;
     m.add_function(wrap_pyfunction!(subpath_ranges, m)?)?;
     m.add_function(wrap_pyfunction!(sum_f32, m)?)?;

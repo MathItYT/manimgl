@@ -1,5 +1,5 @@
 """
-Background animations and scheduled calls, see manimlib/scene/scene_task.py, waiting for a word,
+Background animations and scheduled calls, see datacut/scene/scene_task.py, waiting for a word,
 and putting a stretch of a sound through an effect, see SoundClip.process. Scenes here draw
 nothing to a window nor write a movie: only their clocks and mobjects are looked at.
 """
@@ -8,15 +8,15 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from manimlib.animation.creation import ShowCreation
-from manimlib.animation.fading import FadeOut
-from manimlib.animation.transform import ApplyMethod
-from manimlib.constants import RIGHT
-from manimlib.mobject.geometry import Circle, Dot, Square
-from manimlib.scene.scene import Scene
-from manimlib.scene.sound import Sound
-from manimlib.scene.sound_clip import SoundClip, process_stretch
-from manimlib.scene.transcript import Transcript, Word
+from datacut.animation.creation import ShowCreation
+from datacut.animation.fading import FadeOut
+from datacut.animation.transform import ApplyMethod
+from datacut.constants import RIGHT
+from datacut.mobject.geometry import Circle, Dot, Square
+from datacut.scene.scene import Scene
+from datacut.scene.sound import Sound
+from datacut.scene.sound_clip import SoundClip, process_stretch
+from datacut.scene.transcript import Transcript, Word
 
 FPS = 10
 
@@ -141,7 +141,7 @@ SAID = Transcript(
 
 @pytest.fixture
 def narrated(monkeypatch):
-    monkeypatch.setattr("manimlib.scene.transcript.transcribe", lambda source, **o: SAID)
+    monkeypatch.setattr("datacut.scene.transcript.transcribe", lambda source, **o: SAID)
     scene = make_scene()
     clip = SoundClip(source="voice.wav", scene_start=1.0)
     scene._note_voice(clip, True)
@@ -194,8 +194,8 @@ def test_a_tail_is_heard_over_what_follows():
 
 def test_process_words_is_mixed_in(tmp_path, monkeypatch):
     pytest.importorskip("pydub")
-    from manimlib.scene.scene_file_writer import SceneFileWriter
-    monkeypatch.setattr("manimlib.scene.transcript.transcribe", lambda source, **o: SAID)
+    from datacut.scene.scene_file_writer import SceneFileWriter
+    monkeypatch.setattr("datacut.scene.transcript.transcribe", lambda source, **o: SAID)
 
     class Clock:
         def get_time(self):
@@ -231,7 +231,7 @@ def test_a_quiet_clip_takes_the_calls():
 # For the browser: transcripts that go with the sound, and processing heard there
 
 def test_a_transcript_beside_the_sound_is_used_instead_of_whisper(tmp_path, monkeypatch):
-    from manimlib.scene import transcript as module
+    from datacut.scene import transcript as module
     wav = tmp_path / "voice.wav"
     Sound.tone(220, 1.0).save(str(wav))
     monkeypatch.setattr(module, "_cache_path", lambda key: str(tmp_path / f"{key}.json"))
@@ -243,7 +243,7 @@ def test_a_transcript_beside_the_sound_is_used_instead_of_whisper(tmp_path, monk
 
 
 def test_a_transcript_of_other_audio_is_worked_out_anew(tmp_path, monkeypatch):
-    from manimlib.scene import transcript as module
+    from datacut.scene import transcript as module
     wav = tmp_path / "voice.wav"
     Sound.tone(220, 1.0).save(str(wav))
     SAID.save(str(tmp_path / "voice.transcript.json"), source_sha256="something else")
@@ -265,21 +265,21 @@ def test_a_transcript_of_other_audio_is_worked_out_anew(tmp_path, monkeypatch):
 
 def test_in_the_browser_without_a_transcript_it_says_how_to_make_one(tmp_path, monkeypatch):
     from types import SimpleNamespace
-    from manimlib.scene import transcript as module
+    from datacut.scene import transcript as module
     wav = tmp_path / "voice.wav"
     Sound.tone(220, 1.0).save(str(wav))
     monkeypatch.setattr(module, "_cache_path", lambda key: str(tmp_path / f"{key}.json"))
     monkeypatch.setattr(module, "sys", SimpleNamespace(platform="emscripten"))
-    with pytest.raises(RuntimeError, match=r"python -m manimlib.transcribe voice.wav"):
+    with pytest.raises(RuntimeError, match=r"python -m datacut.transcribe voice.wav"):
         module.transcribe(str(wav))
 
 
 def test_the_command_writes_the_transcript_beside_the_sound(tmp_path, monkeypatch, capsys):
-    from manimlib.scene import transcript as module
+    from datacut.scene import transcript as module
     wav = tmp_path / "voice.wav"
     Sound.tone(220, 1.0).save(str(wav))
     monkeypatch.setattr(module, "transcribe", lambda source, **o: SAID)
-    from manimlib.transcribe import main
+    from datacut.transcribe import main
     main([str(wav), "--language", "es"])
     written = tmp_path / "voice.transcript.json"
     assert capsys.readouterr().out.strip() == str(written)
@@ -287,7 +287,7 @@ def test_the_command_writes_the_transcript_beside_the_sound(tmp_path, monkeypatc
 
 
 def test_a_transcript_handed_over(tmp_path, monkeypatch):
-    monkeypatch.setattr("manimlib.scene.transcript.transcribe", lambda *a, **o: pytest.fail("no"))
+    monkeypatch.setattr("datacut.scene.transcript.transcribe", lambda *a, **o: pytest.fail("no"))
     path = SAID.save(str(tmp_path / "narration.json"))
     assert SoundClip(source="x.wav", scene_start=2.0, transcript=path).at("clave", occurrence=2) == pytest.approx(4.0)
     assert SoundClip(source="x.wav", transcript=SAID).at("sí") == pytest.approx(1.5)
@@ -297,9 +297,9 @@ def test_processing_is_heard_in_the_browser(monkeypatch):
     import sys
     from types import ModuleType, SimpleNamespace
     registered = {}
-    fake = ModuleType("manimlib.utils.browser_audio")
+    fake = ModuleType("datacut.utils.browser_audio")
     fake.browser_audio = SimpleNamespace(register_wav=lambda key, data: registered.__setitem__(key, data))
-    monkeypatch.setitem(sys.modules, "manimlib.utils.browser_audio", fake)
+    monkeypatch.setitem(sys.modules, "datacut.utils.browser_audio", fake)
 
     class Page:
         time = 1.0
@@ -311,7 +311,7 @@ def test_processing_is_heard_in_the_browser(monkeypatch):
     page = Page()
     voice = Sound.tone(220, 2.0, sample_rate=8000)
     clip = SoundClip(source=voice, scene_start=1.0)
-    page._interactive_sound_events.append((1.0, "manimgl-sound-1", 0.0))
+    page._interactive_sound_events.append((1.0, "datacut-sound-1", 0.0))
     clip.browser_scene, clip.browser_event = page, page._interactive_sound_events[-1]
     clip.process(lambda s: s.gain(-120), start=1.5, end=2.0)
     time, key, _ = page._interactive_sound_events[1]
@@ -326,7 +326,7 @@ def test_processing_is_heard_in_the_browser(monkeypatch):
 
 
 def test_browser_code_waits_on_words_and_tasks():
-    from manimlib.utils.browser_code_transform import transform_browser_source
+    from datacut.utils.browser_code_transform import transform_browser_source
     out = transform_browser_source(
         "class S(Scene):\n"
         "    def construct(self):\n"

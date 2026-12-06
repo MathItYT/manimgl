@@ -6,10 +6,10 @@ from unittest.mock import MagicMock, patch
 
 import numpy as np
 
-from manimlib.constants import ORIGIN, RIGHT, UP
-from manimlib.mobject.geometry import Circle, Square
-from manimlib.scene.interactive_scene import InteractiveScene
-from manimlib.scene.scene import Scene
+from datacut.constants import ORIGIN, RIGHT, UP
+from datacut.mobject.geometry import Circle, Square
+from datacut.scene.interactive_scene import InteractiveScene
+from datacut.scene.scene import Scene
 
 
 class DummyWindow:

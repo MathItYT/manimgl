@@ -5,7 +5,7 @@ on:
     branches:
       - personal
     paths:
-      - manimlib/**
+      - datacut/**
       - native/**
       - editor/scripts/generate_api_reference.py
       - editor/scripts/export_thumbnails.py
@@ -39,7 +39,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install setuptools wheel hatchling requests pyodide-build
 
-      # For manimlib_native (native/), the Rust half of manimlib, which the browser needs too:
+      # For datacut_native (native/), the Rust half of datacut, which the browser needs too:
       # Pyodide's cross-build environment and the Emscripten it pins. The Rust toolchain it
       # asks for is installed by native/build_pyodide.sh.
       - name: Install the Pyodide cross-build environment

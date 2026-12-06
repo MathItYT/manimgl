@@ -1,6 +1,6 @@
 """
-Thumbnails of manimlib's mobjects, animations and VFX for the Visual Editor live in their
-classes, as `editor_thumbnail` (see manimlib/utils/editor_thumbnails.py). This script:
+Thumbnails of datacut's mobjects, animations and VFX for the Visual Editor live in their
+classes, as `editor_thumbnail` (see datacut/utils/editor_thumbnails.py). This script:
 
 - draws the thumbnail of every class in the editor's catalog that has none of its own, from
   the thing itself, and writes it into the class's source as that attribute;
@@ -13,9 +13,9 @@ Run it after adding a class, or changing how one looks:
     python editor/scripts/generate_thumbnails.py --redraw Circle  # draw these again
     python editor/scripts/generate_thumbnails.py --redraw-all     # every drawn one again
 
-It builds mobjects, so it needs manimlib to run, with LaTeX/Typst for the text classes.
+It builds mobjects, so it needs datacut to run, with LaTeX/Typst for the text classes.
 The JSON is also regenerated on every Pages deployment, by export_thumbnails.py, which reads
-the classes' editor_thumbnail from their source without importing manimlib.
+the classes' editor_thumbnail from their source without importing datacut.
 tests/test_editor_signatures.py fails while a catalog class has no thumbnail of its own, or
 the JSON is not what the classes hold.
 """
@@ -108,12 +108,12 @@ def main() -> None:
     parser.add_argument("--redraw", nargs="+", default=[], metavar="NAME", help="draw these again")
     parser.add_argument("--redraw-all", action="store_true", help="draw every one again but the hand-drawn")
     args = parser.parse_args()
-    # manimlib reads its own options from argv when imported: render nothing, open no window
+    # datacut reads its own options from argv when imported: render nothing, open no window
     sys.argv = [sys.argv[0], "-w"]
     sys.path.insert(0, str(ROOT))
     import warnings
     warnings.simplefilter("ignore")
-    from manimlib.utils.editor_thumbnails import catalog_classes, draw_thumbnail, own_thumbnail
+    from datacut.utils.editor_thumbnails import catalog_classes, draw_thumbnail, own_thumbnail
 
     start = time.time()
     sections = catalog_classes()
@@ -121,7 +121,7 @@ def main() -> None:
     to_draw: dict[str, object] = {}
     for found in sections.values():
         for name, obj in found.items():
-            if not obj.__module__.startswith("manimlib"):
+            if not obj.__module__.startswith("datacut"):
                 continue
             if name in HAND_DRAWN and own_thumbnail(obj):
                 continue

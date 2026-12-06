@@ -1,7 +1,7 @@
 """
-Demos de lo nuevo de esta versión de manimgl, una escena por función:
+Demos de lo nuevo de esta versión de datacut, una escena por función:
 
-    manimgl example.py GlowGlitchAndAberration -w
+    datacut example.py GlowGlitchAndAberration -w
 
 Efectos visuales (VFX)
     GlowGlitchAndAberration   brillo, glitch y aberración cromática sobre mobjects
@@ -34,7 +34,7 @@ Materiales, luces y modelos
     LoadingModels             un .glb (como los que exporta Blender) cargado con sus materiales
     ShadowsAndReflections     sombras de focos y del sol, y metal que refleja el entorno
 
-Línea de tiempo (en la ventana: manimgl example.py NamedChapters, sin -w)
+Línea de tiempo (en la ventana: datacut example.py NamedChapters, sin -w)
     NamedChapters             capítulos con nombre, ligados a su línea de código, y todas las teclas
     RecordingTheWindow        grabar lo que haces con el mouse y convertirlo en código
 
@@ -53,11 +53,11 @@ poco a la matemática más densa, vamos a ver lo que es una sigma álgebra". La 
 transcribe con whisper y queda en caché. Para el navegador, escribe la transcripción junto al
 audio con
 
-    python -m manimlib.transcribe overview1.wav --language es
+    python -m datacut.transcribe overview1.wav --language es
 
 e impórtala junto con él.
 """
-from manimlib import *
+from datacut import *
 
 
 NARRATION = "overview1.wav"
@@ -720,7 +720,7 @@ class ChaptersForEditing(Scene):
     """
     Cada play y wait es un capítulo, con el nombre que se le dé. Con
 
-        manimgl example.py ChaptersForEditing -w --chapters
+        datacut example.py ChaptersForEditing -w --chapters
 
     el video los trae marcados (los reproductores los muestran), y cada uno sale además como clip
     propio en ChaptersForEditing_chapters/. Otras formas de escribirla:
@@ -752,7 +752,7 @@ class TransparentLowerThird(Scene):
     """
     Un rótulo para poner sobre otro video:
 
-        manimgl example.py TransparentLowerThird -w --quality alpha
+        datacut example.py TransparentLowerThird -w --quality alpha
 
     sale como ProRes 4444 con el fondo transparente (lo mismo que -t), con el alfa recto que
     esperan Premiere, Resolve y Final Cut, sea cual sea el fondo que la escena tenga.

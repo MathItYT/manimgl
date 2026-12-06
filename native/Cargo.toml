@@ -1,11 +1,11 @@
 [package]
-name = "manimlib_native"
+name = "datacut_native"
 version = "0.1.0"
 edition = "2021"
 publish = false
 
 [lib]
-name = "manimlib_native"
+name = "datacut_native"
 crate-type = ["cdylib"]
 
 [dependencies]

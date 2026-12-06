@@ -1,6 +1,6 @@
 """
 Exports the Visual Editor's thumbnails to editor/docs/mobject_thumbnails.json from the
-`editor_thumbnail` literals in manimlib's source, read as text: without importing manimlib, so
+`editor_thumbnail` literals in datacut's source, read as text: without importing datacut, so
 it runs anywhere plain Python does (the Pages deployment runs it before every upload).
 
 generate_thumbnails.py draws thumbnails and writes them into the classes; this only gathers
@@ -17,7 +17,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SRC = ROOT / "manimlib"
+SRC = ROOT / "datacut"
 OUT_PATH = ROOT / "editor" / "docs" / "mobject_thumbnails.json"
 
 
@@ -40,10 +40,10 @@ def _base_name(node: ast.expr) -> str | None:
 
 
 def _export_order() -> list[str]:
-    """The modules `from manimlib import *` takes names from, in the order it imports them."""
+    """The modules `from datacut import *` takes names from, in the order it imports them."""
     tree = ast.parse((SRC / "__init__.py").read_text(encoding="utf-8"))
     return [st.module for st in tree.body if isinstance(st, ast.ImportFrom) and st.module
-            and st.module.startswith("manimlib.")]
+            and st.module.startswith("datacut.")]
 
 
 def _rank(module: str, order: list[str]) -> int:

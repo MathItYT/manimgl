@@ -1,6 +1,6 @@
 """
 Sound, the audio a scene can play without a file, and what it can be put through, see
-manimlib/scene/sound.py; and sound effects from your own library, see manimlib/scene/sfx.py.
+datacut/scene/sound.py; and sound effects from your own library, see datacut/scene/sfx.py.
 
 Each is checked against what it should do to a signal whose every property is known: a pure
 tone's level and pitch, a constant's level through a compressor, a sine's measured loudness
@@ -11,7 +11,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from manimlib.scene.sound import Sound
+from datacut.scene.sound import Sound
 
 RATE = 44100
 
@@ -228,7 +228,7 @@ def test_echo_reverb_saturate_bitcrush_pan():
 
 @pytest.fixture
 def library(tmp_path, monkeypatch):
-    from manimlib.scene import sfx as module
+    from datacut.scene import sfx as module
     monkeypatch.setattr(module, "_REGISTRY", {})
     monkeypatch.setattr(module, "_DIRECTORIES", [])
     monkeypatch.setattr(module, "_FILE_CACHE", {})
@@ -236,12 +236,12 @@ def library(tmp_path, monkeypatch):
     (root / "memes").mkdir(parents=True)
     Sound.tone(500, 0.1).save(str(root / "click.wav"))
     Sound.tone(700, 0.2).save(str(root / "memes" / "fah.wav"))
-    monkeypatch.setattr("manimlib.utils.directories.get_sfx_dir", lambda: str(root))
+    monkeypatch.setattr("datacut.utils.directories.get_sfx_dir", lambda: str(root))
     return root
 
 
 def test_effects_are_files_called_by_name(library):
-    from manimlib.scene.sfx import sfx, sfx_names
+    from datacut.scene.sfx import sfx, sfx_names
     assert sfx("click").duration == pytest.approx(0.1)
     assert dominant_frequency(sfx("memes/fah")) == pytest.approx(700, abs=10)
     assert sfx_names() == ["click", "memes/fah"]
@@ -251,7 +251,7 @@ def test_effects_are_files_called_by_name(library):
 
 def test_an_edited_file_is_read_again(library):
     import os, time
-    from manimlib.scene.sfx import sfx
+    from datacut.scene.sfx import sfx
     first = sfx("click")
     Sound.tone(500, 0.3).save(str(library / "click.wav"))
     os.utime(library / "click.wav", (time.time() + 5, time.time() + 5))
@@ -260,7 +260,7 @@ def test_an_edited_file_is_read_again(library):
 
 
 def test_added_folders_come_first(library, tmp_path):
-    from manimlib.scene.sfx import add_sfx_directory, sfx
+    from datacut.scene.sfx import add_sfx_directory, sfx
     shared = tmp_path / "shared"
     shared.mkdir()
     Sound.tone(500, 0.4).save(str(shared / "click.wav"))
@@ -272,7 +272,7 @@ def test_added_folders_come_first(library, tmp_path):
 
 
 def test_registered_effects(library, tmp_path):
-    from manimlib.scene.sfx import register_sfx, sfx, sfx_names
+    from datacut.scene.sfx import register_sfx, sfx, sfx_names
     sound = Sound.tone(300, 0.1)
     register_sfx("mine", sound)
     assert sfx("mine") is sound
@@ -287,7 +287,7 @@ def test_registered_effects(library, tmp_path):
 
 
 def test_a_missing_effect_says_what_there_is(library):
-    from manimlib.scene.sfx import sfx
+    from datacut.scene.sfx import sfx
     with pytest.raises(KeyError) as info:
         sfx("whoosh")
     message = str(info.value)
@@ -295,14 +295,14 @@ def test_a_missing_effect_says_what_there_is(library):
 
 
 def test_a_file_takes_no_parameters(library):
-    from manimlib.scene.sfx import sfx
+    from datacut.scene.sfx import sfx
     with pytest.raises(TypeError):
         sfx("click", pitch=2)
 
 
 def test_no_effects_are_made_up(library, monkeypatch, tmp_path):
-    from manimlib.scene.sfx import sfx, sfx_names
-    monkeypatch.setattr("manimlib.utils.directories.get_sfx_dir", lambda: str(tmp_path / "none"))
+    from datacut.scene.sfx import sfx, sfx_names
+    monkeypatch.setattr("datacut.utils.directories.get_sfx_dir", lambda: str(tmp_path / "none"))
     assert sfx_names() == []
     with pytest.raises(KeyError):
         sfx("click")

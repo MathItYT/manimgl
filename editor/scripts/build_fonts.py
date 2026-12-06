@@ -37,7 +37,7 @@ def download(entry):
 
     request = urllib.request.Request(
         entry["source"],
-        headers={"User-Agent": "MathItYT-ManimGL-font-mirror/1.0"},
+        headers={"User-Agent": "DataCut-font-mirror/1.0"},
     )
 
     last_error = None

@@ -1,188 +1,162 @@
 <p align="center">
-    <a href="https://github.com/3b1b/manim">
-        <img src="https://raw.githubusercontent.com/3b1b/manim/master/logo/cropped.png">
-    </a>
+  <img src="https://raw.githubusercontent.com/MathItYT/datacut/personal/logo/logo.png" alt="DataCut" width="600">
 </p>
 
-[![pypi version](https://img.shields.io/pypi/v/manimgl?logo=pypi)](https://pypi.org/project/manimgl/)
-[![MIT License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat)](http://choosealicense.com/licenses/mit/)
-[![Manim Subreddit](https://img.shields.io/reddit/subreddit-subscribers/manim.svg?color=ff4301&label=reddit&logo=reddit)](https://www.reddit.com/r/manim/)
-[![Manim Discord](https://img.shields.io/discord/581738731934056449.svg?label=discord&logo=discord)](https://discord.com/invite/bYCyhM9Kz2)
-[![docs](https://github.com/3b1b/manim/workflows/docs/badge.svg)](https://3b1b.github.io/manim/)
+# DataCut
 
-Manim is an engine for precise programmatic animations, designed for creating explanatory math videos.
+DataCut is an engine and editor for precise, programmatic animated video. You describe a scene in Python, and DataCut renders it on the GPU through **WebGPU**, on your desktop or directly in the browser, with nothing to install.
 
-Note, there are two versions of manim.  This repository began as a personal project by the author of [3Blue1Brown](https://www.3blue1brown.com/) for the purpose of animating those videos, with video-specific code available [here](https://github.com/3b1b/videos).  In 2020 a group of developers forked it into what is now the [community edition](https://github.com/ManimCommunity/manim/), with a goal of being more stable, better tested, quicker to respond to community contributions, and all around friendlier to get started with. See [this page](https://docs.manim.community/en/stable/faq/installation.html#different-versions) for more details.
+**[Open the DataCut editor in your browser](https://mathityt.github.io/datacut/)**
 
-## Installation
-> [!Warning]
-> **WARNING:** These instructions are for ManimGL _only_. Trying to use these instructions to install [Manim Community/manim](https://github.com/ManimCommunity/manim) or instructions there to install this version will cause problems. You should first decide which version you wish to install, then only follow the instructions for your desired version.
+```python
+from datacut import *
 
-> [!Note]
-> **Note**: To install manim directly through pip, please pay attention to the name of the installed package. This repository is ManimGL of 3b1b. The package name is `manimgl` instead of `manim` or `manimlib`. Please use `pip install manimgl` to install the version in this repository.
-
-Manim runs on Python 3.10 or higher.
-
-System requirements are [FFmpeg](https://ffmpeg.org/), [OpenGL](https://www.opengl.org/) and [LaTeX](https://www.latex-project.org) (optional, if you want to use LaTeX).
-For Linux, [Pango](https://pango.org) along with its development headers are required. See instruction [here](https://github.com/ManimCommunity/ManimPango#building).
-
-
-### Directly
-
-```sh
-# Install manimgl
-pip install manimgl
-
-# Try it out
-manimgl
+class HelloDataCut(Scene):
+    def construct(self):
+        title = Text("Hello from DataCut")
+        circle = Circle(color=BLUE).next_to(title, DOWN)
+        self.play(Write(title), name="Intro")
+        self.play(ShowCreation(circle))
+        self.wait()
 ```
 
-For more options, take a look at the [Using manim](#using-manim) sections further below.
+## Contents
 
-If you want to hack on manimlib itself, clone this repository and in that directory execute:
+- [The browser editor](#the-browser-editor)
+- [Features](#features)
+- [Local installation](#local-installation)
+- [Command line](#command-line)
+- [Repository layout](#repository-layout)
+- [Development](#development)
+- [Credits](#credits)
+- [License](#license)
+
+## The browser editor
+
+The editor runs the full engine in the browser with **Pyodide** and **WebGPU**. It needs a browser with WebGPU support (a recent Chrome or Edge, for example).
+
+- **Plain Python, transformed for you.** Write ordinary synchronous scene code (`self.play(...)`, `self.wait(...)`). The editor reads the code's AST and turns it into browser-ready code when you press Run. The **Generated Web Code** panel shows the result.
+- **Projects with their own file system.** Each project keeps its files, folders and assets (images, video, audio, fonts, 3D models) in the browser. You can import your own `.py` modules, install packages with `micropip`, and share a project as a `.zip`.
+- **A Monaco code editor** with autocompletion for `import *` from any library, hover docs, signature help and linting.
+- **Plain scripts.** A file with no `Scene` runs as an ordinary Python script, and its output appears in the Output panel.
+- **Visual Mode.** A lossless, AST-backed visual editor that edits your code as you work:
+  - a drag-and-drop shelf of objects, animations and VFX with thumbnails; you drop an animation or effect onto the object it applies to;
+  - a typed live-preview inspector driven by `datacut.typing` hints, which your own classes can use too;
+  - a WebGPU gizmo for moving, scaling and rotating in 3D, with deep submobject selection;
+  - a pen tool (`PenPath`), graphs bound to axes, and a Typst equation morph;
+  - a multi-track timeline (`self.add/remove(..., at=t)`, `play_background`) with magnets that snap the playhead and drops;
+  - a keyframe animator, a cubic-Bézier `rate_func` editor, and a DevTools-style CSS panel.
+- **Interactive canvas and timeline** with chapters (`name=` in `self.play`), scrubbing and range selection.
+- **Export** to video or PNG directly from the browser.
+- **Built-in documentation** with a quick tour, a guide to every editor feature, interactive examples you can add as a project in one click, and a full **API Reference**.
+
+## Features
+
+| Area | What DataCut offers |
+| --- | --- |
+| **Rendering** | A WebGPU engine (`wgpu` + WGSL) that runs on the desktop and in the browser, with an optional native **Rust** module (`datacut_native`) for SVG parsing and per-frame geometry |
+| **VFX and post-processing** | A GPU pipeline with Glow, Gaussian Blur, Drop Shadow, Vignette, Grain, Glitch, Chromatic Aberration, Liquid Glass, masks and `CustomVFX`; cinematic grading (`ColorGrading`, `AnamorphicLensFlare`, `Halation`, `Letterbox`) |
+| **Typography** | Native **Typst** (`Typst`, `TypstText`), LaTeX, Pango text (`Text`, `MarkupText`), a fast SVG parser and path caching |
+| **3D** | `Mesh3D`, `PBRMaterial`, lights, shadow maps, environment maps, and direct loading of `.glb/.gltf/.obj/.ply/.stl` (`load_model`) |
+| **Cinematography** | `look_at`, `follow`/`stop_following`, `CameraPath`, `KeyframePath`, `DepthOfField`, `Haze`, `RotationalBlur` |
+| **Audio** | `Sound` (synthesis and DSP), `SoundClip`, an SFX library (`register_sfx`/`add_sfx`), live mixing, transcription with `faster-whisper` (`Transcript`, `wait_for_word`) and `Subtitles` |
+| **Physics and reactivity** | Spring physics (`SpringTracker`, `SpringAnimation`, `CameraShake`) and reactive state (`State`, `Computed`, `Effect`, `ReactiveStore`) |
+| **Layouts and DataCut CSS** | Declarative layouts (`HStack`, `VStack`, `ZStack`, `FlexBox`, `Grid`, `Card`) styled with CSS: selectors, `var()`, `calc()`, `@media`, the box model, transforms and filters |
+| **UI motion** | CSS transitions and `@keyframes`, 40 motion presets, FLIP `LayoutTransition`, text animators by character, word or line, UI components, and GPU `ShaderFill` gradients |
+| **Media** | Images, SVG, and `VideoMobject`, including `VideoMobject.from_scene(OtherScene)` to embed one scene inside another |
+| **Production** | A navigable timeline (chapters, range export, erasing the future), interactive recording, `SceneTask`, a performance overlay, `PresentationScene`, 2D/3D picking, incremental rendering, quality profiles, GPU video encoding, and vertical presets with safe-zone guides |
+
+## Local installation
+
+DataCut needs Python 3.10 or higher, [FFmpeg](https://ffmpeg.org/) to export video, and optionally a [LaTeX](https://www.latex-project.org) distribution for `Tex`. On Linux, [Pango](https://pango.org) and its development headers are also required.
+
+With `pip`:
 
 ```sh
-# Install manimgl
+pip install git+https://github.com/MathItYT/datacut.git
+```
+
+With `uv`, inside a project:
+
+```sh
+uv add git+https://github.com/MathItYT/datacut.git
+uv run datacut main.py HelloDataCut
+```
+
+With `uv`, into the active environment:
+
+```sh
+uv pip install git+https://github.com/MathItYT/datacut.git
+```
+
+To work on DataCut itself, clone the repository and install it in editable mode:
+
+```sh
+git clone https://github.com/MathItYT/datacut.git
+cd datacut
 pip install -e .
-
-# Try it out
-manimgl example_scenes.py OpeningManimExample
-# or
-manim-render example_scenes.py OpeningManimExample
+datacut example_scenes.py OpeningManimExample
 ```
 
-### Linux (Ubuntu/Debian)
-
-1. Install system dependencies.
+## Command line
 
 ```sh
-sudo apt update
-
-sudo apt install ffmpeg
-sudo apt install python3-pip
-sudo apt install libpango1.0-dev
+datacut scene.py MyScene
 ```
 
-2. Install a lightweight LaTeX distribution (optional, for LaTeX rendering).
+opens the scene in an interactive WebGPU window. Common flags:
+
+| Command | Effect |
+| --- | --- |
+| `datacut scene.py MyScene -w` | Render and write a video file (needs FFmpeg) |
+| `datacut scene.py MyScene -w --quality youtube` | Quality profiles: `preview`, `youtube`, `master`, `alpha`, `lossless` |
+| `datacut scene.py MyScene -w --encoder gpu` | Use the GPU's hardware encoder (`auto`, `gpu`, `cpu`) |
+| `datacut scene.py MyScene -w --incremental` | Re-render only the segments that changed |
+| `datacut scene.py MyScene --autoreload` | Reload the scene when you save |
+| `datacut scene.py MyScene --presenter_mode` | Present the scene slide by slide |
+| `datacut scene.py MyScene -t -w` | Export with a transparent background |
+| `datacut scene.py MyScene -r 1920x1080 --fps 60` | Set a custom resolution and frame rate |
+| `datacut scene.py MyScene --aspect 9:16 --safe_zones youtube_shorts` | Vertical presets (`9:16`, `1:1`, `4:5`, `21:9`) with preview-only safe-zone guides |
+| `datacut scene.py MyScene -s` | Skip to the end and show the final frame |
+| `datacut scene.py MyScene -n 3` | Skip ahead to the third animation |
+
+Defaults such as output folders, asset paths, style and video quality live in `datacut/default_config.yml`. To override them, put a `custom_config.yml` in the directory you run DataCut from.
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `datacut/` | The engine (Python package, imported as `datacut`) |
+| `native/` | `datacut_native`, the Rust extension built with PyO3 |
+| `editor/` | The browser editor, deployed to GitHub Pages |
+| `editor/browser_wasm/` | The Pyodide build: browser wheels, Pango and font loaders |
+| `editor/docs/` | Editor documentation, examples, API Reference and thumbnails |
+| `editor/scripts/` | Generators for the API Reference, thumbnails and fonts |
+| `logo/` | The DataCut logo, rendered with DataCut (`logo/logo.py`) |
+| `tests/` | Test suite |
+
+## Development
+
+Serve the editor locally:
 
 ```sh
-sudo apt install texlive-science texlive-fonts-extra texlive-latex-extra
+python editor/serve.py
 ```
 
-This lightweight setup is significantly smaller than installing `texlive-full`
-while still supporting most Manim projects.
-
-3. Clone and install ManimGL.
+The Rust module builds with `maturin` (see `native/README.md`):
 
 ```sh
-git clone https://github.com/3b1b/manim.git
-cd manim
-
-python3 -m pip install -e .
-
-manimgl example_scenes.py OpeningManimExample
+cd native
+uvx maturin build --release --out dist
+uv pip install dist/datacut_native-*.whl
 ```
 
-<details>
-  <summary>💡 Optional: Using a virtual environment (venv)</summary>
+On every push to `personal` that touches `datacut/` or `native/`, a GitHub Actions workflow rebuilds the browser wheels, regenerates the API Reference and the Visual Mode thumbnails, and deploys the editor to GitHub Pages.
 
-It is recommended to use a virtual environment to avoid conflicts with system packages.
+## Credits
 
-```sh
-sudo apt install python3-venv
-
-python3 -m venv venv
-source venv/bin/activate
-
-python3 -m pip install -e .
-```
-
-If `python3-venv` is unavailable on your system, try installing the version-specific package instead:
-
-```sh
-sudo apt install python3.12-venv
-```
-
-</details>
-
-### Directly (Windows)
-
-1. [Install FFmpeg](https://www.wikihow.com/Install-FFmpeg-on-Windows).
-2. Install a LaTeX distribution. [MiKTeX](https://miktex.org/download) is recommended.
-3. Install the remaining Python packages.
-    ```sh
-    git clone https://github.com/3b1b/manim.git
-    cd manim
-    pip install -e .
-    manimgl example_scenes.py OpeningManimExample
-    ```
-
-### Mac OSX
-
-1. Install FFmpeg, LaTeX in terminal using homebrew.
-    ```sh
-    brew install ffmpeg mactex
-    ```
-    <details>
-      <summary>💡 An alternative to heavyweight MacTeX bundle.</summary>
-
-      > To avoid installing the full MacTeX bundle, which is ~6GB, you can alternatively install the
-      > lightweight [BasicTeX](https://formulae.brew.sh/cask/basictex) and then gradually add
-      > only the LaTeX packages you actually need. A list of packages sufficient to run examples can 
-      > be found [here](https://github.com/3b1b/manim/issues/2133#issuecomment-2414547866).
-      > For an overview of the MacTeX installer bundles, see https://www.tug.org/mactex/.
-    </details>
-
-2. If you are using an ARM-based processor, install Cairo. 
-    ```sh
-    arch -arm64 brew install pkg-config cairo
-    ```
-   
-3. Install latest version of manim using these command.
-    ```sh
-    git clone https://github.com/3b1b/manim.git
-    cd manim
-    pip install -e .
-    manimgl example_scenes.py OpeningManimExample
-    ```
-    If the last command is not found, make sure the directory pip installed `manimgl` into is on your `PATH`.
-
-## Anaconda Install
-
-1. Install LaTeX as above.
-2. Create a conda environment using `conda create -n manim python=3.10`.
-3. Activate the environment using `conda activate manim`.
-4. Install manimgl using `pip install -e .`.
-
-
-## Using manim
-Try running the following:
-```sh
-manimgl example_scenes.py OpeningManimExample
-```
-This should pop up a window playing a simple scene.
-
-Look through the [example scenes](https://3b1b.github.io/manim/getting_started/example_scenes.html) to see examples of the library's syntax, animation types and object types. In the [3b1b/videos](https://github.com/3b1b/videos) repo, you can see all the code for 3blue1brown videos, though code from older videos may not be compatible with the most recent version of manim. The readme of that repo also outlines some details for how to set up a more interactive workflow, as shown in [this manim demo video](https://www.youtube.com/watch?v=rbu7Zu5X1zI) for example.
-
-When running in the CLI, some useful flags include:
-* `-w` to write the scene to a file
-* `-o` to write the scene to a file and open the result
-* `-s` to skip to the end and just show the final frame.
-    * `-so` will save the final frame to an image and show it
-* `-n <number>` to skip ahead to the `n`'th animation of a scene.
-* `-f` to make the playback window fullscreen
-
-Take a look at custom_config.yml for further configuration.  To add your customization, you can either edit this file, or add another file by the same name "custom_config.yml" to whatever directory you are running manim from.  For example [this is the one](https://github.com/3b1b/videos/blob/master/custom_config.yml) for 3blue1brown videos.  There you can specify where videos should be output to, where manim should look for image files and sounds you want to read in, and other defaults regarding style and video quality.
-
-### Documentation
-Documentation is in progress at [3b1b.github.io/manim](https://3b1b.github.io/manim/). And there is also a Chinese version maintained by [**@manim-kindergarten**](https://manim.org.cn): [docs.manim.org.cn](https://docs.manim.org.cn/) (in Chinese).
-
-[manim-kindergarten](https://github.com/manim-kindergarten/) wrote and collected some useful extra classes and some codes of videos in [manim_sandbox repo](https://github.com/manim-kindergarten/manim_sandbox).
-
-
-## Contributing
-Is always welcome.  As mentioned above, the [community edition](https://github.com/ManimCommunity/manim) has the most active ecosystem for contributions, with testing and continuous integration, but pull requests are welcome here too.  Please explain the motivation for a given change and examples of its effect.
-
+DataCut is a fork of [ManimGL](https://github.com/3b1b/manim), the animation engine created by Grant Sanderson. Many thanks to [3Blue1Brown](https://www.3blue1brown.com/) for building it and sharing it with the world.
 
 ## License
-This project falls under the MIT license.
+
+DataCut is released under the MIT license. See [LICENSE.md](LICENSE.md).

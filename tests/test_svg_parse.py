@@ -1,6 +1,6 @@
 """
-Holds manimlib's native SVG parser (manimlib/mobject/svg/svg_parse.py) against svgelements,
-whose SVG.parse it stands in for: for every document tried, everything manimlib reads of the
+Holds datacut's native SVG parser (datacut/mobject/svg/svg_parse.py) against svgelements,
+whose SVG.parse it stands in for: for every document tried, everything datacut reads of the
 parse must come out the same, to the last bit.
 
 svgelements is only needed here, as the reference. Run directly:
@@ -23,7 +23,7 @@ sys.argv = sys.argv[:1] + [a for a in sys.argv[1:] if not a.startswith("-")]
 
 import svgelements as ref
 
-from manimlib.mobject.svg import svg_parse as nat
+from datacut.mobject.svg import svg_parse as nat
 
 
 def bits(x):
@@ -160,7 +160,7 @@ def compare_bbox(text: str) -> str | None:
 
 def as_manim_feeds_it(svg_string: str) -> str:
     """What SVGMobject.mobjects_from_svg_string hands svgelements, for a default style"""
-    from manimlib.mobject.svg.svg_mobject import SVGMobject
+    from datacut.mobject.svg.svg_mobject import SVGMobject
     tree = ET.ElementTree(ET.fromstring(svg_string))
     holder = SVGMobject.__new__(SVGMobject)
     holder.svg_default = dict(color=None, opacity=None, fill_color=None, fill_opacity=None,
@@ -316,7 +316,7 @@ class Fuzz:
 
 class TestSvgParse(unittest.TestCase):
     def test_typst_documents(self):
-        from manimlib.utils.typst_file_writing import get_typst_dir
+        from datacut.utils.typst_file_writing import get_typst_dir
         files = sorted(glob.glob(os.path.join(get_typst_dir(), "*.svg")))
         bad = []
         for f in files:

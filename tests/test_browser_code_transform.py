@@ -3,7 +3,7 @@ import asyncio
 import inspect
 import unittest
 
-from manimlib.utils.browser_code_transform import transform_browser_source
+from datacut.utils.browser_code_transform import transform_browser_source
 
 
 class BrowserCodeTransformTests(unittest.TestCase):
@@ -218,42 +218,42 @@ class DummyScene(Scene):
         self.assertEqual(scene.lives[1].val, 20)
         self.assertTrue(scene.waited)
 
-    def test_import_manimlib_qualified_mobjects_transformed(self):
+    def test_import_datacut_qualified_mobjects_transformed(self):
         source = """
-import manimlib
+import datacut
 
-class MyScene(manimlib.Scene):
+class MyScene(datacut.Scene):
     def make_label(self):
-        return manimlib.Typst("x^2")
+        return datacut.Typst("x^2")
 
     def construct(self):
-        title = manimlib.Text("Hello")
+        title = datacut.Text("Hello")
         formula = self.make_label()
-        explicit = manimlib.Typst.create("y^2")
-        line = manimlib.NumberLine(include_numbers=True)
-        self.play(manimlib.Write(title))
+        explicit = datacut.Typst.create("y^2")
+        line = datacut.NumberLine(include_numbers=True)
+        self.play(datacut.Write(title))
         self.wait(1)
 """
         transformed = transform_browser_source(source)
         compile(transformed, "<string>", "exec")
         self.assertIn("async def make_label(self):", transformed)
-        self.assertIn("return await manimlib.Typst.create('x^2')", transformed)
+        self.assertIn("return await datacut.Typst.create('x^2')", transformed)
         self.assertIn("async def construct(self):", transformed)
-        self.assertIn("title = await manimlib.Text.create('Hello')", transformed)
+        self.assertIn("title = await datacut.Text.create('Hello')", transformed)
         self.assertIn("formula = await self.make_label()", transformed)
-        self.assertIn("explicit = await manimlib.Typst.create('y^2')", transformed)
+        self.assertIn("explicit = await datacut.Typst.create('y^2')", transformed)
         self.assertIn(
-            "line = await _browser_add_number_line_numbers(manimlib.NumberLine(include_numbers=False))",
+            "line = await _browser_add_number_line_numbers(datacut.NumberLine(include_numbers=False))",
             transformed,
         )
-        self.assertIn("await self.play_async(manimlib.Write(title))", transformed)
+        self.assertIn("await self.play_async(datacut.Write(title))", transformed)
         self.assertIn("await self.wait_async(1)", transformed)
 
-    def test_import_manimlib_aliases_and_submodules(self):
+    def test_import_datacut_aliases_and_submodules(self):
         source = """
-import manimlib as ml
-import manimlib.mobject.svg.typst_mobject as tm
-from manimlib import Typst as MyTypst, NumberLine as NL, Scene as Base
+import datacut as ml
+import datacut.mobject.svg.typst_mobject as tm
+from datacut import Typst as MyTypst, NumberLine as NL, Scene as Base
 
 class Demo(Base):
     def construct(self):
@@ -283,7 +283,7 @@ class Demo(Base):
         import os
         import sys
         import tempfile
-        from manimlib.utils.browser_code_transform import install_browser_import_hook
+        from datacut.utils.browser_code_transform import install_browser_import_hook
 
         with tempfile.TemporaryDirectory() as tmpdir:
             utils_dir = os.path.join(tmpdir, "utils")
@@ -327,7 +327,7 @@ class Demo(Base):
 
     def test_brace_matrix_and_browser_mobject_methods_transformed(self):
         source = (
-            "from manimlib import *\n"
+            "from datacut import *\n"
             "class Demo(Scene):\n"
             "    def construct(self):\n"
             "        sq = Square()\n"
@@ -364,7 +364,7 @@ class Demo(Base):
 
     def test_browser_call_async_dispatches_sync_and_async_safely(self):
         import asyncio
-        from manimlib.utils.browser_code_transform import _browser_call_async
+        from datacut.utils.browser_code_transform import _browser_call_async
 
         class SyncObj:
             def get_tex(self):
