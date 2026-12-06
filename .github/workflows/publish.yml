@@ -1,11 +1,18 @@
 name: Publish to PyPI
 
 # Publishing a GitHub release tagged vX.Y.Z (matching `version` in setup.cfg) builds DataCut
-# with uv and uploads it to PyPI. Run it by hand to upload to TestPyPI instead.
+# and its Rust core, datacut-native, and uploads both to PyPI. Run it by hand to upload to
+# TestPyPI instead. Files already on the index are skipped, so datacut-native is uploaded
+# again only when its version (native/pyproject.toml) changes.
 #
-# Authentication is PyPI's trusted publishing (no tokens or secrets): on pypi.org (and on
-# test.pypi.org for the manual run), add a publisher for the project "datacut" with owner
-# MathItYT, repository datacut, workflow publish.yml and environment "pypi" (or "testpypi").
+# Authentication is PyPI's trusted publishing (no tokens or secrets). PyPI wants a different
+# configuration per project, so each one has its own environment. On pypi.org add, with owner
+# MathItYT, repository datacut and workflow publish.yml:
+#   - project "datacut-native", environment "pypi-native"
+#   - project "datacut", environment "pypi"
+# and the same on test.pypi.org for the manual run, with "testpypi-native" and "testpypi".
+#
+# datacut-native goes first, so that datacut's dependency is on the index when datacut is.
 
 on:
   release:
@@ -16,7 +23,7 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  datacut:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -39,7 +46,7 @@ jobs:
           fi
 
       - name: Build sdist and wheel
-        run: uv build
+        run: uv build --out-dir dist
 
       # PyPI refuses packages whose dependencies point at a URL (name @ git+https://...)
       - name: Check for direct URL dependencies
@@ -59,11 +66,98 @@ jobs:
       - name: Upload the distributions
         uses: actions/upload-artifact@v4
         with:
-          name: dist
+          name: dist-datacut
           path: dist/
 
-  publish:
-    needs: build
+  # datacut-native is abi3 (Python >= 3.9), so one wheel per platform covers every Python
+  native-wheels:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64 }
+          - { os: ubuntu-latest, target: aarch64 }
+          - { os: macos-latest, target: x86_64 }
+          - { os: macos-latest, target: aarch64 }
+          - { os: windows-latest, target: x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build the wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          working-directory: native
+          target: ${{ matrix.target }}
+          args: --release --out dist
+          manylinux: auto
+
+      - name: Upload the wheel
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-native-${{ matrix.os }}-${{ matrix.target }}
+          path: native/dist/*.whl
+
+  native-sdist:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build the sdist
+        uses: PyO3/maturin-action@v1
+        with:
+          working-directory: native
+          command: sdist
+          args: --out dist
+
+      - name: Upload the sdist
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-native-sdist
+          path: native/dist/*.tar.gz
+
+  publish-native:
+    needs: [datacut, native-wheels, native-sdist]
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.event_name == 'release' && 'pypi-native' || 'testpypi-native' }}
+      url: ${{ github.event_name == 'release' && 'https://pypi.org/p/datacut-native' || 'https://test.pypi.org/p/datacut-native' }}
+    permissions:
+      id-token: write
+    steps:
+      - name: Download the distributions
+        uses: actions/download-artifact@v4
+        with:
+          pattern: dist-native-*
+          path: dist/
+          merge-multiple: true
+
+      - name: List the distributions
+        run: ls -l dist/
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Publish to PyPI
+        if: github.event_name == 'release'
+        run: uv publish --trusted-publishing always --check-url https://pypi.org/simple/
+
+      - name: Publish to TestPyPI
+        if: github.event_name != 'release'
+        run: >-
+          uv publish --trusted-publishing always
+          --publish-url https://test.pypi.org/legacy/
+          --check-url https://test.pypi.org/simple/
+
+  publish-datacut:
+    needs: publish-native
     runs-on: ubuntu-latest
     environment:
       name: ${{ github.event_name == 'release' && 'pypi' || 'testpypi' }}
@@ -74,16 +168,22 @@ jobs:
       - name: Download the distributions
         uses: actions/download-artifact@v4
         with:
-          name: dist
+          name: dist-datacut
           path: dist/
+
+      - name: List the distributions
+        run: ls -l dist/
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v6
 
       - name: Publish to PyPI
         if: github.event_name == 'release'
-        run: uv publish --trusted-publishing always
+        run: uv publish --trusted-publishing always --check-url https://pypi.org/simple/
 
       - name: Publish to TestPyPI
         if: github.event_name != 'release'
-        run: uv publish --trusted-publishing always --publish-url https://test.pypi.org/legacy/
+        run: >-
+          uv publish --trusted-publishing always
+          --publish-url https://test.pypi.org/legacy/
+          --check-url https://test.pypi.org/simple/

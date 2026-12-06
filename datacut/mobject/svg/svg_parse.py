@@ -17,7 +17,8 @@ try:
 except ImportError as e:
     raise ImportError(
         "datacut parses SVG (and so Typst, LaTeX and text) with its native extension, "
-        "datacut_native, which is not installed: build it from native/, see native/README.md"
+        "datacut_native, which is not installed: `pip install datacut-native`, or build it "
+        "from native/ (see native/README.md)"
     ) from e
 
 from typing import TYPE_CHECKING

@@ -5,9 +5,14 @@ build-backend = "maturin"
 [project]
 name = "datacut-native"
 version = "0.1.0"
-description = "Optional native helpers for datacut, computing exactly what its numpy fallbacks do"
+description = "The Rust core of DataCut: SVG parsing and per-frame geometry"
 requires-python = ">=3.9"
 dependencies = ["numpy"]
+license = "MIT"
+authors = [{ name = "Benjamín Ubilla", email = "benjamin.ubilla@uc.cl" }]
+
+[project.urls]
+"Source Code" = "https://github.com/MathItYT/datacut"
 
 [tool.maturin]
 module-name = "datacut_native"

@@ -48,7 +48,7 @@ class OpeningManimExample(Scene):
         c_grid.set_stroke(BLUE_E, 1)
         c_grid.add_coordinate_labels(font_size=24)
         complex_map_words = TexText("""
-            Or thinking of the plane as $\\mathds{C}$,\\\\
+            Or thinking of the plane as $\\mathbb{C}$,\\\\
             this is the map $z \\rightarrow z^2$
         """)
         complex_map_words.to_corner(UR)

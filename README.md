@@ -54,7 +54,7 @@ The editor runs the full engine in the browser with **Pyodide** and **WebGPU**. 
 
 | Area | What DataCut offers |
 | --- | --- |
-| **Rendering** | A WebGPU engine (`wgpu` + WGSL) that runs on the desktop and in the browser, with an optional native **Rust** module (`datacut_native`) for SVG parsing and per-frame geometry |
+| **Rendering** | A WebGPU engine (`wgpu` + WGSL) that runs on the desktop and in the browser, with a native **Rust** core (`datacut_native`) for SVG parsing and per-frame geometry |
 | **VFX and post-processing** | A GPU pipeline with Glow, Gaussian Blur, Drop Shadow, Vignette, Grain, Glitch, Chromatic Aberration, Liquid Glass, masks and `CustomVFX`; cinematic grading (`ColorGrading`, `AnamorphicLensFlare`, `Halation`, `Letterbox`) |
 | **Typography** | Native **Typst** (`Typst`, `TypstText`), LaTeX, Pango text (`Text`, `MarkupText`), a fast SVG parser and path caching |
 | **3D** | `Mesh3D`, `PBRMaterial`, lights, shadow maps, environment maps, and direct loading of `.glb/.gltf/.obj/.ply/.stl` (`load_model`) |
@@ -73,27 +73,30 @@ DataCut needs Python 3.10 or higher, [FFmpeg](https://ffmpeg.org/) to export vid
 With `pip`:
 
 ```sh
-pip install git+https://github.com/MathItYT/datacut.git
+pip install datacut
 ```
 
 With `uv`, inside a project:
 
 ```sh
-uv add git+https://github.com/MathItYT/datacut.git
+uv add datacut
 uv run datacut main.py HelloDataCut
 ```
 
 With `uv`, into the active environment:
 
 ```sh
-uv pip install git+https://github.com/MathItYT/datacut.git
+uv pip install datacut
 ```
 
-To work on DataCut itself, clone the repository and install it in editable mode:
+DataCut's Rust core, `datacut-native`, is installed with it as a prebuilt wheel for Windows, macOS and Linux.
+
+To work on DataCut itself, clone the repository and install it in editable mode, with the Rust core built from `native/` (this needs [Rust](https://rustup.rs)):
 
 ```sh
 git clone https://github.com/MathItYT/datacut.git
 cd datacut
+pip install ./native
 pip install -e .
 datacut example_scenes.py OpeningManimExample
 ```
@@ -127,7 +130,7 @@ Defaults such as output folders, asset paths, style and video quality live in `d
 | Path | Contents |
 | --- | --- |
 | `datacut/` | The engine (Python package, imported as `datacut`) |
-| `native/` | `datacut_native`, the Rust extension built with PyO3 |
+| `native/` | `datacut_native`, the Rust core built with PyO3 (published as `datacut-native`) |
 | `editor/` | The browser editor, deployed to GitHub Pages |
 | `editor/browser_wasm/` | The Pyodide build: browser wheels, Pango and font loaders |
 | `editor/docs/` | Editor documentation, examples, API Reference and thumbnails |
@@ -152,6 +155,8 @@ uv pip install dist/datacut_native-*.whl
 ```
 
 On every push to `personal` that touches `datacut/` or `native/`, a GitHub Actions workflow rebuilds the browser wheels, regenerates the API Reference and the Visual Mode thumbnails, and deploys the editor to GitHub Pages.
+
+Publishing a GitHub release tagged `vX.Y.Z` (the version in `setup.cfg`) builds `datacut` and the `datacut-native` wheels for every platform and uploads them to PyPI.
 
 ## Credits
 
