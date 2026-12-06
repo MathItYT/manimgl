@@ -6883,13 +6883,90 @@ importlib.invalidate_caches()
       errors.textContent = "";
     }
 
+    // Monaco's colors, from the UI's palette (:root) instead of vs-dark's neutral greys
+    const MONACO_THEME = "datacut-dark";
+    function defineMonacoTheme() {
+      monaco.editor.defineTheme(MONACO_THEME, {
+        base: "vs-dark",
+        inherit: true,
+        rules: [
+          { token: "", foreground: "dbe3f0" },
+          { token: "keyword", foreground: "b69cff" },
+          { token: "identifier", foreground: "dbe3f0" },
+          { token: "type", foreground: "5ce1e6" },
+          { token: "type.identifier", foreground: "5ce1e6" },
+          { token: "tag", foreground: "5ce1e6" },
+          { token: "string", foreground: "6ee7b7" },
+          { token: "string.escape", foreground: "a7f3d0" },
+          { token: "number", foreground: "fbbf72" },
+          { token: "number.hex", foreground: "fbbf72" },
+          { token: "comment", foreground: "5a6982", fontStyle: "italic" },
+          { token: "delimiter", foreground: "8494ae" },
+          { token: "delimiter.parenthesis", foreground: "a8b4c8" },
+          { token: "delimiter.bracket", foreground: "a8b4c8" },
+          { token: "operator", foreground: "8fb3ff" },
+        ],
+        colors: {
+          "editor.background": "#0a0d14",
+          "editor.foreground": "#dbe3f0",
+          "editorGutter.background": "#0a0d14",
+          "editorLineNumber.foreground": "#3a465c",
+          "editorLineNumber.activeForeground": "#8494ae",
+          "editorCursor.foreground": "#6c9eff",
+          "editor.lineHighlightBackground": "#ffffff06",
+          "editor.lineHighlightBorder": "#00000000",
+          "editor.selectionBackground": "#528bff40",
+          "editor.inactiveSelectionBackground": "#528bff24",
+          "editor.selectionHighlightBackground": "#528bff1f",
+          "editor.wordHighlightBackground": "#528bff1a",
+          "editor.wordHighlightStrongBackground": "#528bff26",
+          "editor.findMatchBackground": "#f5b97a40",
+          "editor.findMatchHighlightBackground": "#f5b97a24",
+          "editorBracketMatch.background": "#528bff1f",
+          "editorBracketMatch.border": "#528bff80",
+          "editorBracketHighlight.foreground1": "#f5c66b",
+          "editorBracketHighlight.foreground2": "#c4a5ff",
+          "editorBracketHighlight.foreground3": "#6cb6ff",
+          "editorIndentGuide.background1": "#94a3b81a",
+          "editorIndentGuide.activeBackground1": "#94a3b840",
+          "editorWhitespace.foreground": "#94a3b826",
+          "editorRuler.foreground": "#94a3b81a",
+          "editorWidget.background": "#0f141f",
+          "editorWidget.border": "#94a3b838",
+          "editorSuggestWidget.background": "#0f141f",
+          "editorSuggestWidget.border": "#94a3b838",
+          "editorSuggestWidget.foreground": "#dbe3f0",
+          "editorSuggestWidget.highlightForeground": "#6c9eff",
+          "editorSuggestWidget.selectedBackground": "#222f47",
+          "editorHoverWidget.background": "#0f141f",
+          "editorHoverWidget.border": "#94a3b838",
+          "editorCodeLens.foreground": "#5a6982",
+          "editorError.foreground": "#f43f5e",
+          "editorWarning.foreground": "#fbbf72",
+          "scrollbar.shadow": "#00000000",
+          "scrollbarSlider.background": "#94a3b81f",
+          "scrollbarSlider.hoverBackground": "#94a3b833",
+          "scrollbarSlider.activeBackground": "#94a3b84d",
+          "editorOverviewRuler.border": "#00000000",
+          "focusBorder": "#528bff66",
+          "input.background": "#151c2b",
+          "input.border": "#94a3b838",
+          "list.hoverBackground": "#1c263a",
+          "list.activeSelectionBackground": "#222f47",
+          "list.inactiveSelectionBackground": "#1c263a",
+          "list.highlightForeground": "#6c9eff",
+          "widget.shadow": "#00000080",
+        },
+      });
+    }
+
     let monacoLoadPromise = null;
     function loadMonaco() {
       if (monacoLoadPromise) return monacoLoadPromise;
       monacoLoadPromise = new Promise((resolve, reject) => {
         require.config({ paths: { vs: "https://cdn.jsdelivr.net/npm/monaco-editor@0.55.1/min/vs" } });
         require(["vs/editor/editor.main"], () => {
-          try { monaco.editor.setTheme("vs-dark"); } catch (_) {}
+          try { defineMonacoTheme(); monaco.editor.setTheme(MONACO_THEME); } catch (_) {}
           resolve();
         }, (err) => {
           monacoLoadPromise = null;
@@ -8360,7 +8437,7 @@ _editor_mode`;
         editor = monaco.editor.create(document.getElementById("editor"), {
           value: getSavedSource(),
           language: "python",
-          theme: "vs-dark",
+          theme: MONACO_THEME,
           automaticLayout: true,
           fontSize: 14,
           fontFamily: "JetBrains Mono, monospace",
