@@ -14,6 +14,8 @@ Run it after adding a class, or changing how one looks:
     python examples/scripts/generate_thumbnails.py --redraw-all     # every drawn one again
 
 It builds mobjects, so it needs manimlib to run, with LaTeX/Typst for the text classes.
+The JSON is also regenerated on every Pages deployment, by export_thumbnails.py, which reads
+the classes' editor_thumbnail from their source without importing manimlib.
 tests/test_editor_signatures.py fails while a catalog class has no thumbnail of its own, or
 the JSON is not what the classes hold.
 """

@@ -44,6 +44,11 @@ jobs:
           python-version: "3.12"
       - name: Regenerate native API Reference
         run: python examples/scripts/generate_api_reference.py
+      # The editor shelf's thumbnails, from the classes' editor_thumbnail (plain Python, no
+      # manimlib import): the deployed shelf shows what the code says, even if the
+      # committed JSON was not regenerated
+      - name: Export Visual Editor thumbnails
+        run: python examples/scripts/export_thumbnails.py
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact

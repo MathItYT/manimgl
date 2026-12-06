@@ -524,6 +524,22 @@ def test_every_catalog_class_has_its_own_thumbnail():
         assert not stale, f"{section} whose exported thumbnail is stale ({run}): {stale}"
 
 
+def test_the_deploys_export_of_thumbnails_matches_the_classes():
+    # Pages regenerates the shelf's JSON with export_thumbnails.py, which reads the source
+    # without importing manimlib: it must find what the classes hold, in the same sections
+    import importlib.util
+    from pathlib import Path
+    from manimlib.utils.editor_thumbnails import catalog_classes, own_thumbnail
+    script = Path(__file__).resolve().parents[1] / "examples" / "scripts" / "export_thumbnails.py"
+    spec = importlib.util.spec_from_file_location("export_thumbnails", script)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    exported = mod.collect()
+    for section, found in catalog_classes().items():
+        wrong = sorted(n for n, c in found.items() if exported[section].get(n) != own_thumbnail(c))
+        assert not wrong, f"{section} export_thumbnails.py gets wrong: {wrong}"
+
+
 def test_a_project_class_is_shown_by_its_own_thumbnail():
     from manimlib.utils.editor_thumbnails import thumbnails_json_async
 

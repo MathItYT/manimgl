@@ -8,6 +8,7 @@ on:
       - manimlib/**
       - native/**
       - examples/scripts/generate_api_reference.py
+      - examples/scripts/export_thumbnails.py
   workflow_dispatch: {}
 
 permissions:
@@ -52,12 +53,15 @@ jobs:
       - name: Regenerate native API Reference
         run: python examples/scripts/generate_api_reference.py
 
+      - name: Export Visual Editor thumbnails
+        run: python examples/scripts/export_thumbnails.py
+
       - name: Commit updated wheels and API Reference
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add -A examples/browser_wasm/dist/wheels examples/docs/api_reference.json
+          git add -A examples/browser_wasm/dist/wheels examples/docs/api_reference.json examples/docs/mobject_thumbnails.json
 
           if git diff --cached --quiet; then
             echo "Browser wheels and API reference are already up to date."
