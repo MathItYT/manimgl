@@ -168,17 +168,26 @@ export const DOCS_SECTIONS = [
       <p>To run DataCut (<a href="https://github.com/MathItYT/datacut" target="_blank" rel="noopener noreferrer">source on GitHub</a>) directly on your operating system —with maximum native performance, GPU video encoding, audio recording and hot reload— install it with <strong>pip</strong> or <strong>uv</strong>.</p>
 
       <h2>Option 1: With <code>pip</code></h2>
-      <pre><code class="lang-bash">pip install git+https://github.com/MathItYT/datacut.git</code></pre>
+      <pre><code class="lang-bash">pip install datacut</code></pre>
 
       <h2>Option 2: With <code>uv</code> in a project (<code>pyproject.toml</code>)</h2>
       <p>If you work inside a project managed by <code>uv</code> (you can start one with <code>uv init</code>):</p>
-      <pre><code class="lang-bash">uv add git+https://github.com/MathItYT/datacut.git</code></pre>
+      <pre><code class="lang-bash">uv add datacut</code></pre>
       <p>Run your scenes using the project's environment:</p>
-      <pre><code class="lang-bash">uv run datacut main.py HelloManim</code></pre>
+      <pre><code class="lang-bash">uv run datacut main.py HelloDataCut</code></pre>
 
       <h2>Option 3: With <code>uv</code> without a project</h2>
       <p>If you prefer to install directly into the active virtual environment without a <code>pyproject.toml</code>:</p>
-      <pre><code class="lang-bash">uv pip install git+https://github.com/MathItYT/datacut.git</code></pre>
+      <pre><code class="lang-bash">uv pip install datacut</code></pre>
+
+      <p>DataCut's Rust core, <code>datacut-native</code>, is installed with it as a prebuilt wheel for Windows, macOS and Linux. You also need <a href="https://ffmpeg.org/" target="_blank" rel="noopener noreferrer">FFmpeg</a> to export video, and a LaTeX distribution only if you use <code>Tex</code>.</p>
+
+      <h2>Working on DataCut itself</h2>
+      <p>Clone the repository and install it in editable mode, with the Rust core built from <code>native/</code> (this needs <a href="https://rustup.rs" target="_blank" rel="noopener noreferrer">Rust</a>):</p>
+      <pre><code class="lang-bash">git clone https://github.com/MathItYT/datacut.git
+cd datacut
+pip install ./native
+pip install -e .</code></pre>
 
       <h2>Most common CLI commands and flags</h2>
       <table>

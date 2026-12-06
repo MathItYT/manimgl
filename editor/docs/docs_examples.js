@@ -42,7 +42,7 @@ export const DOCS_EXAMPLES = {
         path: "main.py",
         content: `from datacut import *
 
-class HelloManim(Scene):
+class HelloDataCut(Scene):
     def construct(self):
         title = Typst("f(x) = integral_0^x e^(-t^2) dif t")
         title.scale(1.2).to_edge(UP)
