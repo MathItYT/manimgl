@@ -9,7 +9,7 @@ import urllib.request
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_MANIFEST = REPO_ROOT / ".github" / "font-sources.json"
-OUTPUT_DIR = REPO_ROOT / "examples" / "fonts"
+OUTPUT_DIR = REPO_ROOT / "editor" / "fonts"
 FONT_DIR = OUTPUT_DIR / "files"
 OUTPUT_MANIFEST = OUTPUT_DIR / "fonts.json"
 TIMEOUT = 45

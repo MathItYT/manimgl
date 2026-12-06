@@ -33,8 +33,8 @@ def main() -> None:
     parser.add_argument(
         "--directory",
         type=Path,
-        default=Path(__file__).resolve().parent.parent,
-        help="Directory to serve (default: examples/).",
+        default=Path(__file__).resolve().parent,
+        help="Directory to serve (default: editor/).",
     )
     args = parser.parse_args()
 

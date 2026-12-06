@@ -32,5 +32,5 @@ Browser (Pyodide; Linux or WSL, needs Rust and pyodide-build):
     pyodide xbuildenv install-emscripten
     bash build_pyodide.sh
 
-`examples/browser_wasm/build_pyodide_wheels.sh` builds it along with the other browser
+`editor/browser_wasm/build_pyodide_wheels.sh` builds it along with the other browser
 wheels, and the "Update browser wheels" GitHub Actions workflow runs that.

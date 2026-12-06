@@ -1,5 +1,5 @@
 """
-Exports the Visual Editor's thumbnails to examples/docs/mobject_thumbnails.json from the
+Exports the Visual Editor's thumbnails to editor/docs/mobject_thumbnails.json from the
 `editor_thumbnail` literals in manimlib's source, read as text: without importing manimlib, so
 it runs anywhere plain Python does (the Pages deployment runs it before every upload).
 
@@ -8,7 +8,7 @@ what the classes hold. Each goes in the section of what it is: an Animation's su
 the animations, a PostProcessEffect's (or a VFX function's) among the VFX, the rest among the
 mobjects.
 
-    python examples/scripts/export_thumbnails.py
+    python editor/scripts/export_thumbnails.py
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "manimlib"
-OUT_PATH = ROOT / "examples" / "docs" / "mobject_thumbnails.json"
+OUT_PATH = ROOT / "editor" / "docs" / "mobject_thumbnails.json"
 
 
 def _literal(node: ast.AST) -> str | None:

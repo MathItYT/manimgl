@@ -7,8 +7,8 @@ on:
     paths:
       - manimlib/**
       - native/**
-      - examples/scripts/generate_api_reference.py
-      - examples/scripts/export_thumbnails.py
+      - editor/scripts/generate_api_reference.py
+      - editor/scripts/export_thumbnails.py
   workflow_dispatch: {}
 
 permissions:
@@ -19,7 +19,7 @@ jobs:
   update-browser-wheels:
     runs-on: ubuntu-latest
     env:
-      # The Pyodide release examples/index.html loads, whose
+      # The Pyodide release editor/index.html loads, whose
       # Python (3.14) the cross-build below has to match
       PYODIDE_VERSION: "314.0.7"
 
@@ -48,20 +48,20 @@ jobs:
           pyodide xbuildenv install-emscripten
 
       - name: Build browser wheels
-        run: ./examples/browser_wasm/build_pyodide_wheels.sh
+        run: ./editor/browser_wasm/build_pyodide_wheels.sh
 
       - name: Regenerate native API Reference
-        run: python examples/scripts/generate_api_reference.py
+        run: python editor/scripts/generate_api_reference.py
 
       - name: Export Visual Editor thumbnails
-        run: python examples/scripts/export_thumbnails.py
+        run: python editor/scripts/export_thumbnails.py
 
       - name: Commit updated wheels and API Reference
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git add -A examples/browser_wasm/dist/wheels examples/docs/api_reference.json examples/docs/mobject_thumbnails.json
+          git add -A editor/browser_wasm/dist/wheels editor/docs/api_reference.json editor/docs/mobject_thumbnails.json
 
           if git diff --cached --quiet; then
             echo "Browser wheels and API reference are already up to date."

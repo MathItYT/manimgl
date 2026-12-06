@@ -12,7 +12,7 @@ from typing import Any
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 MANIMLIB_DIR = ROOT / "manimlib"
-OUT_PATH = ROOT / "examples" / "docs" / "api_reference.json"
+OUT_PATH = ROOT / "editor" / "docs" / "api_reference.json"
 
 BROWSER_ONLY_NAMES = {
     "run_scene_from_class",

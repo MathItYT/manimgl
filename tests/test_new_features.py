@@ -1,6 +1,6 @@
 """Unit tests for vertical presets/safe zones, spring physics, cinematic VFXs,
 reactive state, Manim CSS, GPU ShaderFill interpolation, declarative layouts,
-and examples/docs consistency.
+and editor/docs consistency.
 """
 from __future__ import annotations
 
@@ -317,13 +317,13 @@ def test_declarative_reactive_layouts():
 
 
 # ---------------------------------------------------------------------
-# 6. examples/docs consistency
+# 6. editor/docs consistency
 # ---------------------------------------------------------------------
 
-def test_examples_docs_ids_consistent():
+def test_editor_docs_ids_consistent():
     root = Path(__file__).resolve().parent.parent
-    content = (root / "examples" / "docs" / "docs_content.js").read_text(encoding="utf-8")
-    examples = (root / "examples" / "docs" / "docs_examples.js").read_text(encoding="utf-8")
+    content = (root / "editor" / "docs" / "docs_content.js").read_text(encoding="utf-8")
+    examples = (root / "editor" / "docs" / "docs_examples.js").read_text(encoding="utf-8")
     referenced = set(re.findall(r'data-example-id="(example:[^"]+)"', content))
     defined = set(re.findall(r'"(example:[^"]+)"\s*:', examples))
     missing = referenced - defined

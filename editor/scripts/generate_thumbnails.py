@@ -4,14 +4,14 @@ classes, as `editor_thumbnail` (see manimlib/utils/editor_thumbnails.py). This s
 
 - draws the thumbnail of every class in the editor's catalog that has none of its own, from
   the thing itself, and writes it into the class's source as that attribute;
-- exports every class's thumbnail to examples/docs/mobject_thumbnails.json, which the
+- exports every class's thumbnail to editor/docs/mobject_thumbnails.json, which the
   editor's shelf shows before Python has loaded.
 
 Run it after adding a class, or changing how one looks:
 
-    python examples/scripts/generate_thumbnails.py                  # classes without one
-    python examples/scripts/generate_thumbnails.py --redraw Circle  # draw these again
-    python examples/scripts/generate_thumbnails.py --redraw-all     # every drawn one again
+    python editor/scripts/generate_thumbnails.py                  # classes without one
+    python editor/scripts/generate_thumbnails.py --redraw Circle  # draw these again
+    python editor/scripts/generate_thumbnails.py --redraw-all     # every drawn one again
 
 It builds mobjects, so it needs manimlib to run, with LaTeX/Typst for the text classes.
 The JSON is also regenerated on every Pages deployment, by export_thumbnails.py, which reads
@@ -31,7 +31,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT_PATH = ROOT / "examples" / "docs" / "mobject_thumbnails.json"
+OUT_PATH = ROOT / "editor" / "docs" / "mobject_thumbnails.json"
 # Drawn by hand, as what they stand for draws nothing (StrokeArrow's tip is drawn by its
 # shader, not its points): never redrawn
 HAND_DRAWN = {

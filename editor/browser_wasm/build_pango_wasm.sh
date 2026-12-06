@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-OUT="$ROOT/examples/browser_wasm/dist"
+OUT="$ROOT/editor/browser_wasm/dist"
 PANGO_CAIRO_WASM_DIR="${PANGO_CAIRO_WASM_DIR:-}"
 
 die() {
@@ -182,7 +182,7 @@ PANGOCAIRO_FLAGS="$(
 # support rather than pretending Pango is single-threaded.
 emcc \
     $PANGOCAIRO_FLAGS \
-    "$ROOT/examples/browser_wasm/pango_text.c" \
+    "$ROOT/editor/browser_wasm/pango_text.c" \
     -O3 \
     -s MODULARIZE=1 \
     -s EXPORT_ES6=1 \

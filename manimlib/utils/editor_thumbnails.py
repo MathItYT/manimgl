@@ -12,8 +12,8 @@ is seen from above and aside, a surface as the grid it samples, anything without
 mesh, a cloud of dots) as the outline of its points. An animation is shown as frames of it
 playing, a VFX rendered on a few shapes.
 
-examples/scripts/generate_thumbnails.py draws those manimlib's classes lack and writes them
-into their source, and exports them all to examples/docs/mobject_thumbnails.json for the
+editor/scripts/generate_thumbnails.py draws those manimlib's classes lack and writes them
+into their source, and exports them all to editor/docs/mobject_thumbnails.json for the
 shelf. A project's class without one is drawn when the editor first shows it.
 """
 from __future__ import annotations

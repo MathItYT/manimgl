@@ -181,8 +181,8 @@ analysis.py
 __marimo__/*
 emsdk/
 pango-cairo-wasm/
-!examples/browser_wasm/dist/
-!examples/browser_wasm/dist/wheels
+!editor/browser_wasm/dist/
+!editor/browser_wasm/dist/wheels
 llm_course/
 scratch/
 loquendo/
@@ -197,8 +197,8 @@ convert.py
 live_stream.py
 *.webp
 *.json
-!examples/docs/api_reference.json
-!examples/docs/mobject_thumbnails.json
-!examples/fonts/fonts.json
-!examples/browser_wasm/dist/wheels/wheels.json
+!editor/docs/api_reference.json
+!editor/docs/mobject_thumbnails.json
+!editor/fonts/fonts.json
+!editor/browser_wasm/dist/wheels/wheels.json
 *.glb

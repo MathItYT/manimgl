@@ -35,7 +35,7 @@ Emscripten provides `emconfigure`, `emcmake` and `emmake` for configuring/buildi
 
 The ManimGL script can clone the PangoCairo source automatically:
 
-    ./examples/browser_wasm/build_pango_wasm.sh
+    ./editor/browser_wasm/build_pango_wasm.sh
 
 It uses:
 
@@ -44,7 +44,7 @@ It uses:
 Alternatively, use an existing checkout:
 
     PANGO_CAIRO_WASM_DIR=/path/to/pango-cairo-wasm \
-        ./examples/browser_wasm/build_pango_wasm.sh
+        ./editor/browser_wasm/build_pango_wasm.sh
 
 The script:
 
@@ -90,9 +90,9 @@ which calls `build_async()`. That executes `construct()`, and accepts an async `
 
 ## Monaco Manim editor
 
-The branch also contains `examples/index.html`, a browser editor backed by Monaco and Pyodide. It accepts native synchronous ManimGL scene code and transforms it to the asynchronous browser API before executing it. Start the development server with:
+The branch also contains `editor/index.html`, a browser editor backed by Monaco and Pyodide. It accepts native synchronous ManimGL scene code and transforms it to the asynchronous browser API before executing it. Start the development server with:
 
-    python examples/browser_wasm/serve.py
+    python editor/serve.py
 
 Then open `/`.
 

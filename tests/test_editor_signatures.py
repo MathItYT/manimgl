@@ -512,9 +512,9 @@ def test_catalog_stand_ins_become_scene_mobjects():
 def test_every_catalog_class_has_its_own_thumbnail():
     from pathlib import Path
     from manimlib.utils.editor_thumbnails import catalog_classes, own_thumbnail
-    path = Path(__file__).resolve().parents[1] / "examples" / "docs" / "mobject_thumbnails.json"
+    path = Path(__file__).resolve().parents[1] / "editor" / "docs" / "mobject_thumbnails.json"
     shipped = json.loads(path.read_text(encoding="utf-8"))
-    run = "run python examples/scripts/generate_thumbnails.py"
+    run = "run python editor/scripts/generate_thumbnails.py"
     for section, found in catalog_classes().items():
         missing = sorted(n for n, c in found.items() if not own_thumbnail(c))
         assert not missing, f"{section} without an editor_thumbnail of their own ({run}): {missing}"
@@ -530,7 +530,7 @@ def test_the_deploys_export_of_thumbnails_matches_the_classes():
     import importlib.util
     from pathlib import Path
     from manimlib.utils.editor_thumbnails import catalog_classes, own_thumbnail
-    script = Path(__file__).resolve().parents[1] / "examples" / "scripts" / "export_thumbnails.py"
+    script = Path(__file__).resolve().parents[1] / "editor" / "scripts" / "export_thumbnails.py"
     spec = importlib.util.spec_from_file_location("export_thumbnails", script)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
