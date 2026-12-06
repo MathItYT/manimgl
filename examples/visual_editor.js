@@ -2670,9 +2670,14 @@ export function createVisualEditor({
     // Ruler scrub -> seek live ManimGL timeline AND set insertion time!
     const rulerLane = bottomDockEl.querySelector("#vs-ruler-lane");
     if (rulerLane) {
+      // The playhead sticks to the clips' edges (not to where it is itself)
+      const scrubAnchors = getTimelineSnapAnchors(null, false).concat([Math.round(totalDur * 100) / 100]);
       const seekAtClientX = (clientX) => {
         const r = rulerLane.getBoundingClientRect();
-        const t = Math.max(0, Math.min(totalDur + 1.0, (clientX - r.left) / pxPerSec));
+        const raw = Math.min(totalDur + 1.0, (clientX - r.left) / pxPerSec);
+        const { t: snapped, at } = snapTime(raw, scrubAnchors);
+        const t = Math.max(0, Math.min(totalDur + 1.0, snapped));
+        showSnapGuide(at);
         playheadTime = t;
         insertMode = "playhead";
         insertAfterLineno = null;
@@ -2690,6 +2695,7 @@ export function createVisualEditor({
         const onMove = (ev) => seekAtClientX(ev.clientX);
         const onUp = () => {
           isScrubbingRuler = false;
+          showSnapGuide(null);
           window.removeEventListener("pointermove", onMove);
           window.removeEventListener("pointerup", onUp);
           renderBottomDock();
@@ -2723,14 +2729,35 @@ export function createVisualEditor({
 
     // Timeline alignment magnet helpers
     const snapGuideEl = bottomDockEl.querySelector("#vs-snap-guide");
-    function getTimelineSnapAnchors(excludeStepId) {
-      const anchors = new Set([0, Math.round(playheadTime * 100) / 100]);
+    function getTimelineSnapAnchors(excludeStepId, withPlayhead = true) {
+      const anchors = new Set([0]);
+      if (withPlayhead) anchors.add(Math.round(playheadTime * 100) / 100);
       for (const s of model.steps || []) {
         if (s.id === excludeStepId) continue;
         if (typeof s.start_time === "number") anchors.add(Math.round(s.start_time * 100) / 100);
         if (typeof s.end_time === "number") anchors.add(Math.round(s.end_time * 100) / 100);
       }
       return Array.from(anchors);
+    }
+    // How near, in pixels, a time must come to an anchor to stick to it: in pixels, so it feels
+    // the same however the timeline is zoomed
+    const SNAP_PX = 10;
+    // `rawT` (and, with `dur`, its end rawT + dur) stuck to the nearest anchor within reach,
+    // measured from where the pointer puts it, not from an anchor already taken: { t, at },
+    // `at` the anchor stuck to or null
+    function snapTime(rawT, anchors, dur = 0, minT = 0) {
+      const t0 = Math.max(minT, rawT);
+      if (!snapGrid) return { t: t0, at: null };
+      let best = SNAP_PX / Math.max(pxPerSec, 1e-6), t = t0, at = null;
+      for (const a of anchors) {
+        const dStart = Math.abs(t0 - a);
+        if (a >= minT && dStart < best) { best = dStart; t = a; at = a; }
+        if (dur > 0 && a - dur >= minT) {
+          const dEnd = Math.abs(t0 + dur - a);
+          if (dEnd < best) { best = dEnd; t = a - dur; at = a; }
+        }
+      }
+      return { t, at };
     }
     function showSnapGuide(tSec) {
       if (!snapGuideEl) return;
@@ -2773,28 +2800,7 @@ export function createVisualEditor({
             if (Math.abs(ev.clientX - startX) > 4) moved = true;
             if (!moved) return;
             const deltaSec = (ev.clientX - startX) / pxPerSec;
-            let candT = Math.max(0, startT + deltaSec);
-            let snappedAt = null;
-            if (snapGrid) {
-              const thresh = 0.14;
-              let bestDist = thresh;
-              for (const a of anchors) {
-                const dStart = Math.abs(candT - a);
-                if (dStart < bestDist) {
-                  bestDist = dStart;
-                  candT = a;
-                  snappedAt = a;
-                }
-                if (clipDur > 0) {
-                  const dEnd = Math.abs((candT + clipDur) - a);
-                  if (dEnd < bestDist && a - clipDur >= 0) {
-                    bestDist = dEnd;
-                    candT = Math.max(0, a - clipDur);
-                    snappedAt = a;
-                  }
-                }
-              }
-            }
+            const { t: candT, at: snappedAt } = snapTime(startT + deltaSec, anchors, clipDur);
             finalT = Math.max(0, Math.round(candT * 100) / 100);
             el.style.left = `${Math.round(finalT * pxPerSec)}px`;
             showSnapGuide(snappedAt);
@@ -2834,20 +2840,7 @@ export function createVisualEditor({
         const coords = bottomDockEl.querySelector("#vs-hud-coords");
         const onMove = (ev) => {
           const deltaSec = (ev.clientX - startX) / pxPerSec;
-          let candEnd = Math.max(startT + 0.1, startT + startDur + deltaSec);
-          let snappedAt = null;
-          if (snapGrid) {
-            let bestDist = 0.14;
-            for (const a of anchors) {
-              if (a <= startT + 0.05) continue;
-              const d = Math.abs(candEnd - a);
-              if (d < bestDist) {
-                bestDist = d;
-                candEnd = a;
-                snappedAt = a;
-              }
-            }
-          }
+          const { t: candEnd, at: snappedAt } = snapTime(startT + startDur + deltaSec, anchors, 0, startT + 0.1);
           finalDur = Math.max(0.1, Math.round((candEnd - startT) * 100) / 100);
           if (clipEl) clipEl.style.width = `${Math.max(44, Math.round(finalDur * pxPerSec))}px`;
           showSnapGuide(snappedAt);
@@ -2866,27 +2859,34 @@ export function createVisualEditor({
       });
     });
 
+    // Where on a lane a drop lands, stuck to the clips' edges and the playhead
+    function laneDropTime(lane, clientX) {
+      const r = lane.getBoundingClientRect();
+      const { t, at } = snapTime((clientX - r.left) / pxPerSec, getTimelineSnapAnchors(null));
+      return { t: Math.max(0, Math.round(t * 100) / 100), at };
+    }
+
     // Drag-and-drop Mobject / Animation / VFX chips directly onto any Track Lane at exact time!
     bottomDockEl.querySelectorAll("[data-drop-track]").forEach(lane => {
       lane.addEventListener("dragover", (e) => {
         if (!dragPayload || (dragPayload.kind !== "mobject" && dragPayload.kind !== "anim" && dragPayload.kind !== "vfx")) return;
         e.preventDefault();
         lane.classList.add("vs-lane-hover");
-        const r = lane.getBoundingClientRect();
-        const dropT = Math.max(0, Math.round(((e.clientX - r.left) / pxPerSec) * 100) / 100);
+        const { t: dropT, at } = laneDropTime(lane, e.clientX);
+        showSnapGuide(at);
         const coords = bottomDockEl?.querySelector("#vs-hud-coords");
-        if (coords) coords.textContent = `Drop ${dragPayload.name} @ ${dropT.toFixed(2)}s`;
+        if (coords) coords.textContent = `Drop ${dragPayload.name} @ ${dropT.toFixed(2)}s${at !== null ? " [snap]" : ""}`;
       });
-      lane.addEventListener("dragleave", () => lane.classList.remove("vs-lane-hover"));
+      lane.addEventListener("dragleave", () => { lane.classList.remove("vs-lane-hover"); showSnapGuide(null); });
       lane.addEventListener("drop", async (e) => {
         e.preventDefault();
         lane.classList.remove("vs-lane-hover");
         let payload = dragPayload;
         dragPayload = null;
         if (!payload) { try { payload = JSON.parse(e.dataTransfer.getData("text/plain") || "null"); } catch (_) {} }
+        showSnapGuide(null);
         if (!payload || !catalog) return;
-        const r = lane.getBoundingClientRect();
-        const dropT = Math.max(0, Math.round(((e.clientX - r.left) / pxPerSec) * 100) / 100);
+        const { t: dropT } = laneDropTime(lane, e.clientX);
         playheadTime = dropT;
         insertMode = "playhead";
         insertAfterLineno = null;
