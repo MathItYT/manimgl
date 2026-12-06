@@ -1,5 +1,5 @@
 {
-  "manimgl": "manimgl-1.7.2.dev367122589094385540-py3-none-any.whl",
-  "wgpu": "wgpu-0.32.0.dev367122589094385540-py3-none-any.whl",
-  "native": "manimlib_native-0.1.0.dev367122589094385540-cp39-abi3-pyemscripten_2026_0_wasm32.whl"
+  "manimgl": "manimgl-1.7.2.dev429731007252774651-py3-none-any.whl",
+  "wgpu": "wgpu-0.32.0.dev429731007252774651-py3-none-any.whl",
+  "native": "manimlib_native-0.1.0.dev429731007252774651-cp39-abi3-pyemscripten_2026_0_wasm32.whl"
 }
