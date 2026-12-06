@@ -123,9 +123,8 @@ class ImageMobject(Mobject):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<circle cx="2.1" cy="9.4" r="1.2" fill="#94A3B8"/>'
-        '<circle cx="2.1" cy="14.6" r="1.2" fill="#94A3B8"/>'
-        '<circle cx="21.9" cy="9.4" r="1.2" fill="#94A3B8"/>'
-        '<circle cx="21.9" cy="14.6" r="1.2" fill="#94A3B8"/>'
+        '<rect x="2.5" y="4.5" width="19" height="15" rx="1.5" fill="#1E293B" stroke="#94A3B8" stroke-width="1.3"/>'
+        '<circle cx="16.5" cy="9" r="2" fill="#FFFF00"/>'
+        '<path d="M3.5 18.5L9.5 11L13 15.2L15.5 12.8L20.5 18.5Z" fill="#83C167"/>'
         '</svg>'
     )

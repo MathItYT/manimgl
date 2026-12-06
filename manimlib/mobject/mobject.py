@@ -2705,7 +2705,7 @@ class Point(Mobject):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<circle cx="12.0" cy="12.0" r="10.0" fill="#FFFFFF"/>'
+        '<circle cx="12.0" cy="12.0" r="2.9" fill="#FFFFFF"/>'
         '</svg>'
     )
 

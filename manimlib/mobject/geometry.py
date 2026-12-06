@@ -211,7 +211,8 @@ class TipableVMobject(VMobject):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '<path d="M3 19C6 8 11 6 17.5 7.6" fill="none" stroke="#DDDDDD" stroke-width="1.4" stroke-linecap="round"/>'
+        '<path d="M21.5 8.6L15.8 10.8L17.1 4.7Z" fill="#DDDDDD"/>'
         '</svg>'
     )
 
@@ -353,6 +354,10 @@ class CurvedArrow(ArcBetweenPoints):
         A CurvedArrow object satisfying the specified parameters
     '''
 
+    # Drawn 24px wide in the editor's shelf: what reads at that size
+    editor_thumbnail_args = ('LEFT', 'RIGHT')
+
+
     def __init__(
         self,
         start_point: Annotated[Vect3, Example('LEFT * 2')],
@@ -364,8 +369,8 @@ class CurvedArrow(ArcBetweenPoints):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<path d="M2.0 9.7Q3.7 11.6 6.1 12.8Q8.5 14.0 11.1 14.2Q13.8 14.3 16.3 13.5Q18.8 12.6 20.8 10.9" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
-        '<path d="M22.0 9.7Q21.1 10.0 20.1 10.3Q20.8 10.9 21.4 11.5Q21.7 10.6 22.0 9.7Z" fill="#DDDDDD" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M2.0 9.4Q3.5 11.4 5.6 12.6Q7.8 13.9 10.2 14.3Q12.7 14.6 15.1 14.0Q17.5 13.4 19.5 11.9" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M22.0 9.4Q20.1 10.0 18.3 10.6Q19.5 11.9 20.8 13.1Q21.4 11.2 22.0 9.4Z" fill="#DDDDDD" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
         '</svg>'
     )
 
@@ -391,6 +396,10 @@ class CurvedDoubleArrow(CurvedArrow):
         A CurvedDoubleArrow object satisfying the specified parameters
     '''
 
+    # Drawn 24px wide in the editor's shelf: what reads at that size
+    editor_thumbnail_args = ('LEFT', 'RIGHT')
+
+
     def __init__(
         self,
         start_point: Annotated[Vect3, Example('LEFT * 2')],
@@ -402,9 +411,9 @@ class CurvedDoubleArrow(CurvedArrow):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<path d="M3.1 11.7Q5.0 13.3 7.4 14.1Q9.8 14.9 12.3 14.7Q14.8 14.6 17.1 13.4Q19.3 12.3 21.0 10.4" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
-        '<path d="M22.0 9.1Q21.2 9.5 20.3 9.9Q21.0 10.4 21.7 10.9Q21.8 10.0 22.0 9.1Z" fill="#DDDDDD" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
-        '<path d="M2.0 10.4Q2.2 11.3 2.5 12.2Q3.1 11.7 3.7 11.1Q2.9 10.8 2.0 10.4Z" fill="#DDDDDD" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M3.9 13.5Q5.8 14.9 8.1 15.4Q10.4 16.0 12.7 15.6Q15.0 15.3 17.1 14.0Q19.1 12.8 20.4 10.9" fill="none" stroke="#DDDDDD" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M22.0 8.0Q20.5 9.1 19.0 10.1Q20.4 10.9 21.9 11.7Q22.0 9.9 22.0 8.0Z" fill="#DDDDDD" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M2.0 10.9Q2.3 12.7 2.7 14.5Q3.9 13.5 5.2 12.5Q3.6 11.7 2.0 10.9Z" fill="#DDDDDD" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
         '</svg>'
     )
 
@@ -510,7 +519,7 @@ class Dot(Circle):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<path d="M22.0 12.0Q22.0 10.0 21.2 8.2Q20.5 6.3 19.1 4.9Q17.7 3.5 15.8 2.8Q14.0 2.0 12.0 2.0Q10.0 2.0 8.2 2.8Q6.3 3.5 4.9 4.9Q3.5 6.3 2.8 8.2Q2.0 10.0 2.0 12.0Q2.0 14.0 2.8 15.8Q3.5 17.7 4.9 19.1Q6.3 20.5 8.2 21.2Q10.0 22.0 12.0 22.0Q14.0 22.0 15.8 21.2Q17.7 20.5 19.1 19.1Q20.5 17.7 21.2 15.8Q22.0 14.0 22.0 12.0Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M14.9 12.0Q14.9 11.4 14.7 10.9Q14.4 10.4 14.0 10.0Q13.6 9.6 13.1 9.3Q12.6 9.1 12.0 9.1Q11.4 9.1 10.9 9.3Q10.4 9.6 10.0 10.0Q9.6 10.4 9.3 10.9Q9.1 11.4 9.1 12.0Q9.1 12.6 9.3 13.1Q9.6 13.6 10.0 14.0Q10.4 14.4 10.9 14.7Q11.4 14.9 12.0 14.9Q12.6 14.9 13.1 14.7Q13.6 14.4 14.0 14.0Q14.4 13.6 14.7 13.1Q14.9 12.6 14.9 12.0Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
         '</svg>'
     )
 
@@ -541,7 +550,7 @@ class SmallDot(Dot):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<path d="M22.0 12.0Q22.0 10.0 21.2 8.2Q20.5 6.3 19.1 4.9Q17.7 3.5 15.8 2.8Q14.0 2.0 12.0 2.0Q10.0 2.0 8.2 2.8Q6.3 3.5 4.9 4.9Q3.5 6.3 2.8 8.2Q2.0 10.0 2.0 12.0Q2.0 14.0 2.8 15.8Q3.5 17.7 4.9 19.1Q6.3 20.5 8.2 21.2Q10.0 22.0 12.0 22.0Q14.0 22.0 15.8 21.2Q17.7 20.5 19.1 19.1Q20.5 17.7 21.2 15.8Q22.0 14.0 22.0 12.0Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M13.4 12.0L13.3 11.4L13.0 11.0L12.0 10.6L11.4 10.7L10.7 11.4L10.6 12.0L11.0 13.0L11.4 13.3L12.6 13.3L13.0 13.0L13.4 12.0Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
         '</svg>'
     )
 
@@ -1181,7 +1190,8 @@ class StrokeArrow(Line):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<path d="M2.0 12.0Q11.5 12.0 20.9 12.0Q20.9 12.0 20.9 12.0Q21.5 12.0 22.0 12.0" fill="none" stroke="#BBBBBB" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M2.5 12H16" fill="none" stroke="#BBBBBB" stroke-width="1.6" stroke-linecap="round"/>'
+        '<path d="M15 8.6L21.6 12L15 15.4Z" fill="#BBBBBB" stroke="#BBBBBB" stroke-width="0.8" stroke-linejoin="round"/>'
         '</svg>'
     )
 
@@ -1233,7 +1243,7 @@ class Arrow(Line):
     def __init__(
         self,
         start: Vect3 | Mobject = LEFT,
-        end: Vect3 | Mobject = LEFT,
+        end: Vect3 | Mobject = RIGHT,
         buff: float = MED_SMALL_BUFF,
         path_arc: Angle = 0,
         fill_color: ManimColor = DEFAULT_LIGHT_COLOR,
@@ -1367,7 +1377,7 @@ class Arrow(Line):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<path d="M20.7 14.0Q12.0 14.0 3.3 14.0Q3.3 18.0 3.3 22.0Q12.0 17.0 20.7 12.0Q12.0 7.0 3.3 2.0Q3.3 6.0 3.3 10.0Q12.0 10.0 20.7 10.0Q20.7 12.0 20.7 14.0Z" fill="#BBBBBB" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M2.0 12.3Q10.7 12.3 19.4 12.3Q19.4 12.9 19.4 13.5Q20.7 12.7 22.0 12.0Q20.7 11.3 19.4 10.5Q19.4 11.1 19.4 11.7Q10.7 11.7 2.0 11.7Q2.0 12.0 2.0 12.3Z" fill="#BBBBBB" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
         '</svg>'
     )
 

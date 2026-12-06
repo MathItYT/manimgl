@@ -323,7 +323,9 @@ class TransformMatchingStrings(TransformMatchingParts):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '<text x="12" y="8.5" text-anchor="middle" fill="#DDDDDD" font-size="8.5" font-weight="700" font-family="sans-serif">ab</text>'
+        '<path d="M9 10.5L15 15M15 10.5L9 15" stroke="#58C4DD" stroke-width="1.1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<text x="12" y="22" text-anchor="middle" fill="#FFFF00" font-size="8.5" font-weight="700" font-family="sans-serif">ba</text>'
         '</svg>'
     )
 
@@ -334,6 +336,8 @@ class TransformMatchingTex(TransformMatchingStrings):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '<text x="12" y="9" text-anchor="middle" fill="#DDDDDD" font-size="10" font-weight="400" font-family="serif" font-style="italic">xy</text>'
+        '<path d="M8 10.5L16 15M16 10.5L8 15" stroke="#58C4DD" stroke-width="1.1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<text x="12" y="22" text-anchor="middle" fill="#FFFF00" font-size="10" font-weight="400" font-family="serif" font-style="italic">yx</text>'
         '</svg>'
     )

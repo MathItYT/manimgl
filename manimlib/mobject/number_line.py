@@ -505,6 +505,13 @@ class Slider(VGroup):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '<path d="M3 11H21" stroke="#475569" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M3 11H14" stroke="#58C4DD" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M3 16V18.5" stroke="#94A3B8" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M7.5 16V18.5" stroke="#94A3B8" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M12 16V18.5" stroke="#94A3B8" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M16.5 16V18.5" stroke="#94A3B8" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M21 16V18.5" stroke="#94A3B8" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<circle cx="14" cy="11" r="3" fill="#DDDDDD"/>'
         '</svg>'
     )

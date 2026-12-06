@@ -250,7 +250,10 @@ class CameraPath(Animation):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '<path d="M3.5 20C6 11 12 18 14.5 11.5" stroke="#94A3B8" stroke-width="1.3" stroke-dasharray="2 1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<circle cx="3.5" cy="20" r="1.5" fill="#94A3B8"/>'
+        '<rect x="12.5" y="3" width="7" height="5.5" rx="1" fill="#58C4DD"/>'
+        '<path d="M19.5 4.8L22 3.5V8L19.5 6.7Z" fill="#58C4DD"/>'
         '</svg>'
     )
 
@@ -1081,7 +1084,13 @@ def RotationalBlur(source: Mobject, shutter: Proportion = 0.5):
 
 RotationalBlur.editor_thumbnail = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-    '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+    '<path d="M20.9 8.8A9.5 9.5 0 0 1 12.8 21.5" stroke="#DDDDDD" stroke-opacity="0.3" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+    '<path d="M3.1 15.2A9.5 9.5 0 0 1 11.2 2.5" stroke="#DDDDDD" stroke-opacity="0.3" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+    '<path d="M18.8 9.5A7.2 7.2 0 0 1 12.6 19.2" stroke="#DDDDDD" stroke-opacity="0.55" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+    '<path d="M5.2 14.5A7.2 7.2 0 0 1 11.4 4.8" stroke="#DDDDDD" stroke-opacity="0.55" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+    '<path d="M16.6 10.3A4.9 4.9 0 0 1 12.4 16.9" stroke="#DDDDDD" stroke-opacity="0.85" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+    '<path d="M7.4 13.7A4.9 4.9 0 0 1 11.6 7.1" stroke="#DDDDDD" stroke-opacity="0.85" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+    '<circle cx="12" cy="12" r="2" fill="#DDDDDD"/>'
     '</svg>'
 )
 
@@ -1149,6 +1158,9 @@ class CameraShake(Animation):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '<rect x="6.5" y="9" width="7.4" height="5.8" rx="1" fill="#58C4DD"/>'
+        '<path d="M13.9 10.9L16.5 9.5V14.2L13.9 12.9Z" fill="#58C4DD"/>'
+        '<path d="M3.5 8.5Q1.8 12 3.5 15.5M21.2 8.5Q22.9 12 21.2 15.5" stroke="#DDDDDD" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M5.5 6Q12 3.8 18.5 6M5.5 18Q12 20.2 18.5 18" stroke="#DDDDDD" stroke-opacity="0.45" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
         '</svg>'
     )

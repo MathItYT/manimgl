@@ -30,8 +30,24 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT_PATH = ROOT / "examples" / "docs" / "mobject_thumbnails.json"
-# Drawn by hand, as what they stand for draws nothing: never redrawn
-HAND_DRAWN = {"Mobject", "VMobject"}
+# Drawn by hand, as what they stand for draws nothing (StrokeArrow's tip is drawn by its
+# shader, not its points): never redrawn
+HAND_DRAWN = {
+    "Mobject", "VMobject", "StrokeArrow",
+    # No sample of these reads at 24 pixels: a plane is a solid square, a field a smudge
+    "TipableVMobject", "NumberPlane", "ComplexPlane", "VectorField", "TimeVaryingVectorField",
+    "Piano3D", "Toast",
+    # What these show is not in their points, or they have none (a tracker, a file, a shader,
+    # the camera): a glyph of their own, not their category's
+    "Slider", "SpringTracker", "VectorizedPoint", "Speedometer", "ImageMobject", "PMobject",
+    "PGroup", "SVGMobject", "ShaderMobject", "Sprite", "Subtitles", "TracedPath", "TracingTail",
+    "VMobjectFromSVGPath", "VideoMobject",
+    "AddTextWordByWord", "CameraPath", "CameraShake", "ChangeDecimalToValue", "ChangingDecimal",
+    "CountInFrom", "Fade", "MoveToTarget", "Restore", "RollDice", "StateAnimation",
+    "TransformMatchingStrings", "TransformMatchingTex", "VFXAnimation", "ClockPassesTime",
+    "AnimateModifier", "ClipAnimation", "SourceAnimation",
+    "CustomVFX", "Mask", "RotationalBlur",
+}
 
 
 def attribute_lines(svg: str, indent: str, target: str) -> list[str]:

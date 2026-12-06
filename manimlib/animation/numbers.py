@@ -39,7 +39,8 @@ class ChangingDecimal(Animation):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '<text x="12" y="12.5" text-anchor="middle" fill="#DDDDDD" font-size="10" font-weight="700" font-family="sans-serif">4.2</text>'
+        '<path d="M3 18Q6 14.5 9 18T15 18T21 18" stroke="#58C4DD" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
         '</svg>'
     )
 
@@ -60,7 +61,9 @@ class ChangeDecimalToValue(ChangingDecimal):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '<text x="10" y="16" text-anchor="middle" fill="#DDDDDD" font-size="10" font-weight="700" font-family="sans-serif">2.5</text>'
+        '<path d="M20 18V8" stroke="#83C167" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M20 6L21.5 8.6L18.5 8.6Z" fill="#83C167"/>'
         '</svg>'
     )
 
@@ -81,6 +84,9 @@ class CountInFrom(ChangingDecimal):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '<text x="5.5" y="15.5" text-anchor="middle" fill="#DDDDDD" fill-opacity="0.4" font-size="9" font-weight="700" font-family="sans-serif">0</text>'
+        '<path d="M9 12H13.5" stroke="#94A3B8" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M15.5 12L13.4 13.2L13.4 10.8Z" fill="#94A3B8"/>'
+        '<text x="19.5" y="16.5" text-anchor="middle" fill="#DDDDDD" font-size="11" font-weight="700" font-family="sans-serif">9</text>'
         '</svg>'
     )

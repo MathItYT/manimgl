@@ -270,7 +270,9 @@ class SpringTracker(ValueTracker):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '<path d="M2.2 5V19" stroke="#94A3B8" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M3 12L4.5 15.2L6 8.8L7.5 15.2L9 8.8L10.5 15.2L12 8.8L13.5 15.2L15 12" stroke="#DDDDDD" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<circle cx="18.5" cy="12" r="3.3" fill="#58C4DD"/>'
         '</svg>'
     )
 

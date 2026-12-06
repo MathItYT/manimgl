@@ -794,6 +794,8 @@ class SingleStringTypst(StringMobject):
 
 
 class Typst(SingleStringTypst):
+    editor_thumbnail_args = ('"$sqrt(x)$"',)
+
     def __init__(
         self,
         *typst_strings: Annotated[CompilableText, Example('"integral_0^infinity e^(-x^2) dif x = sqrt(pi)/2"')],
@@ -820,24 +822,17 @@ class Typst(SingleStringTypst):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<polygon points="2,12 2,14 2,15 2,15 3,15 3,14 3,14 4,9 4,9 4,9 4,9 4,9 4,9" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="4,10 5,10 6,10 6,10 6,10 6,10 6,10 6,9 6,9 6,9 6,9 6,9 6,9 6,9 5,9 5,9 5,9 5,9" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="3,15 4,15 4,15 4,15 4,15 4,15 4,14 4,14 4,14 4,14 4,14 4,14 4,14 4,14 3,14" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="7,12 7,12 8,12 8,12 8,12 8,12 8,12 8,12 8,12 8,12 8,11 8,11 8,11 8,11 8,11 7,11 7,12 7,12" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="8,12 9,11 9,11 9,11 9,11 9,11 8,11 8,11 8,11" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="10,12 10,12 10,12 10,12 10,11 10,11 10,11 11,11 11,11 10,11 10,11 10,11 10,11 10,11 10,11" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="11,11 11,11 11,11 11,11 11,10 11,10 11,10 11,10 11,10 11,10 11,10 11,10 11,10 11,10 11,10 11,10" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="12,12 13,12 13,12 13,12 13,12 13,12 13,11 13,11 12,12 12,12" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="13,12 14,12 14,12 14,12 15,12 15,12 15,12 15,12 15,12 15,12 15,11 15,11 14,11 14,11 14,11 14,12 14,12 14,12" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="16,12 17,12 17,12 17,12 17,12 16,12 16,12" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="18,9 19,10 19,11 19,11 19,11 19,11 19,11 19,11 19,11 21,9 21,9 21,9 21,9 21,9 21,9 20,9" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="21,11 21,11 22,11 22,11 22,11 22,10 22,10 22,10 22,10 21,10 21,10 21,10 21,10 21,10 21,10 21,10" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="20,14 21,14 21,14 21,13 20,12 20,12 20,13 20,13 20,13 20,13 20,13" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
+        '<path d="M13.6 5.1Q13.7 5.0 13.7 5.0Q13.7 4.9 13.7 4.9Q13.7 4.7 13.6 4.6Q13.5 4.5 13.4 4.5Q13.2 4.5 13.2 4.5Q13.1 4.6 13.1 4.7Q11.5 7.7 10.6 9.5Q9.8 11.1 9.8 11.2Q9.8 11.2 9.8 11.2Q9.8 11.3 9.1 12.9Q8.3 14.5 6.8 17.8Q5.5 14.9 4.2 12.0Q4.1 11.9 4.0 11.8Q4.0 11.8 3.9 11.8Q3.9 11.8 3.8 11.8Q3.8 11.8 3.7 11.9Q2.9 12.5 2.2 13.0Q2.1 13.1 2.0 13.2Q2.0 13.2 2.0 13.3Q2.0 13.4 2.1 13.4Q2.1 13.5 2.2 13.5Q2.2 13.5 2.3 13.5Q2.4 13.4 2.5 13.4Q2.8 13.1 3.2 12.8Q4.6 16.0 6.1 19.3Q6.1 19.4 6.2 19.4Q6.3 19.5 6.4 19.5Q6.5 19.5 6.6 19.5Q6.7 19.4 6.8 19.3Q10.2 12.2 13.6 5.1Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M13.4 4.9Q17.7 4.9 22.0 4.9" fill="none" stroke="#FFFFFF" stroke-opacity="1.00" stroke-width="1.3" fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M21.3 11.1Q21.3 10.6 20.9 10.3Q20.5 10.1 19.9 10.1Q19.4 10.1 19.0 10.3Q18.6 10.6 18.4 11.1Q18.1 10.6 17.7 10.3Q17.3 10.1 16.7 10.1Q16.2 10.1 15.7 10.3Q15.3 10.6 14.9 11.1Q14.6 11.5 14.5 11.9Q14.3 12.2 14.3 12.4Q14.3 12.5 14.4 12.6Q14.4 12.6 14.5 12.6Q14.6 12.6 14.7 12.6Q14.8 12.5 14.8 12.4Q15.0 11.6 15.5 11.1Q16.0 10.5 16.7 10.5Q17.1 10.5 17.3 10.7Q17.5 11.0 17.5 11.4Q17.5 11.7 17.2 12.5Q17.1 13.4 16.7 14.9Q16.5 15.7 16.1 16.1Q15.8 16.4 15.3 16.4Q15.1 16.4 15.0 16.4Q14.9 16.4 14.7 16.3Q15.0 16.2 15.2 16.0Q15.3 15.8 15.3 15.5Q15.3 15.2 15.2 15.1Q15.0 14.9 14.7 14.9Q14.4 14.9 14.1 15.2Q13.8 15.5 13.8 15.8Q13.8 16.3 14.3 16.6Q14.7 16.9 15.3 16.9Q15.8 16.9 16.1 16.6Q16.5 16.4 16.8 15.8Q17.0 16.4 17.5 16.6Q17.9 16.9 18.4 16.9Q19.0 16.9 19.4 16.6Q19.9 16.4 20.2 15.9Q20.6 15.4 20.7 15.1Q20.9 14.8 20.9 14.5Q20.9 14.4 20.8 14.4Q20.7 14.3 20.6 14.3Q20.5 14.3 20.5 14.4Q20.4 14.4 20.4 14.5Q20.2 15.3 19.7 15.8Q19.1 16.4 18.5 16.4Q18.1 16.4 17.9 16.2Q17.7 16.0 17.7 15.5Q17.7 15.4 17.8 15.1Q17.8 14.7 18.0 14.2Q18.2 13.2 18.5 12.2Q18.7 11.4 19.0 10.9Q19.4 10.5 19.9 10.5Q20.0 10.5 20.2 10.5Q20.3 10.6 20.5 10.6Q20.2 10.7 20.0 10.9Q19.9 11.1 19.9 11.4Q19.9 11.7 20.0 11.9Q20.2 12.0 20.5 12.0Q20.8 12.0 21.1 11.7Q21.3 11.5 21.3 11.1Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
         '</svg>'
     )
 
 
 class TypstText(SingleStringTypst):
+    # Drawn 24px wide in the editor's shelf: what reads at that size
+    editor_thumbnail_args = ('"Aa"',)
+
     def __init__(
         self,
         *typst_strings: Annotated[CompilableText, Example('"Typst paragraph"')],
@@ -863,19 +858,7 @@ class TypstText(SingleStringTypst):
         )
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<polygon points="2,13 4,13 4,11 4,11 4,11 2,11 2,11 2,11" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="4,13 4,13 4,13 4,13 4,13 4,13 5,12 5,11 4,11" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="5,13 5,13 6,13 7,12 7,12 6,11 6,11 5,11" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="7,13 7,13 7,13 8,13 8,12 8,12 8,11 8,11 8,11 7,11 7,12 7,12" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="8,13 8,13 9,13 9,13 9,12 9,12 9,11 8,11 8,11 8,12" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="10,13 10,13 11,13 11,12 11,12 11,11 10,11 10,11" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="11,13 12,13 12,13 13,13 13,13 13,13 13,12 12,12 12,12 12,11 12,11 12,12 12,12" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="13,13 14,13 14,12 14,12 14,11 13,11 13,11" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="14,13 14,13 15,13 15,13 15,13 15,13 15,12 15,12 15,12 15,11 14,11 14,12" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="15,13 15,13 16,13 16,13 17,13 17,12 17,12 17,11 16,11 16,11 16,11 16,12 15,12" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="17,13 17,13 18,12 18,12 17,11 17,11 17,11" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="18,13 18,13 18,13 19,13 19,13 19,13 19,12 19,12 19,12 18,11 18,11 18,12" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="19,13 19,13 20,13 20,12 20,12 20,11 19,11 19,11 19,11" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
-        '<polygon points="21,13 22,13 22,13 22,12 21,11 21,11 21,11" fill="#FFFFFF" fill-opacity="0.70" stroke="#FFFFFF" stroke-width="0.8"/>'
+        '<path d="M13.3 17.3Q12.4 17.3 12.1 17.2Q11.8 17.1 11.7 16.8Q9.8 11.5 8.0 6.2Q8.0 6.1 7.8 6.0Q7.8 6.0 7.6 6.0Q7.6 6.0 7.5 6.0Q7.3 6.1 7.3 6.2Q5.5 11.3 3.7 16.4Q3.5 16.8 3.1 17.1Q2.7 17.3 2.1 17.3Q2.1 17.3 2.0 17.3Q2.0 17.6 2.0 17.8Q2.0 17.8 2.0 17.8Q2.8 17.8 3.5 17.8Q4.0 17.8 4.6 17.8Q5.1 17.8 5.6 17.8Q5.6 17.6 5.6 17.3Q5.0 17.3 4.6 17.0Q4.3 16.8 4.3 16.4Q4.3 16.3 4.4 16.0Q4.5 15.7 5.1 14.1Q7.2 14.1 9.2 14.1Q9.3 14.3 9.5 15.0Q10.1 16.7 10.1 16.8Q10.1 17.1 9.7 17.2Q9.4 17.3 8.9 17.3Q8.8 17.3 8.8 17.3Q8.8 17.6 8.8 17.8Q9.2 17.8 9.8 17.8Q10.4 17.8 11.1 17.8Q11.6 17.8 12.5 17.8Q13.1 17.8 13.3 17.8Q13.3 17.6 13.3 17.3ZM9.0 13.5Q7.2 13.5 5.3 13.5Q5.8 12.1 6.8 9.3Q7.0 8.5 7.2 8.2Q7.2 8.2 7.2 8.2Q7.2 8.2 7.3 8.6Q8.0 10.4 9.0 13.5Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
+        '<path d="M20.4 13.2Q20.4 12.6 20.3 12.2Q20.2 11.7 19.8 11.4Q19.4 10.9 18.8 10.7Q18.2 10.4 17.4 10.4Q16.6 10.4 15.8 10.9Q15.0 11.4 15.0 12.3Q15.0 12.7 15.2 12.9Q15.4 13.1 15.8 13.1Q16.1 13.1 16.3 12.9Q16.6 12.6 16.6 12.3Q16.6 12.0 16.3 11.8Q16.1 11.5 15.7 11.5Q16.0 11.2 16.5 11.0Q17.0 10.8 17.4 10.8Q18.2 10.8 18.7 11.3Q19.2 11.9 19.2 12.8Q19.2 13.2 19.2 13.5Q16.8 13.6 15.5 14.5Q14.6 15.2 14.6 16.2Q14.6 17.2 15.5 17.6Q16.2 18.0 17.2 18.0Q17.9 18.0 18.5 17.6Q19.1 17.3 19.4 16.6Q19.4 17.0 19.6 17.4Q20.0 17.9 20.7 17.9Q21.1 17.9 21.5 17.6Q22.0 17.2 22.0 16.4Q22.0 15.9 22.0 15.4Q21.8 15.4 21.6 15.4Q21.6 15.9 21.6 16.4Q21.6 16.9 21.4 17.2Q21.2 17.4 21.0 17.4Q20.7 17.4 20.6 17.2Q20.4 16.9 20.4 16.3Q20.4 14.7 20.4 13.2ZM19.2 15.5Q19.2 16.5 18.6 17.1Q18.0 17.6 17.3 17.6Q16.6 17.6 16.2 17.2Q15.8 16.8 15.8 16.2Q15.8 15.4 16.5 14.8Q17.4 13.9 19.2 13.9Q19.2 14.7 19.2 15.5Z" fill="#FFFFFF" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
         '</svg>'
     )

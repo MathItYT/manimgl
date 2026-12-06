@@ -9,6 +9,7 @@ from manimlib.typing import UnsignedFloat, UnsignedInt
 import math
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any
 
 # Default conversion: 100 CSS px == 1.0 Manim world unit (so 800px == 8.0 frame height)
@@ -26,6 +27,17 @@ INHERITED_PROPERTIES: frozenset[str] = frozenset({
     "line-height",
     "letter-spacing",
     "visibility",
+    "font-variant",
+    "text-transform",
+    "word-spacing",
+    "white-space",
+    "cursor",
+    # SVG paint is inherited, so a style on a group reaches the shapes inside it
+    "fill",
+    "fill-opacity",
+    "stroke",
+    "stroke-width",
+    "stroke-opacity",
 })
 
 
@@ -50,10 +62,21 @@ class SimpleSelector:
 
     def specificity(self) -> tuple[int, int, int]:
         a = 1 if self.id else 0
-        b = len(self.classes) + len(self.attrs) + sum(
-            1 for name, _ in self.pseudos if name not in ("where",)
-        )
+        b = len(self.classes) + len(self.attrs)
         c = 1 if (self.tag and self.tag != "*") else 0
+        for name, arg in self.pseudos:
+            if name == "where":
+                continue
+            if name in ("is", "not", "has") and arg:
+                inner = max(
+                    (parse_selector(x).specificity() for x in _split_top_level(arg, ",")),
+                    default=(0, 0, 0),
+                )
+                a += inner[0]
+                b += inner[1]
+                c += inner[2]
+                continue
+            b += 1
         return (a, b, c)
 
 
@@ -79,6 +102,64 @@ class CSSRule:
     declarations: list[Declaration]
     order: int = 0
     media: str | None = None
+
+
+@dataclass
+class KeyframeBlock:
+    offsets: list[float]                 # 0..1, one block may name several (`0%, 100%`)
+    declarations: list[Declaration]
+
+
+@dataclass
+class Keyframes:
+    name: str
+    blocks: list[KeyframeBlock] = field(default_factory=list)
+    media: str | None = None
+
+    def frames(self) -> list[tuple[float, list[Declaration]]]:
+        """(offset, declarations) sorted by offset, one entry per offset."""
+        out: list[tuple[float, list[Declaration]]] = []
+        for blk in self.blocks:
+            for off in blk.offsets:
+                out.append((off, blk.declarations))
+        out.sort(key=lambda x: x[0])
+        return out
+
+
+def _parse_keyframe_selector(text: str) -> list[float]:
+    offs: list[float] = []
+    for part in text.split(","):
+        p = part.strip().lower()
+        if p == "from":
+            offs.append(0.0)
+        elif p == "to":
+            offs.append(1.0)
+        elif p.endswith("%"):
+            try:
+                offs.append(max(0.0, min(1.0, float(p[:-1]) / 100.0)))
+            except ValueError:
+                pass
+    return offs
+
+
+def parse_keyframes_body(name: str, body: str, media: str | None = None) -> Keyframes:
+    kf = Keyframes(name=name.strip().strip("'\""), media=media)
+    i = 0
+    n = len(body)
+    while i < n:
+        brace = body.find("{", i)
+        if brace == -1:
+            break
+        end = body.find("}", brace)
+        if end == -1:
+            break
+        sel = body[i:brace].strip()
+        decls = parse_declarations(body[brace + 1:end])
+        offs = _parse_keyframe_selector(sel)
+        if offs:
+            kf.blocks.append(KeyframeBlock(offs, decls))
+        i = end + 1
+    return kf
 
 
 # =====================================================================
@@ -284,11 +365,27 @@ def _parse_simple_selector(token: str) -> SimpleSelector:
                 i = end + 1
                 continue
         elif ch == ":":
-            # Support :pseudo and :pseudo(arg)
-            m = re.match(r"::?([\w-]+)(?:\(([^)]*)\))?", token[i:])
+            # Support :pseudo and :pseudo(arg), the argument's parentheses balanced
+            m = re.match(r"::?([\w-]+)", token[i:])
             if m:
-                sel.pseudos.append((m.group(1).lower(), m.group(2)))
-                i += len(m.group(0))
+                name = m.group(1).lower()
+                j = i + len(m.group(0))
+                arg = None
+                if j < n and token[j] == "(":
+                    depth = 0
+                    k = j
+                    while k < n:
+                        if token[k] == "(":
+                            depth += 1
+                        elif token[k] == ")":
+                            depth -= 1
+                            if depth == 0:
+                                break
+                        k += 1
+                    arg = token[j + 1:k]
+                    j = k + 1
+                sel.pseudos.append((name, arg))
+                i = j
                 continue
         elif ch == "*":
             sel.tag = "*"
@@ -306,7 +403,12 @@ def _parse_simple_selector(token: str) -> SimpleSelector:
 
 def parse_selector(selector_str: str) -> ComplexSelector:
     """Parse a single complex CSS selector with combinators (` `, `>`, `+`, `~`)."""
-    raw = selector_str.strip()
+    return _parse_selector_cached(selector_str.strip())
+
+
+@lru_cache(maxsize=2048)
+def _parse_selector_cached(selector_str: str) -> ComplexSelector:
+    raw = selector_str
     # Normalize combinator spacing outside brackets/parens
     parts: list[tuple[str | None, SimpleSelector]] = []
     tokens: list[str] = []
@@ -360,8 +462,13 @@ def parse_selector(selector_str: str) -> ComplexSelector:
     return ComplexSelector(parts=parts, raw=raw)
 
 
-def parse_stylesheet(css_text: str) -> list[CSSRule]:
-    """Parse a full CSS stylesheet (including nested `@media (...) { ... }` blocks)."""
+def parse_stylesheet(css_text: str, keyframes: dict[str, Keyframes] | None = None) -> list[CSSRule]:
+    """
+    Parse a full CSS stylesheet (including nested `@media (...) { ... }` blocks).
+
+    `@keyframes name { ... }` blocks go into `keyframes` when a dict is given; `@supports`
+    and `@layer` blocks are read as if their condition held.
+    """
     text = _strip_comments(css_text)
     rules: list[CSSRule] = []
     order = [0]
@@ -398,10 +505,18 @@ def parse_stylesheet(css_text: str) -> list[CSSRule]:
             body = src[brace_idx + 1:j - 1].strip()
             i = j
 
-            if header.lower().startswith("@media"):
+            low_header = header.lower()
+            if low_header.startswith("@media"):
                 cond = header[6:].strip()
                 combined_media = f"{media} and {cond}" if media else cond
                 _parse_block(body, media=combined_media)
+            elif re.match(r"^@(-[a-z]+-)?keyframes\b", low_header):
+                name = header.split(None, 1)[1] if len(header.split(None, 1)) > 1 else ""
+                kf = parse_keyframes_body(name, body, media=media)
+                if keyframes is not None and kf.name:
+                    keyframes[kf.name] = kf
+            elif low_header.startswith("@supports") or low_header.startswith("@layer"):
+                _parse_block(body, media=media)
             elif header.startswith("@"):
                 # Skip unsupported at-rules cleanly (e.g. @charset, @import)
                 continue
@@ -479,27 +594,47 @@ def _parse_px_raw(val: str) -> float:
         return 0.0
 
 
+def _find_var_calls(text: str) -> list[tuple[int, int, str]]:
+    """(start, end, inner) of each innermost-first `var(...)`, parentheses balanced."""
+    out: list[tuple[int, int, str]] = []
+    for m in re.finditer(r"var\(", text):
+        start = m.start()
+        depth = 0
+        j = m.end() - 1
+        while j < len(text):
+            ch = text[j]
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            j += 1
+        if j < len(text):
+            out.append((start, j + 1, text[m.end():j]))
+    return out
+
+
 def resolve_css_vars(value: str, custom_props: dict[str, str], max_depth: UnsignedInt = 8) -> str:
     """Resolve `var(--name, fallback)` recursively per W3C CSS Custom Properties."""
     out = value
     for _ in range(max_depth):
         if "var(" not in out:
             break
-
-        def _repl(match: re.Match) -> str:
-            inner = match.group(1).strip()
-            if "," in inner:
-                name, fallback = inner.split(",", 1)
-                name = name.strip()
-                fallback = fallback.strip()
-            else:
-                name, fallback = inner, ""
-            return custom_props.get(name, fallback)
-
-        new_out = re.sub(r"var\(([^()]+)\)", _repl, out)
-        if new_out == out:
+        calls = _find_var_calls(out)
+        if not calls:
             break
-        out = new_out
+        # Replace the last one first, so earlier offsets stay valid; nested ones are
+        # handled on the next pass
+        start, end, inner = calls[-1]
+        if "," in inner:
+            name, fallback = inner.split(",", 1)
+            name = name.strip()
+            fallback = fallback.strip()
+        else:
+            name, fallback = inner.strip(), ""
+        repl = custom_props.get(name, fallback)
+        out = out[:start] + repl + out[end:]
     return out
 
 

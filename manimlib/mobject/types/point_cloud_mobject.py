@@ -102,8 +102,16 @@ class PMobject(Mobject):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
-        '<path d="M10 9l5 3-5 3z" fill="#94A3B8"/>'
+        '<circle cx="5" cy="13" r="1.4" fill="#58C4DD"/>'
+        '<circle cx="8" cy="8" r="1.4" fill="#58C4DD"/>'
+        '<circle cx="9.5" cy="15.5" r="1.4" fill="#58C4DD"/>'
+        '<circle cx="12" cy="11" r="1.4" fill="#58C4DD"/>'
+        '<circle cx="13" cy="5.5" r="1.4" fill="#58C4DD"/>'
+        '<circle cx="15" cy="16" r="1.4" fill="#58C4DD"/>'
+        '<circle cx="16.5" cy="9.5" r="1.4" fill="#58C4DD"/>'
+        '<circle cx="19" cy="13.5" r="1.4" fill="#58C4DD"/>'
+        '<circle cx="6.5" cy="18.5" r="1.4" fill="#58C4DD"/>'
+        '<circle cx="18" cy="5" r="1.4" fill="#58C4DD"/>'
         '</svg>'
     )
 
@@ -117,7 +125,14 @@ class PGroup(PMobject):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
-        '<path d="M10 9l5 3-5 3z" fill="#94A3B8"/>'
+        '<rect x="1.5" y="4" width="21" height="16" rx="3" stroke="#94A3B8" stroke-width="1" stroke-dasharray="2 1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<circle cx="5" cy="9" r="1.3" fill="#58C4DD"/>'
+        '<circle cx="8" cy="7.5" r="1.3" fill="#58C4DD"/>'
+        '<circle cx="6.5" cy="12.5" r="1.3" fill="#58C4DD"/>'
+        '<circle cx="9.5" cy="11" r="1.3" fill="#58C4DD"/>'
+        '<circle cx="15" cy="13" r="1.3" fill="#FFFF00"/>'
+        '<circle cx="18.5" cy="11.5" r="1.3" fill="#FFFF00"/>'
+        '<circle cx="17" cy="16.5" r="1.3" fill="#FFFF00"/>'
+        '<circle cx="14" cy="16.5" r="1.3" fill="#FFFF00"/>'
         '</svg>'
     )

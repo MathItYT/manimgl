@@ -169,7 +169,7 @@ class DotCloud(PMobject):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<circle cx="12.0" cy="12.0" r="10.0" fill="#888888"/>'
+        '<circle cx="12.0" cy="12.0" r="1.8" fill="#888888"/>'
         '</svg>'
     )
 
@@ -180,7 +180,7 @@ class TrueDot(DotCloud):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<circle cx="12.0" cy="12.0" r="10.0" fill="#888888"/>'
+        '<circle cx="12.0" cy="12.0" r="1.8" fill="#888888"/>'
         '</svg>'
     )
 
@@ -204,7 +204,7 @@ class GlowDots(DotCloud):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<circle cx="12.0" cy="12.0" r="10.0" fill="#FFFF00"/>'
+        '<circle cx="12.0" cy="12.0" r="7.2" fill="#FFFF00"/>'
         '</svg>'
     )
 
@@ -215,6 +215,6 @@ class GlowDot(GlowDots):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<circle cx="12.0" cy="12.0" r="10.0" fill="#FFFF00"/>'
+        '<circle cx="12.0" cy="12.0" r="7.2" fill="#FFFF00"/>'
         '</svg>'
     )

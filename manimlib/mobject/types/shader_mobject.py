@@ -260,9 +260,9 @@ class ShaderMobject(Mobject):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<circle cx="2.1" cy="6.4" r="1.2" fill="#FFFFFF"/>'
-        '<circle cx="2.1" cy="17.6" r="1.2" fill="#FFFFFF"/>'
-        '<circle cx="21.9" cy="6.4" r="1.2" fill="#FFFFFF"/>'
-        '<circle cx="21.9" cy="17.6" r="1.2" fill="#FFFFFF"/>'
+        '<rect x="2.5" y="3.5" width="19" height="17" rx="1.5" fill="#0F172A" stroke="#94A3B8" stroke-width="1.2"/>'
+        '<circle cx="9.8" cy="10" r="4.6" fill="#FC6255" fill-opacity="0.75"/>'
+        '<circle cx="14.2" cy="10" r="4.6" fill="#83C167" fill-opacity="0.65"/>'
+        '<circle cx="12" cy="14" r="4.6" fill="#58C4DD" fill-opacity="0.65"/>'
         '</svg>'
     )

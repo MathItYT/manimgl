@@ -3041,6 +3041,13 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
         block_b = lines[b_lo:b_hi]
         new_lines = lines[:a_lo] + block_b + between + block_a + lines[b_hi:]
 
+    elif kind.startswith("css_"):
+        from manimlib.utils.visual_css import apply_css_operation
+        try:
+            new_lines = apply_css_operation(tree, lines, construct_fn, op)
+        except (ValueError, KeyError) as exc:
+            return {"ok": False, "error": str(exc).strip("'\"")}
+
     else:
         return {"ok": False, "error": f"Unknown visual operation: {kind!r}"}
 

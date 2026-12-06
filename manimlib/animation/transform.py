@@ -208,7 +208,10 @@ class MoveToTarget(Transform):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '<rect x="2.5" y="8" width="7" height="7" rx="1" fill="#58C4DD"/>'
+        '<rect x="14.5" y="8" width="7" height="7" rx="1" stroke="#DDDDDD" stroke-width="1.1" stroke-dasharray="1.8 1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M10.5 11.5H12" stroke="#DDDDDD" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M13.8 11.5L12.1 12.5L12.1 10.5Z" fill="#DDDDDD"/>'
         '</svg>'
     )
 
@@ -369,7 +372,9 @@ class Restore(Transform):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '<rect x="8.5" y="8.5" width="7" height="7" rx="1" fill="#58C4DD"/>'
+        '<path d="M5 15A7.5 7.5 0 1 0 6.2 7.2" stroke="#DDDDDD" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M5.4 6L8.4 6L6.9 8.6Z" fill="#DDDDDD"/>'
         '</svg>'
     )
 

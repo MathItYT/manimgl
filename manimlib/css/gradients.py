@@ -93,7 +93,57 @@ def _hsl_to_rgb(h_deg: float, s: float, l: float) -> tuple[float, float, float]:
 
 
 def parse_css_color(value: str | Sequence[float] | np.ndarray) -> np.ndarray:
-    """Parse a W3C CSS color string (hex, rgb/rgba, hsl/hsla, named) into float64 RGBA [0..1]."""
+    """Parse a W3C CSS color string (hex, rgb/rgba, hsl/hsla, named) into float64 RGBA [0..1].
+
+    Anything that is not a color comes back white, see parse_css_color_strict for None.
+    """
+    rgba = parse_css_color_strict(value)
+    if rgba is None:
+        return np.array([1.0, 1.0, 1.0, 1.0], dtype=float)
+    return rgba
+
+
+def _named_color(name: str) -> np.ndarray | None:
+    """
+    A CSS named color, or a Manim color constant, as RGBA. Lowercase names are CSS's
+    (`red` is #FF0000); names written like constants (`RED`, `BLUE_E`) are Manim's.
+    """
+    raw = name.strip()
+    low = raw.lower()
+    if low in _CSS_EXTRA_COLORS:
+        return parse_css_color_strict(_CSS_EXTRA_COLORS[low])
+    if not re.match(r"^[a-z_][a-z0-9_]*$", low):
+        return None
+
+    def _manim() -> np.ndarray | None:
+        try:
+            import manimlib.constants as _consts
+            val = getattr(_consts, raw.upper(), None)
+            if isinstance(val, str) and val.startswith("#"):
+                return parse_css_color_strict(val)
+        except Exception:
+            pass
+        return None
+
+    def _web() -> np.ndarray | None:
+        try:
+            from colour import Color as _Colour
+            rgb = _Colour(low).get_rgb()
+            return np.array([rgb[0], rgb[1], rgb[2], 1.0], dtype=float)
+        except Exception:
+            return None
+
+    looks_like_constant = raw != low or "_" in raw
+    order = (_manim, _web) if looks_like_constant else (_web, _manim)
+    for fn in order:
+        rgba = fn()
+        if rgba is not None:
+            return rgba
+    return None
+
+
+def parse_css_color_strict(value: str | Sequence[float] | np.ndarray) -> np.ndarray | None:
+    """Like parse_css_color, but None for anything that is not a color."""
     if isinstance(value, (list, tuple, np.ndarray)):
         arr = np.asarray(value, dtype=float)
         if arr.size == 3:
@@ -166,11 +216,11 @@ def parse_css_color(value: str | Sequence[float] | np.ndarray) -> np.ndarray:
                 a = float(a_tok[:-1]) / 100.0 if a_tok.endswith("%") else float(a_tok)
             return np.array([r, g, b, max(0.0, min(1.0, a))], dtype=float)
 
-    # Fallback to Manim / colour library
-    try:
-        return np.asarray(color_to_rgba(s), dtype=float)
-    except Exception:
-        return np.array([1.0, 1.0, 1.0, 1.0], dtype=float)
+    if low.startswith("#"):
+        return None
+    if re.match(r"^[a-z]+\(", low):
+        return None
+    return _named_color(s)
 
 
 def _parse_angle_deg(token: str, default: float = 180.0) -> float:

@@ -1629,7 +1629,9 @@ class VectorizedPoint(Point, VMobject):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '<circle cx="12" cy="12" r="6" stroke="#94A3B8" stroke-width="1" stroke-dasharray="2 2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M12 2.5V6M12 18V21.5M2.5 12H6M18 12H21.5" stroke="#94A3B8" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<circle cx="12" cy="12" r="1.6" fill="#DDDDDD"/>'
         '</svg>'
     )
 

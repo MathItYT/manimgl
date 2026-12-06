@@ -918,6 +918,166 @@ class SpringPhysicsDemo(Scene):
       },
     ],
   },
+  "example:ui-css-transitions": {
+    id: "example:ui-css-transitions",
+    title: "UI: CSS transitions, theme variables and FLIP",
+    activeFile: "main.py",
+    description: "Cards lift on .active with per-property transitions, the theme accent animates through a CSS variable, and a reorder blends with LayoutTransition.",
+    files: [
+      {
+        path: "main.py",
+        content: `from manimlib import *
+
+CSS = """
+:root { --accent: #6366f1; --card: #1e293b; }
+.app { background: #0f172a; padding: 40px; gap: 24px; border-radius: 28px;
+       box-shadow: 0 24px 60px rgba(0, 0, 0, .55); }
+.row { gap: 20px; }
+.card { background: linear-gradient(160deg, #273449, var(--card)); padding: 22px; gap: 8px;
+        border-radius: 18px; border: 2px solid rgba(255, 255, 255, .08);
+        transition: transform .35s ease-out-back, box-shadow .35s ease, border-color .3s; }
+.card.active { transform: translateY(-14px) scale(1.06); border-color: var(--accent);
+               box-shadow: 0 18px 40px rgba(99, 102, 241, .55); }
+Text { color: #f8fafc; }
+"""
+
+
+class CSSTransitions(Scene):
+    def construct(self):
+        cards = [
+            VStack(Text(title, font_size=30), Text(value, font_size=22), css_class="card")
+            for title, value in [("Revenue", "$48.2k"), ("Users", "12,480"), ("Churn", "1.8%")]
+        ]
+        row = HStack(*cards, css_class="row")
+        app = VStack(row, css_class="app")
+        apply_css(app, CSS)
+        self.add(app)
+
+        self.play(ui_animate(row, "fade-up", stagger=0.12))
+        self.play(transition_class(cards[1], add="active"))
+        self.play(transition_vars(app, {"--accent": "#f43f5e"}, duration=0.8))
+        self.play(LayoutTransition(row, lambda: row.move_child(cards[0], 2), duration=0.8))
+        self.play(transition_class(cards[1], remove="active"), transition_class(cards[0], add="active"))
+        self.wait()
+`,
+      },
+    ],
+  },
+  "example:ui-keyframes-presets": {
+    id: "example:ui-keyframes-presets",
+    title: "UI: @keyframes, presets and stagger",
+    activeFile: "main.py",
+    description: "A custom @keyframes with per-stop easing, built-in presets played with stagger, and attention presets.",
+    files: [
+      {
+        path: "main.py",
+        content: `from manimlib import *
+
+CSS = """
+@keyframes rise {
+  0%   { opacity: 0; transform: translateY(40px) scale(.9); animation-timing-function: ease-out-back; }
+  60%  { opacity: 1; }
+  100% { transform: translateY(0) scale(1); }
+}
+.tile { background: #1e293b; border-radius: 16px; padding: 18px; width: 120px; height: 90px;
+        border: 2px solid rgba(255, 255, 255, .08); }
+.tile:nth-child(3n) { background: #312e81; }
+.badge { background: #f43f5e; padding: 6px 14px; border-radius: 999px; }
+"""
+
+
+class KeyframesAndPresets(Scene):
+    def construct(self):
+        tiles = [Box(Text(str(i + 1), font_size=34), css_class="tile") for i in range(6)]
+        grid = Grid(*tiles, columns=3, gap=0.25)
+        badge = HStack(Text("3 new", font_size=22), css_class="badge")
+        apply_css(grid, CSS)
+        apply_css(badge, CSS)
+        # Position after styling: the stylesheet sizes the boxes
+        badge.next_to(grid, UP, buff=0.4)
+        self.add(grid, badge)
+
+        # Your own @keyframes, one tile after another
+        self.play(ui_animate(grid, "rise", stagger=0.08, duration=0.7))
+        # Built-in presets
+        self.play(ui_animate(badge, "pop-in"))
+        self.play(ui_animate(badge, "heartbeat"))
+        self.play(ui_animate(tiles[4], "shake"))
+        self.play(ui_animate(grid, "fade-out-down", lag_ratio=0.15, reverse_order=True))
+`,
+      },
+    ],
+  },
+  "example:ui-text-animator": {
+    id: "example:ui-text-animator",
+    title: "UI: text animators (char / word / line, lag, curves)",
+    activeFile: "main.py",
+    description: "Per-character, per-word and per-line animations with lag_ratio, order and custom easing curves, on Text, Tex and Typst alike.",
+    files: [
+      {
+        path: "main.py",
+        content: `from manimlib import *
+
+
+class TextAnimators(Scene):
+    def construct(self):
+        title = Text("Motion that feels alive", font_size=60)
+        sub = Text("per character, word and line\\nwith lag ratio and custom curves", font_size=32)
+        eq = Tex(r"e^{i\\pi} + 1 = 0", font_size=72)
+        VGroup(title, sub, eq).arrange(DOWN, buff=0.6)
+        self.add(title, sub, eq)
+
+        # Each letter rises with an overshooting curve, 12% of the duration apart
+        self.play(text_animate(title, "fade-up", by="char", lag_ratio=0.12,
+                               easing="cubic-bezier(.2, 1.4, .4, 1)"))
+        # Words focus in from the middle out
+        self.play(text_animate(sub, "blur-in", by="word", order="center", lag_ratio=0.3))
+        # Any StringMobject: a Tex glyph by glyph, on a spring
+        self.play(ui_animate(eq, "pop-in", by="char", lag_ratio=0.1, easing="spring(1, 180, 12)"))
+        self.wait(0.5)
+        # Lines leave last-first, letters in random order
+        self.play(text_animate(sub, "fade-out-down", by="line", order="reverse", lag_ratio=0.5))
+        self.play(text_animate(title, "blur-out", by="char", order="random", lag_ratio=0.08))
+`,
+      },
+    ],
+  },
+  "example:ui-components": {
+    id: "example:ui-components",
+    title: "UI: components (Button, Toggle, ProgressBar, Toast, Avatar)",
+    activeFile: "main.py",
+    description: "Ready-made UI components with UI_CSS hover/press states: a toggle that slides, a progress bar driven by State, a toast that slides in.",
+    files: [
+      {
+        path: "main.py",
+        content: `from manimlib import *
+
+
+class Components(Scene):
+    def construct(self):
+        save = Button("Save")
+        buttons = HStack(save, Button("Cancel", variant="secondary"),
+                         Button("Delete", variant="danger", size="sm"), gap=0.3)
+        toggle = Toggle()
+        bar = ProgressBar(0.2, width=3.5)
+        controls = HStack(Badge("Beta"), toggle, bar, gap=0.4)
+        people = HStack(Avatar("Ada Lovelace", status="#22c55e"), Avatar("Alan Turing"),
+                        Avatar("Grace Hopper"), gap=0.2)
+        toast = Toast("Your changes were saved", title="Saved", kind="success")
+        app = VStack(buttons, controls, people, toast, gap=0.5)
+        apply_css(app, UI_CSS)
+        self.add(app)
+
+        self.play(ui_animate(app, "fade-up", stagger=0.1))
+        self.play(toggle.toggle(), bar.value.animate_to(0.85))
+        self.play(transition_state(save, "hover"))
+        self.play(save.press())
+        self.play(toast.show())
+        self.wait()
+`,
+      },
+    ],
+  },
   "example:reactive-layouts-css": {
     id: "example:reactive-layouts-css",
     title: "Reactive Layouts & Manim CSS",

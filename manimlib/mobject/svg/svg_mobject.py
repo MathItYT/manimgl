@@ -433,8 +433,9 @@ class SVGMobject(VMobject):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
-        '<path d="M10 9l5 3-5 3z" fill="#94A3B8"/>'
+        '<path d="M5 2.5H14.5L19.5 7.5V21.5H5Z" fill="#1E293B" stroke="#94A3B8" stroke-width="1.3" stroke-linejoin="round"/>'
+        '<path d="M14.5 2.5V7.5H19.5" stroke="#94A3B8" stroke-width="1.1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<polygon points="12.5,10 13.6,12.5 16.3,12.8 14.2,14.6 14.9,17.2 12.5,15.8 10.1,17.2 10.8,14.6 8.7,12.8 11.4,12.5" fill="#58C4DD"/>'
         '</svg>'
     )
 
@@ -648,7 +649,9 @@ class VMobjectFromSVGPath(VMobject):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
-        '<path d="M10 9l5 3-5 3z" fill="#94A3B8"/>'
+        '<path d="M3 17C3 6 12 6 12 12S21 18 21 7" stroke="#58C4DD" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<rect x="1.6" y="15.6" width="2.8" height="2.8" fill="#DDDDDD"/>'
+        '<rect x="10.6" y="10.6" width="2.8" height="2.8" fill="#DDDDDD"/>'
+        '<rect x="19.6" y="5.6" width="2.8" height="2.8" fill="#DDDDDD"/>'
         '</svg>'
     )

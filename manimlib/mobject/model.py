@@ -352,7 +352,10 @@ class ClipAnimation(Animation):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5 M12 12v9 M12 12L4 7.5" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<rect x="3.5" y="10" width="17" height="10.5" rx="1" fill="#94A3B8"/>'
+        '<path d="M3.2 8.4L19.5 4.2L20.2 6.9L3.9 11.1Z" fill="#DDDDDD"/>'
+        '<path d="M6.5 7.6L8.7 9.9M10.6 6.5L12.8 8.8M14.7 5.5L16.9 7.8" stroke="#1E293B" stroke-width="1.3"/>'
+        '<path d="M10 12.8L14.5 15.2L10 17.6Z" fill="#1E293B"/>'
         '</svg>'
     )
 

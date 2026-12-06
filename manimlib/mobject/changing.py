@@ -162,8 +162,8 @@ class TracedPath(VMobject):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
-        '<path d="M10 9l5 3-5 3z" fill="#94A3B8"/>'
+        '<path d="M3 19C5 9 9 7 11.5 12.5S17.5 17 19 7" stroke="#FFFF00" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<circle cx="19" cy="7" r="2.2" fill="#DDDDDD"/>'
         '</svg>'
     )
 
@@ -197,7 +197,13 @@ class TracingTail(TracedPath):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
-        '<path d="M10 9l5 3-5 3z" fill="#94A3B8"/>'
+        '<path d="M3 12L5 14.6" stroke="#58C4DD" stroke-opacity="0.3" stroke-width="1" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M5 14.6L7 16.5" stroke="#58C4DD" stroke-opacity="0.4" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M7 16.5L9 17" stroke="#58C4DD" stroke-opacity="0.5" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M9 17L11 16" stroke="#58C4DD" stroke-opacity="0.6" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M11 16L13 13.9" stroke="#58C4DD" stroke-opacity="0.7" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M13 13.9L15 11.2" stroke="#58C4DD" stroke-opacity="0.9" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M15 11.2L17 8.7" stroke="#58C4DD" stroke-opacity="1" stroke-width="2.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<circle cx="17" cy="8.7" r="2.2" fill="#DDDDDD"/>'
         '</svg>'
     )

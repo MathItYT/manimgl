@@ -38,7 +38,9 @@ class Fade(Transform):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '<rect x="2" y="8" width="6" height="8" rx="1" fill="#58C4DD" fill-opacity="1.0"/>'
+        '<rect x="9" y="8" width="6" height="8" rx="1" fill="#58C4DD" fill-opacity="0.5"/>'
+        '<rect x="16" y="8" width="6" height="8" rx="1" fill="#58C4DD" fill-opacity="0.18"/>'
         '</svg>'
     )
 

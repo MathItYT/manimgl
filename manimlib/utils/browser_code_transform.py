@@ -12,6 +12,7 @@ ASYNC_CREATE_MOBJECTS = {
     'BulletedList', 'TexTextFromPresetString', 'Checkmark', 'Exmark', 'Title',
     'BarChart', 'Speedometer', 'Bubble', 'SpeechBubble', 'ThoughtBubble',
     'Slider', 'Textbox', 'ControlPanel',
+    'Button', 'Badge', 'Toast', 'Avatar',
 }
 
 DIRECT_ASYNC_METHODS = {

@@ -1915,6 +1915,77 @@
     .vs-pick-banner { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 6px; background: rgba(15, 23, 42, 0.92); border: 1px solid #facc15; color: var(--text); font: 500 11px Inter, system-ui, sans-serif; white-space: nowrap; cursor: default; }
     .vs-pick-banner em { color: #facc15; font-style: normal; }
     .vs-pick-hint { opacity: 0.6; }
+    /* The CSS panel (visual_css.js) */
+    .vs-css-tabs { display: flex; gap: 2px; margin: 0 0 6px; padding: 2px; background: #070a11; border-radius: 6px; }
+    .vs-css-tab { flex: 1; height: 22px; border: 0; border-radius: 4px; background: transparent; color: var(--muted, #94a3b8); font: 500 10.5px Inter, system-ui, sans-serif; cursor: pointer; }
+    .vs-css-tab.active { background: rgba(99, 102, 241, 0.22); color: #e0e7ff; }
+    .vs-css-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 6px; }
+    .vs-css-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 4px 2px 7px; border-radius: 999px; background: rgba(99, 102, 241, 0.18); color: #c7d2fe; font: 500 10.5px ui-monospace, monospace; }
+    .vs-css-chip button { border: 0; background: transparent; color: inherit; cursor: pointer; padding: 0 2px; font-size: 11px; opacity: 0.7; }
+    .vs-css-chip button:hover { opacity: 1; }
+    .vs-css-chip-in { width: 84px !important; height: 20px; font-size: 10.5px !important; border-radius: 999px !important; }
+    .vs-css-states { flex-wrap: wrap; gap: 3px; }
+    .vs-mini.active { background: rgba(99, 102, 241, 0.35); border-color: #818cf8; color: #fff; }
+    .vs-css-tree { margin: 2px 0 6px; font-size: 10.5px; max-height: 180px; overflow: auto; }
+    .vs-css-tree summary { cursor: pointer; color: var(--muted, #94a3b8); }
+    .vs-css-node { padding: 1px 6px; border-radius: 3px; cursor: pointer; font-family: ui-monospace, monospace; white-space: nowrap; }
+    .vs-css-node:hover { background: rgba(148, 163, 184, 0.12); }
+    .vs-css-node.active { background: rgba(99, 102, 241, 0.25); color: #fff; }
+    .vs-css-rule { border-left: 2px solid rgba(99, 102, 241, 0.5); padding: 3px 0 4px 7px; margin: 0 0 6px; }
+    .vs-css-sel { font: 600 10.5px ui-monospace, monospace; color: #fbbf24; margin-bottom: 2px; }
+    .vs-css-spec { color: var(--muted, #64748b); font-weight: 400; font-size: 9.5px; }
+    .vs-css-decl { display: flex; align-items: center; gap: 4px; font: 10.5px ui-monospace, monospace; }
+    .vs-css-decl.overridden .vs-css-prop, .vs-css-decl.overridden .vs-css-val { text-decoration: line-through; opacity: 0.45; }
+    .vs-css-prop { color: #7dd3fc; white-space: nowrap; }
+    .vs-css-val { flex: 1; min-width: 0; background: transparent; border: 1px solid transparent; border-radius: 3px; color: #f1f5f9; font: inherit; padding: 1px 3px; }
+    .vs-css-val:hover { border-color: rgba(148, 163, 184, 0.25); }
+    .vs-css-val:focus { border-color: #818cf8; background: #070a11; outline: none; }
+    .vs-css-x { border: 0; background: transparent; color: #94a3b8; cursor: pointer; opacity: 0; font-size: 12px; }
+    .vs-css-decl:hover .vs-css-x { opacity: 0.8; }
+    .vs-css-table { display: grid; gap: 1px; margin-top: 5px; font: 10.5px ui-monospace, monospace; max-height: 360px; overflow: auto; }
+    .vs-css-table > div { display: flex; justify-content: space-between; gap: 8px; padding: 2px 4px; border-radius: 3px; }
+    .vs-css-table > div:nth-child(odd) { background: rgba(148, 163, 184, 0.05); }
+    .vs-css-table > div > span:last-child { text-align: right; color: #e2e8f0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .vs-css-sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; border: 1px solid rgba(255, 255, 255, 0.3); }
+    .vs-css-lbl { display: block; margin: 6px 0 3px; font-size: 10px; color: var(--muted, #94a3b8); text-transform: uppercase; letter-spacing: 0.04em; }
+    .vs-css-seg { display: flex; flex-wrap: wrap; gap: 3px; }
+    .vs-css-kids { display: grid; gap: 3px; }
+    .vs-css-kid { padding: 4px 6px; border-radius: 4px; background: #070a11; border: 1px solid var(--line-strong, #1f2937); font: 10.5px ui-monospace, monospace; cursor: grab; }
+    .vs-css-kid.over { border-color: #818cf8; background: rgba(99, 102, 241, 0.15); }
+    .vs-css-grip { color: #475569; margin-right: 4px; }
+    .vs-css-presets { display: flex; flex-wrap: wrap; gap: 3px; }
+    .vs-css-preset { height: 21px; padding: 0 7px; border-radius: 999px; border: 1px solid rgba(148, 163, 184, 0.25); background: #070a11; color: #e2e8f0; font: 500 10px Inter, system-ui, sans-serif; cursor: pointer; }
+    .vs-css-preset:hover { border-color: #818cf8; background: rgba(99, 102, 241, 0.2); }
+    .vs-css-kf-track { position: relative; height: 26px; margin: 8px 6px 4px; border-radius: 5px; background: linear-gradient(90deg, rgba(99,102,241,.12), rgba(99,102,241,.3)); cursor: copy; }
+    .vs-css-kf-stop { position: absolute; top: 50%; width: 11px; height: 11px; margin: -6px 0 0 -6px; transform: rotate(45deg); background: #c7d2fe; border: 1px solid #312e81; cursor: ew-resize; }
+    .vs-css-kf-stop.active { background: #fbbf24; }
+    .vs-css-kf-head { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: #f43f5e; pointer-events: none; }
+    .vs-css-sheet { font: 11px/1.45 ui-monospace, monospace !important; min-height: 260px; tab-size: 2; }
+    .vs-css-ov { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+    .vs-css-ov > div { position: absolute; box-sizing: border-box; }
+    .vs-css-ov-margin { background: rgba(251, 146, 60, 0.18); border: 1px dashed rgba(251, 146, 60, 0.7); }
+    .vs-css-ov-border { border: 1.5px solid #818cf8; background: rgba(129, 140, 248, 0.06); }
+    .vs-css-ov-content { background: rgba(74, 222, 128, 0.1); border: 1px dashed rgba(74, 222, 128, 0.6); }
+    .vs-css-ov-kid { border: 1px solid rgba(56, 189, 248, 0.75); }
+    .vs-css-ov-kid span { position: absolute; left: 2px; top: 1px; font: 9px ui-monospace, monospace; color: #7dd3fc; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+    .vs-css-ov-tag { position: absolute; left: 0; top: -17px; padding: 1px 5px; border-radius: 3px; background: #4f46e5; color: #fff; font: 600 9.5px ui-monospace, monospace; white-space: nowrap; }
+    .vs-css-ov-handle { position: absolute; width: 10px; height: 10px; background: #fff; border: 1.5px solid #4f46e5; border-radius: 2px; pointer-events: all; }
+    .vs-css-ov-handle.e { right: -6px; top: 50%; margin-top: -5px; cursor: ew-resize; }
+    .vs-css-ov-handle.s { bottom: -6px; left: 50%; margin-left: -5px; cursor: ns-resize; }
+    .vs-css-ov-handle.se { right: -6px; bottom: -6px; cursor: nwse-resize; }
+    .vs-css-curve { width: 100%; max-width: 260px; display: block; margin: 6px auto; background: #070a11; border-radius: 6px; touch-action: none; }
+    .vs-css-cv-grid { stroke: rgba(148, 163, 184, 0.12); stroke-width: 1; }
+    .vs-css-cv-grid.strong { stroke: rgba(148, 163, 184, 0.3); }
+    .vs-css-cv-diag { stroke: rgba(148, 163, 184, 0.2); stroke-dasharray: 3 3; }
+    .vs-css-cv-arm { stroke-width: 1.3; }
+    .vs-css-cv-arm.a, .vs-css-cv-h.a { stroke: #38bdf8; }
+    .vs-css-cv-arm.b, .vs-css-cv-h.b { stroke: #a78bfa; }
+    .vs-css-cv-h.a { fill: #38bdf8; } .vs-css-cv-h.b { fill: #a78bfa; }
+    .vs-css-cv-h { stroke: #fff !important; stroke-width: 1.5; cursor: grab; }
+    .vs-css-cv-path { fill: none; stroke: #f8fafc; stroke-width: 2.4; }
+    .vs-css-cv-end { fill: #94a3b8; }
+    .vs-css-cv-dot { fill: #f43f5e; }
+    .vs-css-cv-out { flex: 1; font: 10.5px ui-monospace, monospace; color: #fbbf24; }
     /* The pen tool (visual_pen.js) */
     .vs-pen-layer { position: absolute; left: 0; top: 0; z-index: 4; pointer-events: none; overflow: visible; }
     .vs-pen-layer.drawing { pointer-events: all; cursor: crosshair; }

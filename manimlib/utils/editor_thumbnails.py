@@ -5,7 +5,9 @@ function attribute). A project's classes do the same to be shown their way.
 
 What is in those attributes is drawn from the things themselves, here: a class is built as
 the editor would insert it (its required arguments from their Examples, see
-editor_signatures), and its curves are traced into a small SVG, in its own colors. A 3D one
+editor_signatures, or the arguments its own `editor_thumbnail_args` / `editor_thumbnail_kwargs`
+give, for what its Examples make too small to read at 24 pixels), and its curves are traced into a small SVG,
+in its own colors. A 3D one
 is seen from above and aside, a surface as the grid it samples, anything without curves (a
 mesh, a cloud of dots) as the outline of its points. An animation is shown as frames of it
 playing, a VFX rendered on a few shapes.
@@ -25,6 +27,9 @@ import numpy as np
 
 SIZE = 24
 PAD = 2.0
+# The most a dot or a point is magnified (pixels per unit in a 24 pixel box): a dot of 0.16
+# units is drawn a few pixels wide, as a dot, not blown up to the size of a circle
+DOT_MAX_SCALE = 36.0
 # Seen as a ThreeDScene sees by default, about
 _PHI = 70 * math.pi / 180
 _THETA = -55 * math.pi / 180
@@ -34,7 +39,8 @@ def _rotation() -> np.ndarray:
     ct, st = math.cos(_THETA), math.sin(_THETA)
     cp, sp = math.cos(_PHI), math.sin(_PHI)
     rz = np.array([[ct, -st, 0], [st, ct, 0], [0, 0, 1]])
-    rx = np.array([[1, 0, 0], [0, cp, -sp], [0, sp, cp]])
+    # The camera tilts back by phi, so the scene turns by -phi: up (+z) stays up on the screen
+    rx = np.array([[1, 0, 0], [0, cp, sp], [0, -sp, cp]])
     return rx @ rz
 
 
@@ -110,33 +116,77 @@ def _shapes(mob: Any, project, every: int = 1) -> list[dict[str, Any]]:
                 subpaths.append((project(sp), bool(np.allclose(sp[0], sp[-1], atol=1e-6))))
             if subpaths:
                 shapes.append({"kind": "path", "subpaths": subpaths, "fill": fill, "fill_opacity": fop,
-                               "stroke": stroke, "stroke_opacity": sop if width > 0 else 0.0})
+                               "stroke": stroke, "stroke_opacity": sop if width > 0 else 0.0,
+                               "stroke_width": width})
         elif isinstance(sm, Surface):
             res = tuple(int(r) for r in np.atleast_1d(getattr(sm, "initial_resolution", (0, 0)))[:2])
             color, op = _hex_and_opacity(sm.get_color() if hasattr(sm, "get_color") else "#FFFFFF",
                                          sm.get_opacity() if hasattr(sm, "get_opacity") else 1.0)
             if len(res) == 2 and res[0] * res[1] == len(pts):
                 grid = project(pts).reshape(res[0], res[1], 2)
+                seen = _facing(pts, res, getattr(project, "rotation", None))
                 shapes.append({"kind": "outline", "points": _hull(grid.reshape(-1, 2)), "fill": color, "fill_opacity": 0.35 * max(op, 0.3)})
                 for i in np.linspace(0, res[0] - 1, 7).astype(int):
-                    shapes.append({"kind": "line", "points": grid[i, :, :], "stroke": color})
+                    shapes += _visible_runs(grid[i, :, :], seen[i, :], color)
                 for j in np.linspace(0, res[1] - 1, 7).astype(int):
-                    shapes.append({"kind": "line", "points": grid[:, j, :], "stroke": color})
+                    shapes += _visible_runs(grid[:, j, :], seen[:, j], color)
             else:
                 shapes.append({"kind": "outline", "points": _hull(project(pts)), "fill": color, "fill_opacity": 0.6})
         else:
+            from manimlib.mobject.types.dot_cloud import DotCloud
             try:
                 color, op = _hex_and_opacity(sm.get_color(), sm.get_opacity())
             except Exception:
                 color, op = "#94A3B8", 1.0
             p2 = project(pts)
-            if len(p2) <= 12:
+            hull = _hull(p2) if len(p2) >= 3 and not isinstance(sm, DotCloud) else []
+            if len(hull) >= 3:
+                # A few vertices of a mesh: the shape they span
+                shapes.append({"kind": "outline", "points": hull, "fill": color, "fill_opacity": max(op, 0.6)})
+            elif len(p2) <= 12:
                 radius = float(getattr(sm, "radius", 0.08) or 0.08)
                 for p in p2:
                     shapes.append({"kind": "dot", "point": p, "radius": radius, "fill": color})
             else:
                 shapes.append({"kind": "outline", "points": _hull(p2), "fill": color, "fill_opacity": max(op, 0.35)})
     return shapes
+
+
+def _facing(pts: np.ndarray, res: tuple[int, int], rot: np.ndarray | None) -> np.ndarray:
+    """
+    Which samples of a surface grid face the viewer: of a closed one (a sphere, a torus) the
+    near side only, so its far side's lines do not cross the near side's; an open one (a sheet)
+    is seen whole.
+    """
+    g = np.asarray(pts, dtype=float)
+    if rot is not None:
+        g = g @ rot.T
+    g = g.reshape(res[0], res[1], 3)
+    if min(res) < 3:
+        return np.ones(res, dtype=bool)
+    normal = np.cross(np.gradient(g, axis=0), np.gradient(g, axis=1))
+    length = np.linalg.norm(normal, axis=-1)
+    nz = np.where(length > 1e-9, normal[..., 2] / np.maximum(length, 1e-9), 0.0)
+    # Which way is out: the side the normals point away from the middle to
+    outward = np.sign(float(((normal * (g - g.reshape(-1, 3).mean(0))).sum(-1)).sum())) or 1.0
+    facing = nz * outward > -0.02
+    turned_away = float(np.mean(nz * outward < -0.02))
+    if turned_away < 0.25:
+        return np.ones(res, dtype=bool)  # open, or seen nearly face on: all of it shows
+    return facing | (length <= 1e-9)
+
+
+def _visible_runs(points: np.ndarray, seen: np.ndarray, color: str) -> list[dict[str, Any]]:
+    """A grid line as the stretches of it that face the viewer."""
+    out, start = [], None
+    for k, ok in enumerate(list(seen) + [False]):
+        if ok and start is None:
+            start = k
+        elif not ok and start is not None:
+            if k - start >= 2:
+                out.append({"kind": "line", "points": points[start:k], "stroke": color})
+            start = None
+    return out
 
 
 # Past this, a thumbnail is drawn coarser, then as outlines: it is drawn at 24 pixels
@@ -168,12 +218,18 @@ def thumbnail_svg(mob: Any, size: int = SIZE, use_own: bool = True) -> str:
         if len(svg) <= MAX_CHARS:
             return svg
         tried.append(svg)
-    return min(tried, key=len)
+    drawn = [t for t in tried if "<path" in t or "<poly" in t or "<circle" in t]
+    return min(drawn or tried, key=len)
 
 
 def _render(mob: Any, size: int, decimals: int, outlines: bool, every: int = 1) -> str:
+    from manimlib.mobject.geometry import Dot
+    from manimlib.mobject.mobject import Point
+    from manimlib.mobject.types.dot_cloud import DotCloud
     project = _projector(mob)
-    return _compose([(_frame_shapes(mob, project, outlines, every), 1.0)], size, decimals)
+    dot = isinstance(mob, (Dot, DotCloud, Point))
+    return _compose([(_frame_shapes(mob, project, outlines, every), 1.0)], size, decimals,
+                    max_scale=DOT_MAX_SCALE if dot else None)
 
 
 def _projector(mob: Any):
@@ -185,6 +241,7 @@ def _projector(mob: Any):
             p = p @ rot.T
         return p[:, :2]
 
+    project.rotation = rot  # the turn it makes, for what needs depth (a surface's hidden side)
     return project
 
 
@@ -206,7 +263,7 @@ def _frame_shapes(mob: Any, project, outlines: bool = False, every: int = 1) -> 
 
 
 def _compose(groups: list[tuple[list[dict[str, Any]], float]], size: int, decimals: int,
-             height: int | None = None) -> str:
+             height: int | None = None, max_scale: float | None = None) -> str:
     """Shapes in groups, each drawn at its own opacity, fitted together to the box (size wide, height tall)."""
     width, height = size, (height or size)
     allpts = []
@@ -224,7 +281,8 @@ def _compose(groups: list[tuple[list[dict[str, Any]], float]], size: int, decima
     allp = np.vstack(allpts)
     lo, hi = allp.min(0), allp.max(0)
     scale = min((width - 2 * PAD) / float(max(hi[0] - lo[0], 1e-6)),
-                (height - 2 * PAD) / float(max(hi[1] - lo[1], 1e-6)))
+                (height - 2 * PAD) / float(max(hi[1] - lo[1], 1e-6)),
+                (max_scale or math.inf) * height / SIZE)
     center = (lo + hi) / 2
 
     def xy(p) -> str:
@@ -241,23 +299,46 @@ def _compose(groups: list[tuple[list[dict[str, Any]], float]], size: int, decima
                 d = []
                 for sp, closed in s["subpaths"]:
                     seg = [f"M{xy(sp[0])}"]
+                    n_curves = (len(sp) - 1) // 2
+                    length_px = float(np.linalg.norm(np.diff(sp[::2], axis=0), axis=1).sum()) * scale
+                    if n_curves > max(6, length_px / 0.8):
+                        # More curves than pixels to draw them in: lines through about one
+                        # point every 0.8 pixel, the corners kept where they are
+                        anchors = sp[::2]
+                        keep = np.unique(np.linspace(0, len(anchors) - 1, max(4, int(length_px / 0.8) + 1)).astype(int))
+                        seg.extend(f"L{xy(anchors[i])}" for i in keep[1:])
+                        if closed:
+                            seg.append("Z")
+                        d.append("".join(seg))
+                        continue
                     for i in range(1, len(sp) - 1, 2):
                         seg.append(f"Q{xy(sp[i])} {xy(sp[i + 1])}")
                     if closed:
                         seg.append("Z")
                     d.append("".join(seg))
                 fill = f'fill="{s["fill"]}" fill-opacity="{s["fill_opacity"]:.2f}"' if s["fill_opacity"] > 0.01 else 'fill="none"'
-                stroke = (f'stroke="{s["stroke"]}" stroke-opacity="{s["stroke_opacity"]:.2f}" stroke-width="{stroke_w}"'
+                # As thick as it is drawn, within what shows at 24 pixels: a mesh's hairlines
+                # thin, a circle's default outline (4) at 1.3
+                w = s.get("stroke_width")
+                sw = stroke_w if w is None else round(min(stroke_w, max(0.6, 0.33 * float(w))), 2)
+                stroke = (f'stroke="{s["stroke"]}" stroke-opacity="{s["stroke_opacity"]:.2f}" stroke-width="{sw}"'
                           if s["stroke_opacity"] > 0.01 else "")
                 if fill == 'fill="none"' and not stroke:
                     stroke = f'stroke="{s["fill"]}" stroke-width="{stroke_w}"'
                 parts.append(f'<path d="{"".join(d)}" {fill} {stroke} fill-rule="evenodd" stroke-linejoin="round"/>')
             elif s["kind"] == "line":
-                pts = " ".join(xy(p).replace(" ", ",") for p in s["points"][:: max(1, len(s["points"]) // 24)])
+                # A dozen points draw a line 24 pixels long: the ends kept
+                line = np.asarray(s["points"])
+                keep = np.unique(np.linspace(0, len(line) - 1, min(len(line), 12)).astype(int))
+                pts = " ".join(xy(p).replace(" ", ",") for p in line[keep])
                 parts.append(f'<polyline points="{pts}" fill="none" stroke="{s["stroke"]}" stroke-width="0.7" stroke-opacity="0.85"/>')
             elif s["kind"] == "outline":
                 if len(s["points"]) >= 3:
-                    pts = " ".join(xy(p).replace(" ", ",") for p in s["points"])
+                    ring = np.asarray(s["points"])
+                    if len(ring) > 40:
+                        # A silhouette's hundreds of points: forty go round it at 24 pixels
+                        ring = ring[np.unique(np.linspace(0, len(ring) - 1, 40).astype(int))]
+                    pts = " ".join(xy(p).replace(" ", ",") for p in ring)
                     parts.append(f'<polygon points="{pts}" fill="{s["fill"]}" fill-opacity="{s["fill_opacity"]:.2f}" stroke="{s["fill"]}" stroke-width="0.8"/>')
             elif s["kind"] == "dot":
                 x, y = xy(s["point"]).split()
@@ -317,6 +398,14 @@ async def build_example_async(cls: Any, env: dict[str, Any] | None = None, depth
         raise RecursionError("samples nest too deep")
     env = dict(env) if env is not None else _preview_env(None, None)
     env[cls.__name__] = cls
+    # A class can say what it is drawn with for its thumbnail: what reads at 24 pixels
+    # (two letters, not a sentence) rather than its Examples
+    own_args = getattr(cls, "__dict__", {}).get("editor_thumbnail_args")
+    own_kwargs = getattr(cls, "__dict__", {}).get("editor_thumbnail_kwargs")
+    if own_args or own_kwargs:
+        return await _build_from_call(
+            cls.__name__, [str(a) for a in (own_args or ())],
+            {str(k): str(v) for k, v in (own_kwargs or {}).items()}, None, env)
     # An Example may name the selected mobject inside an expression, `{selected}.get_center`
     env.setdefault("__thumb_selected", _eval_sample("Circle(radius=1, fill_opacity=0.6)", env))
     args: list[str] = []
@@ -363,9 +452,13 @@ CATEGORY_GLYPHS: dict[str, str] = {
     "3D & Meshes": f'<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z M12 12l8-4.5 M12 12v9 M12 12L4 7.5" {_G}/>',
     "Lights": f'<circle cx="12" cy="12" r="4" fill="#FDE047"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" {_G}/>',
     "Drawings": f'<path d="M4 20l4-1 11-11-3-3L5 16z M14 7l3 3" {_G}/>',
+    "Fractals": '<path d="M19.9 12.0 L19.9 12.0 L20.1 12.0 L20.3 11.8 L20.5 11.6 L20.8 11.3 L21.0 10.9 L21.1 10.4 L21.2 9.7 L21.1 9.0 L20.9 8.2 L20.5 7.5 L19.9 6.7 L19.1 6.1 L18.2 5.6 L17.1 5.3 L15.9 5.2 L14.7 5.3 L13.5 5.6 L12.4 6.3 L11.4 7.1 L10.5 8.1 L9.9 9.3 L9.5 10.6 L9.4 12.0 L9.5 13.4 L9.9 14.7 L10.5 15.9 L11.4 16.9 L12.4 17.7 L13.5 18.4 L14.7 18.7 L15.9 18.8 L17.1 18.7 L18.2 18.4 L19.1 17.9 L19.9 17.3 L20.5 16.5 L20.9 15.8 L21.1 15.0 L21.2 14.3 L21.1 13.6 L21.0 13.1 L20.8 12.7 L20.5 12.4 L20.3 12.2 L20.1 12.0 L19.9 12.0ZM9.4 12.0 A2.6 2.6 0 1 0 4.1 12.0 A2.6 2.6 0 1 0 9.4 12.0ZM4.1 12.0 A0.7 0.7 0 1 0 2.8 12.0 A0.7 0.7 0 1 0 4.1 12.0ZM16.9 4.2 A1.0 1.0 0 1 0 15.0 4.2 A1.0 1.0 0 1 0 16.9 4.2ZM16.9 19.8 A1.0 1.0 0 1 0 15.0 19.8 A1.0 1.0 0 1 0 16.9 19.8Z" fill="#1E3A8A" stroke="#58C4DD" stroke-width="1" stroke-linejoin="round"/>',
     "Text & Math": '<text x="12" y="17" text-anchor="middle" fill="#F8FAFC" font-size="14" font-weight="700" font-family="sans-serif">T</text>',
     "Layout & CSS": f'<rect x="3" y="7" width="5" height="10" rx="1" {_G}/><rect x="9.5" y="7" width="5" height="10" rx="1" {_G}/><rect x="16" y="7" width="5" height="10" rx="1" {_G}/>',
 }
+# What these show is not in their points (where a light is, the quad an image or a shader is
+# painted on): they are shown by the glyph of their kind
+GLYPH_CATEGORIES = {"Lights", "Media & Shaders", "Fractals"}
 DEFAULT_GLYPH = f'<rect x="4" y="4" width="16" height="16" rx="2" {_G} stroke-dasharray="3 2"/>'
 
 
@@ -389,12 +482,20 @@ async def class_thumbnail_async(cls: Any, env: dict[str, Any] | None = None, fal
     if own:
         return str(own)
     svg = ""
+    from manimlib.utils import editor_signatures as es
+    from manimlib.mobject.types.dot_cloud import DotCloud
     try:
-        mob = await build_example_async(cls, env)
-        svg = thumbnail_svg(mob, use_own=False)
+        # Dots share their category with images and shaders, but are drawn as the dots they are
+        glyph_only = es._category_of(cls) in GLYPH_CATEGORIES and not issubclass(cls, DotCloud)
     except Exception:
-        svg = ""
-    if not svg and fallback:
+        glyph_only = False
+    if not glyph_only:
+        try:
+            mob = await build_example_async(cls, env)
+            svg = thumbnail_svg(mob, use_own=False)
+        except Exception:
+            svg = ""
+    if (not svg or glyph_only) and fallback:
         svg = category_glyph(cls)
     return svg or None
 

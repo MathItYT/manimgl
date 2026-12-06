@@ -857,7 +857,9 @@ class Mask(PostProcessEffect):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '<rect x="2.5" y="2.5" width="19" height="19" rx="2" fill="#94A3B8" fill-opacity="0.18" stroke="#94A3B8" stroke-width="1" stroke-dasharray="2 1.6"/>'
+        '<circle cx="12" cy="12" r="6.5" fill="#58C4DD"/>'
+        '<path d="M8 9.5H16M7 12H17M8 14.5H16" stroke="#1E3A8A" stroke-width="1"/>'
         '</svg>'
     )
 
@@ -3290,7 +3292,10 @@ class VFXAnimation(Animation):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '<path d="M10 3Q12 8 17 10Q12 12 10 17Q8 12 3 10Q8 8 10 3Z" fill="#EC4899"/>'
+        '<path d="M18.5 2.2Q19.3 4.2 21.3 5Q19.3 5.8 18.5 7.8Q17.7 5.8 15.7 5Q17.7 4.2 18.5 2.2Z" fill="#EC4899"/>'
+        '<path d="M3 20.5H21" stroke="#475569" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M3 20.5H13" stroke="#EC4899" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
         '</svg>'
     )
 
@@ -4309,7 +4314,8 @@ struct CustomParams {{
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '<path d="M7.5 4C5 4 5.5 10.5 3 12C5.5 13.5 5 20 7.5 20M16.5 4C19 4 18.5 10.5 21 12C18.5 13.5 19 20 16.5 20" stroke="#94A3B8" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M12 7Q13.4 10.6 17 12Q13.4 13.4 12 17Q10.6 13.4 7 12Q10.6 10.6 12 7Z" fill="#EC4899"/>'
         '</svg>'
     )
 

@@ -682,6 +682,10 @@ class Scene(object):
             else:
                 await self.update_mobjects_async(dt)
             self.timeline.note_frame(dt, stepped=stepped)
+        from manimlib.css import engine as _css_engine
+        if _css_engine._FONT_TASKS:
+            # Text restyled to another font is being built: draw it with its glyphs
+            await _css_engine.css_fonts_ready()
         self.draw_frame(dt, force_draw)
 
     def draw_frame(self, dt: float = 0, force_draw: bool = False) -> None:

@@ -4,6 +4,7 @@
 
 import { createParamInspector } from "./visual_params.js";
 import { createPenTool } from "./visual_pen.js";
+import { createCssPanel } from "./visual_css.js";
 
 function escHtml(str) {
   return String(str ?? "")
@@ -253,6 +254,22 @@ export function createVisualEditor({
     getAddMode: () => defaultAddMode,
     setStatus,
     rerender: () => renderAll(),
+  });
+
+  // The CSS panel: rules, computed styles, layout, motion and the stylesheet (visual_css.js)
+  const cssPanel = createCssPanel({
+    getPyodide,
+    getSource,
+    applyOp: op => applyOp(op),
+    getSelectedObject: () => getSelectedObject(),
+    getLiveRef: () => findLiveMatchForSelected()?.liveRef || null,
+    getSpline: () => splinePts,
+    rerender: () => { if (inspectorSection === "css") renderRightDock(); },
+    redrawOverlay: () => renderCanvasOverlay(),
+    showToast,
+    setStatus,
+    getFrame: () => ({ fw: liveLayout.frame_width || 14.222, fh: liveLayout.frame_height || 8.0 }),
+    setDragPayload: p => { dragPayload = p; },
   });
 
   async function ensureCatalog() {
@@ -724,6 +741,7 @@ export function createVisualEditor({
         redoStack.length = 0;
       }
       paramInspector.forgetLive();
+      cssPanel.forget();
       setSource(res.source);
       model = res.model;
       renderAll();
@@ -736,7 +754,13 @@ export function createVisualEditor({
             : (typeof payload.start_time === "number" ? payload.start_time : playheadTime);
           previewOpts = { fromTime: Math.max(0, Number(fromT) || 0) };
         }
-        Promise.resolve(runPreview(previewOpts)).then(() => refreshLiveLayout().then(() => renderCanvasOverlay()));
+        Promise.resolve(runPreview(previewOpts)).then(() => refreshLiveLayout().then(() => {
+          renderCanvasOverlay();
+          if (inspectorSection === "css") {
+            cssPanel.forget();
+            renderRightDock();
+          }
+        }));
       }
       return true;
     } catch (err) {
@@ -1185,10 +1209,12 @@ export function createVisualEditor({
       <div class="vs-drop-crosshair" id="vs-drop-crosshair" hidden></div>
       <div class="vs-hover-box" id="vs-hover-box" hidden><div class="vs-hover-tag"></div></div>
       ${pick ? "" : gizmoHtml}
+      ${cssPanel.overlayHtml(inspectorSection === "css" && !pick && Boolean(selObj))}
       ${pick ? `<div class="vs-pick-layer" id="vs-pick-layer">
         <div class="vs-pick-banner"><strong>${escHtml(pick.name)}</strong> ${escHtml(pick.target)} → <em>click its target</em> <span class="vs-pick-hint">Alt: a part</span> <button type="button" class="vs-mini" id="vs-pick-cancel">Cancel (Esc)</button></div>
       </div>` : ""}
     `;
+    cssPanel.bindOverlay(canvasOverlayEl);
     if (pick) {
       const layer = canvasOverlayEl.querySelector("#vs-pick-layer");
       const hitOf = ev => {
@@ -1467,6 +1493,7 @@ export function createVisualEditor({
 
     const secTabs = [
       ["style", "Style"],
+      ["css", "CSS"],
       ["transform", "Morph"],
       ["keyframe", "Key/Spline"],
       ["vfx", "VFX"],
@@ -1542,6 +1569,8 @@ export function createVisualEditor({
           </div>
         </div>
       `;
+    } else if (inspectorSection === "css") {
+      body = cssPanel.html();
     } else if (inspectorSection === "transform") {
       const objOpts = nonExtObjs.map(o => `<option value="${escHtml(o.var)}">${escHtml(o.var)} (${escHtml(o.class_name)})</option>`).join("");
       const defaultSrc = activeTargetExpr !== "self.frame" ? activeTargetExpr : (nonExtObjs[0]?.var || "");
@@ -1928,6 +1957,8 @@ export function createVisualEditor({
       </div>
       <div class="vs-dock-scroll">${body}</div>
     `;
+
+    if (inspectorSection === "css" && !step) cssPanel.bind(rightDockEl);
 
     // Submobject breadcrumb navigation (step back up to parent mobject/submobject)
     rightDockEl.querySelectorAll("[data-crumb-depth]").forEach(btn => {
@@ -3200,8 +3231,11 @@ export function createVisualEditor({
     },
     async syncAfterRun() {
       if (!isActive) return;
+      // Styles read before this run came from the scene it replaced
+      cssPanel.forget();
       await refreshLiveLayout();
       renderCanvasOverlay();
+      if (inspectorSection === "css") renderRightDock();
     },
     setPlayingState,
     isActive: () => isActive,

@@ -436,7 +436,7 @@ class StateAnimation(Animation):
 
     def begin(self) -> None:
         self._start_value = self.state.peek()
-        if isinstance(self._start_value, str) and isinstance(self.target_value, str):
+        if isinstance(self._start_value, str) and isinstance(self.target_value, str) and                 self._start_value.strip().startswith("#") and self.target_value.strip().startswith("#"):
             try:
                 self._c0 = np.asarray(color_to_rgba(self._start_value), dtype=float)
                 self._c1 = np.asarray(color_to_rgba(self.target_value), dtype=float)
@@ -445,6 +445,13 @@ class StateAnimation(Animation):
                 return
             except Exception:
                 pass
+        if isinstance(self._start_value, str) and isinstance(self.target_value, str):
+            # CSS values: lengths with units, transforms, shadows, gradients...
+            from manimlib.css.values import interpolate_css_value
+            if interpolate_css_value(None, self._start_value, self.target_value, 0.5) is not None:
+                self._mode = "css"
+                super().begin()
+                return
         if isinstance(self._start_value, (int, float, np.number)) and isinstance(
             self.target_value, (int, float, np.number)
         ):
@@ -467,12 +474,19 @@ class StateAnimation(Animation):
         elif self._mode == "color":
             rgba = np.clip(self._c0 + (self._c1 - self._c0) * alpha, 0.0, 1.0)
             self.state.set(rgb_to_hex(rgba[:3]))
+        elif self._mode == "css":
+            from manimlib.css.values import interpolate_css_value
+            val = interpolate_css_value(None, self._start_value, self.target_value, alpha)
+            self.state.set(self.target_value if val is None else val)
         else:
             self.state.set(self.target_value if alpha >= 0.5 else self._start_value)
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '<path d="M10 10.3L15.5 7M10 13.7L15.5 17" stroke="#94A3B8" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<circle cx="7" cy="12" r="4" fill="#58C4DD"/>'
+        '<circle cx="18.5" cy="5.5" r="2.6" fill="#5CD0B3"/>'
+        '<circle cx="18.5" cy="18.5" r="2.6" fill="#5CD0B3"/>'
         '</svg>'
     )
 

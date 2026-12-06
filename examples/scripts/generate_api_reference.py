@@ -39,6 +39,10 @@ CATEGORY_LABELS = {
     "manimlib.utils": "Utilities & VFX",
     "manimlib.constants": "Constants & Colors",
     "manimlib.typing": "Editor Typing & Hints",
+    "manimlib.css": "CSS, UI Animations & Motion",
+    "manimlib.layout.components": "UI Components",
+    "manimlib.layout": "Layouts & Components",
+    "manimlib.reactive": "Reactive State",
     "manimlib": "Core & Config",
 }
 
@@ -244,6 +248,17 @@ def extract_module_exports(mod_name: str, allowed_names: set[str] | None = None)
                     }
 
     entries: list[dict[str, Any]] = []
+    # A package that re-exports its submodules' names (manimlib.css, manimlib.layout):
+    # document those names from where they are defined
+    if py_file.name == "__init__.py":
+        wanted = allowed_names if allowed_names is not None else explicit_all
+        for stmt in tree.body:
+            if isinstance(stmt, ast.ImportFrom) and stmt.module and stmt.module.startswith(mod_name + "."):
+                names = {a.name for a in stmt.names if a.name != "*" and not a.name.startswith("_")}
+                if wanted is not None:
+                    names &= wanted
+                if names:
+                    entries.extend(extract_module_exports(stmt.module, allowed_names=names))
     for stmt in tree.body:
         if isinstance(stmt, ast.AsyncFunctionDef):
             continue

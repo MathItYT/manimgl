@@ -307,6 +307,9 @@ class AddTextWordByWord(ShowIncreasingSubsets):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"/>'
+        '<path d="M3 9H9M11.5 9H19" stroke="#DDDDDD" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M3 15H8.5" stroke="#DDDDDD" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M11 15H16" stroke="#DDDDDD" stroke-opacity="0.3" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M18.5 12.5V17.5" stroke="#58C4DD" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
         '</svg>'
     )

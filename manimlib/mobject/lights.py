@@ -127,7 +127,8 @@ class PointLight(Light):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<circle cx="12.0" cy="12.0" r="10.0" fill="#FFFFFF"/>'
+        '<circle cx="12" cy="12" r="4" fill="#FDE047"/>'
+        '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
         '</svg>'
     )
 
@@ -182,8 +183,8 @@ class SpotLight(Light):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<circle cx="12.0" cy="12.7" r="9.3" fill="#FFFFFF"/>'
-        '<circle cx="12.0" cy="11.3" r="9.3" fill="#FFFFFF"/>'
+        '<circle cx="12" cy="12" r="4" fill="#FDE047"/>'
+        '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
         '</svg>'
     )
 
@@ -209,8 +210,8 @@ class DirectionalLight(Light):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<circle cx="12.0" cy="20.5" r="1.5" fill="#FFFFFF"/>'
-        '<circle cx="12.0" cy="3.5" r="1.5" fill="#FFFFFF"/>'
+        '<circle cx="12" cy="12" r="4" fill="#FDE047"/>'
+        '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
         '</svg>'
     )
 
@@ -227,7 +228,8 @@ class AmbientLight(Light):
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
-        '<circle cx="12.0" cy="12.0" r="10.0" fill="#FFFFFF"/>'
+        '<circle cx="12" cy="12" r="4" fill="#FDE047"/>'
+        '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'
         '</svg>'
     )
 

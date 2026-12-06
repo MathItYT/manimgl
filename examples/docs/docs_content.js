@@ -363,6 +363,24 @@ print(f"mean = {data.mean():.3f}, std = {data.std():.3f}")</code></pre>
         </tbody>
       </table>
       <div class="doc-example" data-example-id="example:visual-mode-editor-aware"></div>
+      <h2>CSS panel: styles, layout and motion</h2>
+      <p>Select an object and open the <strong>CSS</strong> tab of the inspector. It reads the styles of whatever <code>apply_css(...)</code> styles, layout boxes and UI components included, and works like a browser's DevTools:</p>
+      <ul>
+        <li><strong>Header:</strong> the node's classes as chips (× removes one, type to add one), its id, and <code>:hover</code> <code>:active</code> <code>:focus</code> <code>:disabled</code> <code>:checked</code> buttons that preview each state on the canvas. A <strong>Tree</strong> lists every node of the styled tree, to pick one that is hard to click. Class and id changes are written to the code when the object has a name of its own (<code>css_class=</code>/<code>css_id=</code> of a layout box, else <code>set_classes(...)</code>/<code>set_id(...)</code>).</li>
+        <li><strong>Rules:</strong> the rules matching the node, most specific first, with their specificity. A declaration that loses the cascade is struck through. Click a value to edit it: the canvas previews as you type, and <code>Enter</code> writes it into the stylesheet in your code. <em>New declaration</em> adds a property to any selector (the rule is created if missing; the stylesheet and its <code>apply_css</code> are created if the scene has none).</li>
+        <li><strong>Computed:</strong> the final value of every property, with a filter, plus the CSS variables in scope. Editing a variable writes it into <code>:root</code>.</li>
+        <li><strong>Layout:</strong> for a layout box, buttons for <code>flex-direction</code>, <code>justify-content</code>, <code>align-items</code> and <code>flex-wrap</code>, and sliders for gap, padding and radius. The <strong>box model</strong> is drawn over the canvas: border box with its size in px, padding (green), margins (orange) and each child. Drag its handles to resize (<code>width</code>/<code>height</code> written into the rule). Drag children in the list to reorder them; the arguments of the box are reordered in the code.</li>
+        <li><strong>Motion:</strong>
+          <ul>
+            <li><em>Transition:</em> property, duration and easing, written as <code>transition</code>; <em>+ transition_class</em> adds a state change to the timeline.</li>
+            <li><em>Animator:</em> split into chars, words, lines or children, a <strong>lag ratio</strong> slider, the order (forward, reverse, center, edges, random), a duration, and a <strong>curve editor</strong>: drag the two handles (overshoot above 1 and anticipation below 0 are allowed, <code>Shift</code> snaps), or start from a curve preset. The curve is shown as <code>cubic-bezier(...)</code>, used by the presets, the transition and the keyframes, and can be saved as a <code>rate_func</code> for any Manim animation.</li>
+            <li><em>UI presets:</em> hover a chip to preview it on the selected object with the animator's settings, click it to add <code>self.play(ui_animate(obj, "pop-in", by="char", lag_ratio=0.08, easing="cubic-bezier(...)"))</code> at the playhead, or drag it onto any object on the canvas.</li>
+            <li><em>@keyframes timeline:</em> stops on a track (click to add one, drag to move it, edit its declarations), a scrub slider that previews on the canvas, <em>Save to stylesheet</em> and <em>+ Play on object</em>.</li>
+          </ul>
+        </li>
+        <li><strong>Sheet:</strong> the whole stylesheet of your code, previewed live as you type, applied to the code with one click. Shared sheets like <code>UI_CSS</code> stay in front of yours.</li>
+      </ul>
+      <p>The <strong>UI Components</strong> shelf category holds <code>Button</code>, <code>Badge</code>, <code>Toggle</code>, <code>ProgressBar</code>, <code>Toast</code> and <code>Avatar</code>; <code>TextAnimation</code>, <code>CSSAnimation</code>, <code>CSSTransition</code> and <code>LayoutTransition</code> are on the animations shelf.</p>
     `,
   },
   {
@@ -651,6 +669,78 @@ marks = VGroup(Checkmark(height=0.6), Exmark(height=0.6)).arrange(RIGHT)</code><
     `,
   },
   {
+    id: "ui-animations-css",
+    title: "UI Animations & CSS Motion",
+    html: `
+      <h1>UI Animations with Manim CSS</h1>
+      <p>Style a layout with a stylesheet, then animate it the way a web UI animates: <strong>transitions</strong> between states, <strong><code>@keyframes</code></strong>, a library of ready-made <strong>motion presets</strong>, <strong>FLIP layout transitions</strong>, <strong>text animators</strong> with lag and custom curves, and ready-made <strong>UI components</strong>. Styling is idempotent: applying a sheet twice, or removing a class, puts everything back exactly.</p>
+
+      <h2>1. What the engine understands</h2>
+      <table>
+        <thead><tr><th>Area</th><th>Properties and features</th></tr></thead>
+        <tbody>
+          <tr><td><strong>Cascade</strong></td><td>Selectors (<code>.class</code>, <code>#id</code>, type, attributes, <code>&gt; + ~</code>), <code>:hover</code> <code>:active</code> <code>:focus</code> <code>:disabled</code> <code>:checked</code>, <code>:nth-child</code>/<code>-of-type</code>, <code>:is</code> <code>:where</code> <code>:not</code> <code>:has</code>, specificity, inheritance, <code>!important</code>, <code>initial</code>/<code>unset</code>/<code>revert</code>, <code>var()</code> with fallbacks, <code>calc()</code>, <code>@media</code>, <code>@supports</code>/<code>@layer</code></td></tr>
+          <tr><td><strong>Box model</strong></td><td><code>padding</code>, <code>margin</code>, <code>width</code>/<code>height</code> (min/max), per-corner <code>border-radius</code>, <code>border</code> (solid, <code>dashed</code>, <code>dotted</code>), multiple and <code>inset</code> <code>box-shadow</code>, <code>overflow: hidden</code> (clips children), <code>position: absolute</code> + <code>top/right/bottom/left</code>, <code>z-index</code>, <code>display: none</code>, <code>visibility</code></td></tr>
+          <tr><td><strong>Flexbox &amp; grid</strong></td><td><code>flex-direction</code>, <code>justify-content</code>, <code>align-items</code>/<code>align-self</code> (including <code>stretch</code>), <code>flex-wrap</code>, <code>gap</code>, <code>flex-grow</code>/<code>-shrink</code>/<code>-basis</code>, <code>grid-template-columns</code></td></tr>
+          <tr><td><strong>Paint</strong></td><td><code>color</code>, <code>background</code> (colors, <code>linear</code>/<code>radial</code>/<code>conic-gradient</code>, images), <code>opacity</code> (multiplies down the tree), <code>filter</code> (<code>blur</code>, <code>brightness</code>, <code>contrast</code>, <code>saturate</code>, <code>grayscale</code>, <code>sepia</code>, <code>hue-rotate</code>, <code>invert</code>, <code>drop-shadow</code>), <code>backdrop-filter</code> (frosted glass)</td></tr>
+          <tr><td><strong>Transforms</strong></td><td><code>transform</code> (<code>translate</code>, <code>scale</code>, <code>rotate</code>, <code>skew</code>, <code>matrix</code>), <code>translate</code>/<code>rotate</code>/<code>scale</code> properties, <code>transform-origin</code>. As in CSS, a transform does not move anything else in the layout.</td></tr>
+          <tr><td><strong>Typography</strong></td><td><code>font-size</code>, <code>font-weight</code>, <code>font-family</code>, <code>font-style</code>, <code>letter-spacing</code> on <code>Text</code>. A new weight, family or style builds the glyphs again; in the browser that happens in the background and frames wait for it, so the first frame already shows the bold or italic text.</td></tr>
+          <tr><td><strong>Motion</strong></td><td><code>transition</code>, <code>@keyframes</code> + <code>animation</code> (delay, iterations, direction, fill mode, per-keyframe <code>animation-timing-function</code>)</td></tr>
+          <tr><td><strong>Easings</strong></td><td><code>ease</code>, <code>ease-in</code>/<code>-out</code>/<code>-in-out</code>, <code>linear</code>, <code>cubic-bezier(x1, y1, x2, y2)</code> (overshoot allowed), <code>steps(n)</code>, <code>linear(0, .8, 1)</code>, <code>spring(mass, stiffness, damping)</code>, and <code>ease-out-quint</code>, <code>ease-out-expo</code>, <code>ease-out-back</code>, <code>emphasized</code>, <code>snappy</code>… plus every Manim rate function by name</td></tr>
+        </tbody>
+      </table>
+      <p>Lengths take <code>px</code> (100px = 1 Manim unit), <code>u</code> (Manim units), <code>%</code>, <code>em</code>/<code>rem</code>, <code>vw</code>/<code>vh</code>. Stylesheets stay <strong>live</strong>: <code>add_class</code>, <code>remove_class</code>, <code>toggle_class</code>, <code>set_classes</code>, <code>set_state</code>, <code>set_id</code> and <code>update_css_style</code> restyle at once (group many with <code>with css_batch():</code>).</p>
+
+      <h2>2. Transitions between states</h2>
+      <p>Declare <code>transition</code> in CSS, then change a class, state, inline style or variable through one of these helpers. Each property eases with its own duration, delay and curve, and a new change takes over a running one from where it is, as in a browser.</p>
+      <ul>
+        <li><code>transition_class(mob, add="active", remove=None, toggle=None)</code></li>
+        <li><code>transition_state(mob, "hover", on=True)</code></li>
+        <li><code>transition_style(mob, {"opacity": ".4"})</code></li>
+        <li><code>transition_vars(root, {"--accent": "#f43f5e"})</code>: theme variables, live across the whole tree</li>
+        <li><code>transition_stylesheet(root, new_css)</code>: blend to a whole other stylesheet</li>
+        <li><code>CSSTransition(mob, change_fn, duration=.35, easing="ease")</code>: any change at all</li>
+      </ul>
+      <div class="doc-example" data-example-id="example:ui-css-transitions"></div>
+
+      <h2>3. Keyframes, presets and stagger</h2>
+      <p><code>CSSAnimation(mob, keyframes)</code> plays a <code>@keyframes</code> name from the sheet, a <code>Keyframes</code>, a CSS string or a dict like <code>{"from": {"opacity": 0}, "to": {"opacity": 1}}</code>. With no keyframes given it plays the node's own <code>animation</code> property, and <code>css_animations(root)</code> plays every <code>animation</code> declared in a tree. <code>ui_animate(mob, preset)</code> plays a built-in preset, with sensible duration, easing and fill mode:</p>
+      <ul>
+        <li><strong>Enter:</strong> <code>fade-in</code>, <code>fade-up</code>/<code>down</code>/<code>left</code>/<code>right</code>, <code>slide-in-*</code>, <code>scale-in</code>, <code>pop-in</code>, <code>zoom-in</code>, <code>blur-in</code>, <code>rotate-in</code>, <code>drop-in</code>, <code>unfold</code></li>
+        <li><strong>Exit:</strong> <code>fade-out</code>, <code>fade-out-down</code>/<code>up</code>, <code>scale-out</code>, <code>slide-out-*</code>, <code>blur-out</code></li>
+        <li><strong>Attention:</strong> <code>pulse</code>, <code>heartbeat</code>, <code>shake</code>, <code>wiggle</code>, <code>bounce</code>, <code>jello</code>, <code>rubber-band</code>, <code>tada</code>, <code>ping</code>, <code>glow-pulse</code>, <code>press</code>, <code>nudge-right</code></li>
+        <li><strong>Loop:</strong> <code>spin</code>, <code>float</code>, <code>breathe</code>, <code>skeleton</code>, <code>blink</code>, <code>sway</code></li>
+      </ul>
+      <p>Stylesheets can name presets in <code>animation:</code> without defining them. <code>stagger=0.06</code> (seconds) or <code>lag_ratio=0.2</code> (of the duration) plays a preset on each child in turn, and <code>animation-delay: calc(var(--i) * 60ms)</code> together with <code>stagger_vars(parent)</code> does the same from CSS. With <code>fill-mode: forwards</code>/<code>both</code> the last frame is held, but a property whose last keyframe was left out keeps following the node's own value, so later class changes still show (call <code>clear_css_animations(root)</code> to drop the holds).</p>
+      <div class="doc-example" data-example-id="example:ui-keyframes-presets"></div>
+
+      <h2>4. Text animators: per character, word or line</h2>
+      <p><code>text_animate(text, keyframes, by="char" | "word" | "line", lag_ratio=..., order=..., easing=...)</code> plays one animation on each piece of a text, one after another, as motion design tools do. It works on <strong>any <code>StringMobject</code></strong> (<code>Text</code>, <code>MarkupText</code>, <code>Tex</code>, <code>TexText</code>), on <code>Typst</code>/<code>TypstText</code>, and on groups of them nested to any depth. Glyphs are the leaves of the family. Words and lines come from the source string: a word is a run of non-space source (<code>e^{i\\pi}</code>, <code>+</code>, <code>1</code>; <code>&lt;b&gt;Bold&lt;/b&gt;</code> counts as <code>Bold</code>), and lines break at newlines and at Tex's <code>\\\\</code>. Texts placed side by side in a group share a line. Anything without a source string is grouped by where its glyphs sit.</p>
+      <ul>
+        <li><code>lag_ratio</code>: Manim's meaning, each piece starts <code>lag_ratio × duration</code> after the one before (or give <code>stagger</code> in seconds)</li>
+        <li><code>order</code>: <code>forward</code>, <code>reverse</code>, <code>center</code> (from the middle out), <code>edges</code>, <code>random</code> (with <code>seed</code>)</li>
+        <li><code>easing</code>: any easing above, e.g. <code>"cubic-bezier(.2, 1.4, .4, 1)"</code> to overshoot or <code>"spring(1, 180, 12)"</code></li>
+        <li>A word or line moves as one piece: <code>scale</code>, <code>rotate</code> and <code>skew</code> turn it around its own center (not each letter around its own), and percentages in <code>translate</code> are of the word's size</li>
+        <li>Same thing from a preset: <code>ui_animate(title, "fade-up", by="word", lag_ratio=0.3)</code></li>
+        <li><code>text_units(text, "word")</code> and <code>text_glyphs(text)</code> return the pieces; <code>split_glyphs(text)</code> makes each glyph a CSS node (<code>char</code>, with <code>--i</code>) for rules like <code>char:nth-child(odd) { color: #f43f5e }</code></li>
+      </ul>
+      <div class="doc-example" data-example-id="example:ui-text-animator"></div>
+
+      <h2>5. FLIP layout transitions</h2>
+      <p><code>LayoutTransition(root, change_fn, duration=.5, easing="ease-in-out")</code> makes any change to a layout tree (reorder, add or remove children, switch <code>flex-direction</code>, toggle a class) and blends everything from where it was to where it ends up, colors and sizes included. Children that appear fade and grow in; children that leave fade and shrink out.</p>
+
+      <h2>6. Hover and press in interactive scenes</h2>
+      <p><code>CSSInteraction(root)</code> wires the mouse to <code>:hover</code>, <code>:active</code> and <code>:focus</code>, with the sheet's transitions, and <code>.on_click(mob, fn)</code> runs code on a click.</p>
+
+      <h2>7. UI components</h2>
+      <p>Ready-made layout boxes that look right without a stylesheet and carry CSS classes to restyle: <code>Button(label, variant="primary" | "secondary" | "ghost" | "outline" | "danger" | "success", size="sm" | "md" | "lg", icon=None)</code>, <code>Badge(label, color)</code>, <code>Toggle(on=False)</code> (<code>.toggle()</code> animates it), <code>ProgressBar(value)</code> (its <code>.value</code> is a <code>State</code>: <code>self.play(bar.value.animate_to(.9))</code>), <code>Toast(message, title, kind="info" | "success" | "warning" | "error")</code> (<code>.show()</code>, <code>.dismiss()</code>) and <code>Avatar(name, status=None)</code>. Bind <code>UI_CSS</code> with your sheet (<code>apply_css(app, UI_CSS + CSS)</code>) for their hover, press and focus states. Labels are a string or any mobject; in the browser they are built with <code>await Button.create(...)</code>, which the editor writes for you.</p>
+      <div class="doc-example" data-example-id="example:ui-components"></div>
+
+      <h2>8. Interpolating any CSS value</h2>
+      <p><code>State.animate_to</code> blends CSS strings too: <code>State("10px").animate_to("30px")</code> passes through <code>"20px"</code>, and colors, shadows, transforms and filters blend the way a browser blends them (<code>interpolate_css_value(prop, a, b, t)</code>).</p>
+    `,
+  },
+  {
     id: "whats-new",
     title: "What's New vs 3b1b/manim",
     html: `
@@ -669,8 +759,8 @@ marks = VGroup(Checkmark(height=0.6), Exmark(height=0.6)).arrange(RIGHT)</code><
           <tr><td><strong>Cinematography</strong></td><td>Manual <code>CameraFrame</code> control</td><td><code>look_at</code>, <code>follow</code>/<code>stop_following</code>, <code>CameraPath</code>, <code>KeyframePath</code>, <code>DepthOfField</code>, <code>Haze</code> and <code>RotationalBlur</code></td></tr>
           <tr><td><strong>Audio, SFX and Whisper</strong></td><td>Basic <code>add_sound</code> on export</td><td><code>Sound</code> (synthesis and DSP), <code>SoundClip</code>, <code>register_sfx</code>/<code>add_sfx</code> library, live mixing and playback, transcription with <code>faster-whisper</code> (<code>Transcript</code>, <code>wait_for_word</code>) and <code>Subtitles</code></td></tr>
           <tr><td><strong>Timeline and Production</strong></td><td>Linear playback</td><td><strong>Navigable timeline</strong> (<code>p</code>, chapters, range export, erase future), interactive recording (<code>Shift+R/M/O</code>), <code>SceneTask</code>, performance overlay (<code>Shift+P</code>), <code>PresentationScene</code>, 2D/3D picking, incremental rendering, quality profiles, GPU encoding, <strong>vertical aspect/safe-zone presets</strong> (<code>--aspect</code>, <code>--safe_zones</code>, <code>Shift+G</code>) and <strong>in-browser video/PNG export</strong></td></tr>
-          <tr><td><strong>Physics, Reactive, Layouts &amp; Manim CSS</strong></td><td>Manual positioning &amp; 2-color fills</td><td><strong>Spring physics</strong> (<code>SpringTracker</code>, <code>SpringAnimation</code>, <code>CameraShake</code>), <strong>Reactive State</strong> (<code>State</code>, <code>Computed</code>, <code>Effect</code>, <code>ReactiveStore</code>), <strong>Declarative Layouts</strong> (<code>HStack</code>, <code>VStack</code>, <code>ZStack</code>, <code>FlexBox</code>, <code>Grid</code>, <code>Card</code>), <strong>Manim CSS</strong> (W3C selectors, <code>var()</code>, <code>calc()</code>, <code>@media</code>), <strong>GPU WGSL ShaderFill</strong> gradients/images with interpolation, Rust SVG gradients/patterns, and <strong>Cinematic VFX</strong> (<code>ColorGrading</code>, <code>AnamorphicLensFlare</code>, <code>Halation</code>, <code>Letterbox</code>)</td></tr>
-          <tr><td><strong>Visual Mode</strong></td><td>Code-only workflow</td><td>Built-in <strong>lossless AST Visual Mode</strong>: drag-and-drop shelf with thumbnails, animations &amp; VFX dropped onto the object they apply to (transformations pick their target with a click), a <strong>typed live-preview inspector</strong> (parameters, configs like <code>axis_config</code>, construction alternatives, inherited methods) driven by <code>manimlib.typing</code> hints your own classes can use, an Illustrator-like <strong>pen tool</strong> (<code>PenPath</code>), axis-bound graphs, live WebGPU gizmo (move/scale/3D rotate), deep submobject selection, multi-track timeline (<code>self.add/remove(..., at=t)</code>, <code>play_background</code>), live-validated Typst/Pango/Code editor, Axes/NumberLine custom numbers, <strong>Typst → Typst Equation Morph</strong>, <strong>Keyframe Animator</strong>, and <strong>Cubic-Bezier Spline</strong> <code>rate_func</code> editor</td></tr>
+          <tr><td><strong>Physics, Reactive, Layouts &amp; Manim CSS</strong></td><td>Manual positioning &amp; 2-color fills</td><td><strong>Spring physics</strong> (<code>SpringTracker</code>, <code>SpringAnimation</code>, <code>CameraShake</code>), <strong>Reactive State</strong> (<code>State</code>, <code>Computed</code>, <code>Effect</code>, <code>ReactiveStore</code>), <strong>Declarative Layouts</strong> (<code>HStack</code>, <code>VStack</code>, <code>ZStack</code>, <code>FlexBox</code>, <code>Grid</code>, <code>Card</code>), <strong>Manim CSS</strong> (W3C selectors, <code>var()</code>, <code>calc()</code>, <code>@media</code>, box model, transforms, filters), <strong>UI animations</strong> (CSS <code>transition</code>, <code>@keyframes</code>, 40 motion presets, FLIP <code>LayoutTransition</code>, text animators by char/word/line with lag and custom curves, UI components), <strong>GPU WGSL ShaderFill</strong> gradients/images with interpolation, Rust SVG gradients/patterns, and <strong>Cinematic VFX</strong> (<code>ColorGrading</code>, <code>AnamorphicLensFlare</code>, <code>Halation</code>, <code>Letterbox</code>)</td></tr>
+          <tr><td><strong>Visual Mode</strong></td><td>Code-only workflow</td><td>Built-in <strong>lossless AST Visual Mode</strong>: drag-and-drop shelf with thumbnails, animations &amp; VFX dropped onto the object they apply to (transformations pick their target with a click), a <strong>typed live-preview inspector</strong> (parameters, configs like <code>axis_config</code>, construction alternatives, inherited methods) driven by <code>manimlib.typing</code> hints your own classes can use, an Illustrator-like <strong>pen tool</strong> (<code>PenPath</code>), axis-bound graphs, live WebGPU gizmo (move/scale/3D rotate), deep submobject selection, multi-track timeline (<code>self.add/remove(..., at=t)</code>, <code>play_background</code>), live-validated Typst/Pango/Code editor, Axes/NumberLine custom numbers, <strong>Typst → Typst Equation Morph</strong>, <strong>Keyframe Animator</strong>, <strong>Cubic-Bezier Spline</strong> <code>rate_func</code> editor, and a DevTools-like <strong>CSS panel</strong> (rules, computed styles, flexbox controls with an on-canvas box model, transitions, UI presets, a lag/curve text animator and a <code>@keyframes</code> timeline)</td></tr>
         </tbody>
       </table>
     `,
