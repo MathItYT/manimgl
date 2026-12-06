@@ -347,6 +347,26 @@ export function createVisualEditor({
     };
   }
 
+  // A box on the canvas, in percent of it, from uv bounds: the part of the thing inside the
+  // canvas, both edges clipped, so one partly out of view is boxed where it shows (clipping
+  // only the near edge kept its full size and slid the box past what is drawn). At least
+  // `minSize` percent, so a sliver or something wholly out of view stays visible at the edge.
+  function boxInCanvas(uv, minSize) {
+    const [u0, v0, u1, v1] = uv;
+    const clip = (x) => Math.max(0, Math.min(100, x * 100));
+    let left = clip(Math.min(u0, u1)), right = clip(Math.max(u0, u1));
+    let top = clip(Math.min(v0, v1)), bottom = clip(Math.max(v0, v1));
+    if (right - left < minSize) {
+      left = Math.min(left, 100 - minSize);
+      right = left + minSize;
+    }
+    if (bottom - top < minSize) {
+      top = Math.min(top, 100 - minSize);
+      bottom = top + minSize;
+    }
+    return { left, top, width: right - left, height: bottom - top };
+  }
+
   function updateHoverBox(hit) {
     hoveredHit = hit;
     const el = canvasOverlayEl?.querySelector("#vs-hover-box");
@@ -355,11 +375,7 @@ export function createVisualEditor({
       el.hidden = true;
       return;
     }
-    const [u0, v0, u1, v1] = hit.uv;
-    const left = Math.max(0, Math.min(98, u0 * 100));
-    const top = Math.max(0, Math.min(98, v0 * 100));
-    const width = Math.max(1.5, Math.min(100 - left, (u1 - u0) * 100));
-    const height = Math.max(1.5, Math.min(100 - top, (v1 - v0) * 100));
+    const { left, top, width, height } = boxInCanvas(hit.uv, 1.5);
     el.hidden = false;
     el.style.left = `${left}%`;
     el.style.top = `${top}%`;
@@ -430,11 +446,7 @@ export function createVisualEditor({
       if (existing) existing.remove();
       return;
     }
-    const [u0, v0, u1, v1] = match.uv;
-    const left = Math.max(0, Math.min(98, u0 * 100));
-    const top = Math.max(0, Math.min(98, v0 * 100));
-    const width = Math.max(2, Math.min(100 - left, (u1 - u0) * 100));
-    const height = Math.max(2, Math.min(100 - top, (v1 - v0) * 100));
+    const { left, top, width, height } = boxInCanvas(match.uv, 2);
     if (!existing || existing.dataset.mob !== targetExpr) {
       renderCanvasOverlay();
       return;
@@ -1184,11 +1196,7 @@ export function createVisualEditor({
     let gizmoHtml = "";
     const match = findLiveMatchForSelected();
     if (selObj && match && !match.hidden) {
-      const [u0, v0, u1, v1] = match.uv;
-      const left = Math.max(0, Math.min(98, u0 * 100));
-      const top = Math.max(0, Math.min(98, v0 * 100));
-      const width = Math.max(2, Math.min(100 - left, (u1 - u0) * 100));
-      const height = Math.max(2, Math.min(100 - top, (v1 - v0) * 100));
+      const { left, top, width, height } = boxInCanvas(match.uv, 2);
       gizmoHtml = `
         <div class="vs-gizmo-box" id="vs-gizmo-box" style="left:${left}%;top:${top}%;width:${width}%;height:${height}%" data-mob="${escHtml(targetExpr)}">
           <div class="vs-gizmo-rot-bar">
