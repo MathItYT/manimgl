@@ -37,6 +37,7 @@ from datacut.animation.numbers import *
 from datacut.animation.physics import *
 from datacut.animation.rotation import *
 from datacut.animation.specialized import *
+from datacut.animation.code_diff import *
 from datacut.animation.transform import *
 from datacut.animation.transform_matching_parts import *
 from datacut.animation.update import *
@@ -45,6 +46,7 @@ from datacut.camera.camera import *
 from datacut.camera.cinematography import CameraPath, KeyframePath, DepthOfField, Haze, RotationalBlur, CameraShake
 
 from datacut.mobject.boolean_ops import *
+from datacut.mobject.charts import *
 from datacut.mobject.changing import *
 from datacut.mobject.coordinate_systems import *
 from datacut.mobject.fractals import *
@@ -117,5 +119,8 @@ from datacut.utils.tex import *
 from datacut.reactive import *
 from datacut.css import *
 from datacut.layout import *
+
+from datacut.brand import Brand
+from datacut.brand_components import BrandTitleCard, BrandIntro, BrandOutro
 
 

@@ -13,6 +13,9 @@ ASYNC_CREATE_MOBJECTS = {
     'BarChart', 'Speedometer', 'Bubble', 'SpeechBubble', 'ThoughtBubble',
     'Slider', 'Textbox', 'ControlPanel',
     'Button', 'Badge', 'Toast', 'Avatar',
+    'LineChart', 'AreaChart', 'ScatterPlot', 'Histogram', 'PieChart', 'DonutChart',
+    'Heatmap', 'Table',
+    'BrandTitleCard', 'BrandIntro', 'BrandOutro',
 }
 
 DIRECT_ASYNC_METHODS = {
@@ -32,6 +35,8 @@ DIRECT_ASYNC_METHODS = {
 
 MAYBE_ASYNC_METHODS = {
     'get_text', 'get_tex', 'write',
+    # Charts built from data: in the browser their labels come from Pango's worker
+    'from_data', 'from_csv',
 }
 
 ASYNC_HELPER_FUNCTIONS = {
@@ -1071,7 +1076,7 @@ def char_to_mob(self, char: str):
 
         if not self.in_await and isinstance(node.func, ast.Attribute):
             attr = node.func.attr
-            if attr in ('play', 'wait', 'wait_until', 'wait_for_word'):
+            if attr in ('play', 'wait', 'wait_until', 'wait_for_word', 'play_intro', 'play_outro'):
                 node.func.attr = f'{attr}_async'
                 self.changed = True
                 if self.in_lambda:

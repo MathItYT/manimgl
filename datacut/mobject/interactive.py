@@ -739,7 +739,7 @@ class ControlPanel(Group):
         },
         opener_text_kwargs: Annotated[dict, Kwargs("datacut.mobject.svg.text_mobject.Text")] = {
             "text": "Control Panel",
-            "font_size": 20
+            "font_size": 8.33
         },
         **kwargs
     ):
@@ -792,7 +792,7 @@ class ControlPanel(Group):
         },
         opener_text_kwargs: Annotated[dict, Kwargs("datacut.mobject.svg.text_mobject.Text")] = {
             "text": "Control Panel",
-            "font_size": 20
+            "font_size": 8.33
         },
         **kwargs
     ) -> ControlPanel:

@@ -79,6 +79,36 @@ if TYPE_CHECKING:
 
 
 DEFAULT_VIEWPORT: tuple[float, float] = (14.2222, 8.0)
+# The viewport a stylesheet applied without one of its own is evaluated in: the frame of the
+# scene being made, see Scene.__init__ and set_default_viewport, so @media (orientation:
+# portrait) and vw/vh follow --aspect 9:16 and --variants
+_current_viewport: tuple[float, float] = DEFAULT_VIEWPORT
+
+
+def set_default_viewport(width: float, height: float) -> tuple[float, float]:
+    """
+    The frame size, in units, that stylesheets applied without a viewport of their own are
+    evaluated in. A 16:9 frame keeps DEFAULT_VIEWPORT itself. Returns the viewport now used.
+    """
+    global _current_viewport
+    width, height = float(width), float(height)
+    dw, dh = DEFAULT_VIEWPORT
+    if width <= 0 or height <= 0 or (abs(width / height - dw / dh) < 5e-3 and abs(height - dh) < 1e-6):
+        _current_viewport = DEFAULT_VIEWPORT
+    else:
+        _current_viewport = (width, height)
+    return _current_viewport
+
+
+def get_default_viewport() -> tuple[float, float]:
+    return _current_viewport
+
+
+def resolve_viewport(viewport: tuple[float, float] | None) -> tuple[float, float]:
+    """iewport as given, or the current default for None or DEFAULT_VIEWPORT itself"""
+    if viewport is None or viewport is DEFAULT_VIEWPORT:
+        return _current_viewport
+    return viewport
 # Text's default `font_size`, which `font-size: 48px` therefore leaves unchanged
 DEFAULT_FONT_PX: float = 48.0
 
@@ -328,7 +358,7 @@ def find_css_root(mob: Mobject) -> Mobject | None:
 class CSSBinding:
     def __init__(self, sheet: StyleSheet, viewport: tuple[float, float], live: bool = True):
         self.sheet = sheet
-        self.viewport = viewport
+        self.viewport = resolve_viewport(viewport)
         self.live = live
 
 
@@ -1127,7 +1157,7 @@ def refresh_paint(mob: Mobject, force: bool = False) -> None:
         _capture_paint_base(m)
         _restore_paint_base(m)
 
-    viewport = getattr(mob, "_css_viewport", DEFAULT_VIEWPORT)
+    viewport = getattr(mob, "_css_viewport", None) or get_default_viewport()
     filter_val = decls.get("filter")
     matrix, filter_op = _color_matrix(filter_val)
     factor *= filter_op

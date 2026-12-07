@@ -1138,3 +1138,74 @@ class MultiAxesScene(InteractiveScene):
 
 
 
+def test_add_object_built_by_a_classmethod():
+    # A data file dropped on the canvas: the chart is built with from_data, named `chart`
+    src = "from datacut import *\n\nclass S(Scene):\n    def construct(self):\n        pass\n"
+    r = apply_visual_operation(src, {
+        "op": "add_object",
+        "class_name": "LineChart",
+        "via": "from_data",
+        "var_hint": "chart",
+        "args": ['"ventas.csv"'],
+        "kwargs": {"x": '"mes"', "y": '["total", "costo"]'},
+        "add_mode": "add",
+    })
+    assert r["ok"] is True
+    assert 'chart = LineChart.from_data("ventas.csv", x="mes", y=["total", "costo"])' in r["source"]
+    assert "self.add(chart)" in r["source"]
+    # A second one gets a name of its own
+    r2 = apply_visual_operation(r["source"], {
+        "op": "add_object", "class_name": "BarChart", "via": "from_data", "var_hint": "chart",
+        "args": ['"ventas.csv"'], "kwargs": {"x": '"mes"', "y": '"total"'}, "add_mode": "add",
+    })
+    assert 'chart_2 = BarChart.from_data("ventas.csv", x="mes", y="total")' in r2["source"]
+    ast.parse(r2["source"])
+
+
+def test_add_object_refuses_a_constructor_that_is_not_a_name():
+    src = "from datacut import *\n\nclass S(Scene):\n    def construct(self):\n        pass\n"
+    r = apply_visual_operation(src, {
+        "op": "add_object", "class_name": "LineChart", "via": "from_data(); import os",
+        "args": [], "kwargs": {}, "add_mode": "add",
+    })
+    assert r["ok"] is False
+
+
+def test_timeline_helpers_for_the_render_queue():
+    import json
+    from datacut.animation.creation import ShowCreation
+    from datacut.mobject.geometry import Circle, Square
+    from datacut.scene.scene import Scene
+    from datacut.utils import visual_editor as ve
+
+    scene = Scene(
+        window=None,
+        camera_config={"resolution": (160, 90), "fps": 10},
+        file_writer_config={"write_to_movie": False, "quiet": True},
+        show_animation_progress=False,
+    )
+    scene.timeline.force_enabled = True
+    scene.play(ShowCreation(Circle()), run_time=1, name="Intro")
+    scene.wait(0.5)
+    scene.play(ShowCreation(Square()), run_time=1)
+    import datacut.scene.timeline as tl_mod
+    original = tl_mod.active_timeline
+    tl_mod.active_timeline = lambda: scene.timeline
+    try:
+        info = json.loads(ve.timeline_chapters())
+        assert info["duration"] == pytest.approx(2.5, abs=0.11)
+        chapters = info["chapters"]
+        assert len(chapters) == 3 and chapters[0]["label"].startswith("Intro")
+        assert chapters[0]["start"] == pytest.approx(0.0) and chapters[0]["end"] == pytest.approx(chapters[1]["start"])
+        assert chapters[-1]["end"] == pytest.approx(info["duration"])
+        assert ve.timeline_seek(1.2) is True
+        pos = json.loads(ve.timeline_position())
+        assert pos["browsing"] and not pos["playing"] and pos["time"] == pytest.approx(1.2, abs=0.11)
+        assert ve.timeline_play_from(0.5) is True
+        assert json.loads(ve.timeline_position())["playing"] is True
+        ve.timeline_stop_playing(True)
+        pos = json.loads(ve.timeline_position())
+        assert not pos["browsing"] and not pos["playing"]
+        assert ve.timeline_play_from(10.0) is False
+    finally:
+        tl_mod.active_timeline = original

@@ -5,6 +5,7 @@
 import { createParamInspector } from "./visual_params.js";
 import { createPenTool } from "./visual_pen.js";
 import { createCssPanel } from "./visual_css.js";
+import { isDataFilePath, parseDataColumns, chooseChart, buildChartOperation } from "./data_drop.js";
 
 function escHtml(str) {
   return String(str ?? "")
@@ -135,6 +136,10 @@ export function createVisualEditor({
   seekTimelineToTime,
   isSceneRunning,
   toggleTimelinePlayback,
+  // A data file dropped on the canvas: files from outside are imported into the project
+  // (resolving to their project paths), and a project file's text is read for its columns
+  importDataFiles = null,
+  readProjectText = null,
 }) {
   let catalog = null;
   let customClasses = { mobjects: [], animations: [], vfx: [], tasks: [], modifiers: [], materials: [] };
@@ -1377,13 +1382,64 @@ export function createVisualEditor({
     penTool.render();
   }
 
+  // A .csv/.tsv/.json file dropped on the canvas, from the project tree (its path) or from
+  // outside (imported into the project first): a chart of it, its kind and columns chosen in
+  // a small dialog, is inserted as `chart = LineChart.from_data("file.csv", x=..., y=...)`
+  async function dropDataFile(treePath, files, world) {
+    let path = treePath && isDataFilePath(treePath) ? treePath : null;
+    if (!path && files.length) {
+      const dataFiles = files.filter(f => isDataFilePath(f.name));
+      if (!dataFiles.length) {
+        showToast?.("Only .csv, .tsv and .json files can be dropped on the canvas (as charts).", 3200);
+        return;
+      }
+      if (!importDataFiles) return;
+      const paths = await importDataFiles(dataFiles.slice(0, 1));
+      path = paths?.[0] || null;
+    }
+    if (!path) {
+      if (treePath) showToast?.("Only .csv, .tsv and .json files can be dropped on the canvas (as charts).", 3200);
+      return;
+    }
+    const text = readProjectText ? await readProjectText(path) : null;
+    if (text === null || text === undefined) {
+      showToast?.(`Could not read ${path}.`, 3000);
+      return;
+    }
+    const info = parseDataColumns(text, path);
+    if (!info.columns.length) {
+      showToast?.(`${path} has no columns to chart.`, 3000);
+      return;
+    }
+    const choice = await chooseChart(path, info);
+    if (!choice) return;
+    const op = buildChartOperation(choice.chart, path, choice.x, choice.y);
+    await applyOp({
+      ...op,
+      position: world ? [world.x, world.y, 0] : undefined,
+      add_mode: defaultAddMode,
+      background: continuousBg,
+    });
+  }
+
   // Install persistent Drag & Drop listeners on the canvas overlay
   function installCanvasDropHandlers() {
     if (!canvasOverlayEl || canvasOverlayEl.__vsDropInstalled) return;
     canvasOverlayEl.__vsDropInstalled = true;
 
     canvasOverlayEl.addEventListener("dragover", (e) => {
-      if (!dragPayload) return;
+      if (!dragPayload) {
+        // A file from the project tree or from outside: a data file becomes a chart on drop
+        const types = Array.from(e.dataTransfer?.types || []);
+        if (types.includes("Files") || types.includes("application/x-manim-file-path")) {
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+          canvasOverlayEl.classList.add("vs-drop-hover");
+          const coords = bottomDockEl?.querySelector("#vs-hud-coords");
+          if (coords) coords.textContent = "Drop a .csv, .tsv or .json file to make a chart of it";
+        }
+        return;
+      }
       e.preventDefault();
       e.dataTransfer.dropEffect = "copy";
       canvasOverlayEl.classList.add("vs-drop-hover");
@@ -1426,6 +1482,12 @@ export function createVisualEditor({
       let payload = dragPayload;
       dragPayload = null;
       if (!payload) {
+        const treePath = e.dataTransfer.getData("application/x-manim-file-path");
+        const files = Array.from(e.dataTransfer.files || []);
+        if (treePath || files.length) {
+          await dropDataFile(treePath, files, clientToManimWorld(e.clientX, e.clientY));
+          return;
+        }
         try { payload = JSON.parse(e.dataTransfer.getData("text/plain") || "null"); } catch (_) {}
       }
       if (!payload || !catalog) return;

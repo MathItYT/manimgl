@@ -1810,6 +1810,270 @@
       background: rgba(15, 23, 42, 0.35);
     }
 
+    /* ==================== SIDEBAR: HISTORY & RENDER QUEUE ==================== */
+    .panel-description {
+      flex-shrink: 0;
+      padding: 10px 12px 6px;
+      color: var(--muted);
+      font: 11.5px/1.5 Inter, system-ui, sans-serif;
+    }
+    .panel-actions {
+      flex-shrink: 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 6px 10px 8px;
+    }
+    .panel-status {
+      flex-shrink: 0;
+      padding: 6px 12px;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      font: 11px ui-monospace, monospace;
+    }
+    .panel-list {
+      flex: 1 1 0%;
+      min-height: 0;
+      overflow-y: auto !important;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .history-empty {
+      padding: 20px 12px;
+      text-align: center;
+      color: var(--muted);
+      font: 12px/1.5 Inter, system-ui, sans-serif;
+    }
+    .history-item, .rq-item {
+      border-radius: var(--radius);
+      border: 1px solid var(--line);
+      background: var(--surface);
+      overflow: hidden;
+    }
+    .history-item.expanded { border-color: rgba(82, 139, 255, 0.35); }
+    .history-item-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 8px 7px 10px;
+      cursor: pointer;
+    }
+    .history-item-head:hover { background: var(--surface-hover); }
+    .history-info, .rq-info { min-width: 0; flex: 1; }
+    .history-title, .rq-title {
+      font: 600 12px Inter, system-ui, sans-serif;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .history-title.labelled { color: #a9c7ff; }
+    .history-meta, .rq-meta {
+      margin-top: 2px;
+      color: var(--muted);
+      font: 10.5px ui-monospace, monospace;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .history-actions { display: flex; gap: 2px; flex-shrink: 0; }
+    .history-btn, .rq-btn { height: 24px; padding: 0 7px; font-size: 11px; }
+    .history-files {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 4px 6px 8px;
+      border-top: 1px solid var(--line);
+      background: var(--bg-elevated);
+    }
+    .history-files-note { padding: 4px 4px 2px; color: var(--subtle); font: 10.5px Inter, system-ui, sans-serif; }
+    .history-file {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+      height: auto;
+      padding: 4px 6px;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text);
+      font: 11.5px ui-monospace, monospace;
+      text-align: left;
+      cursor: pointer;
+    }
+    .history-file:hover { background: var(--surface-hover); }
+    .history-file-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .history-file-state { flex-shrink: 0; color: var(--subtle); font-size: 10px; }
+    .history-file.modified .history-file-state { color: #fbbf24; }
+    .history-file.added .history-file-state { color: var(--emerald); }
+    .history-file.removed .history-file-state { color: var(--danger); }
+
+    #history-diff-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 215;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(3, 6, 12, 0.72);
+      backdrop-filter: blur(4px);
+    }
+    #history-diff-modal.open { display: flex; }
+    #history-diff-card {
+      width: min(1200px, 94vw);
+      height: min(760px, 88vh);
+      display: flex;
+      flex-direction: column;
+      background: var(--panel);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+    }
+    #history-diff-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line);
+      font: 600 13px Inter, system-ui, sans-serif;
+    }
+    #history-diff-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .history-diff-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .history-diff-legend {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      padding: 4px 14px;
+      color: var(--muted);
+      font: 10.5px ui-monospace, monospace;
+      border-bottom: 1px solid var(--line);
+    }
+    #history-diff-host { flex: 1; min-height: 0; }
+
+    #queue-form {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px 12px 4px;
+      font: 11.5px Inter, system-ui, sans-serif;
+    }
+    .rq-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .rq-row[hidden] { display: none; }
+    .rq-row label { color: var(--muted); flex-shrink: 0; }
+    .rq-row select, .rq-row input {
+      width: 140px;
+      min-width: 0;
+      height: 26px;
+      padding: 0 6px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      color: var(--text);
+      font: 11.5px Inter, system-ui, sans-serif;
+    }
+    .rq-inline { display: flex; gap: 4px; align-items: center; }
+    .rq-inline select { width: 112px; }
+    .rq-inline input { width: 68px; }
+    #rq-add { align-self: flex-end; margin-top: 2px; }
+    .rq-head { display: flex; align-items: center; gap: 8px; padding: 7px 10px 4px; }
+    .rq-badge {
+      flex-shrink: 0;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--surface-active);
+      color: var(--muted);
+      font: 10px ui-monospace, monospace;
+      text-transform: uppercase;
+    }
+    .rq-badge.running { background: var(--accent-soft); color: #a9c7ff; }
+    .rq-badge.done { background: rgba(52, 211, 153, 0.14); color: var(--emerald); }
+    .rq-badge.failed { background: var(--danger-soft); color: var(--danger); }
+    .rq-progress { height: 3px; margin: 2px 10px 4px; border-radius: 2px; background: var(--surface-active); overflow: hidden; }
+    .rq-progress-fill { height: 100%; width: 0; background: var(--accent); transition: width 0.15s linear; }
+    .rq-error { padding: 0 10px 4px; color: var(--danger); font: 10.5px/1.4 ui-monospace, monospace; word-break: break-word; }
+    .rq-actions { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 8px 7px; }
+
+    /* ==================== VISUAL MODE: CHART FROM A DROPPED DATA FILE ==================== */
+    .dd-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 220;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(3, 6, 12, 0.72);
+      backdrop-filter: blur(4px);
+    }
+    .dd-card {
+      width: min(480px, 92vw);
+      background: var(--panel);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+      font: 12.5px Inter, system-ui, sans-serif;
+    }
+    .dd-head { display: flex; flex-direction: column; gap: 3px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+    .dd-title { font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dd-sub { color: var(--muted); font: 11px ui-monospace, monospace; }
+    .dd-body { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; }
+    .dd-types { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+    .dd-type {
+      height: 30px;
+      padding: 0 6px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      color: var(--text);
+      font: 11.5px Inter, system-ui, sans-serif;
+      cursor: pointer;
+    }
+    .dd-type:hover { background: var(--surface-hover); }
+    .dd-type.active { background: var(--accent-soft); border-color: rgba(82, 139, 255, 0.55); color: #cfe0ff; }
+    .dd-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .dd-row[hidden] { display: none; }
+    .dd-row > span { color: var(--muted); padding-top: 5px; flex-shrink: 0; }
+    .dd-row select {
+      width: 240px;
+      height: 28px;
+      padding: 0 6px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      color: var(--text);
+    }
+    .dd-checks {
+      width: 240px;
+      max-height: 130px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 4px 6px;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+    }
+    .dd-check { display: flex; align-items: center; gap: 6px; font: 11.5px ui-monospace, monospace; cursor: pointer; }
+    .dd-check input { accent-color: var(--accent); }
+    .dd-code {
+      margin: 0;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      border: 1px solid var(--line);
+      color: #a9c7ff;
+      font: 11.5px/1.5 ui-monospace, monospace;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .dd-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line); background: rgba(15, 23, 42, 0.35); }
+
     /* --- CODE / VISUAL MODE TOGGLE & VISUAL EDITOR --- */
     #mode-toggle-group {
       display: inline-flex;
@@ -2747,6 +3011,12 @@
       <button id="dependencies-toggle" class="activity-btn" title="Python Packages">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="8,2 13.5,5 13.5,11 8,14 2.5,11 2.5,5"/><polyline points="2.5,5 8,8 13.5,5"/><line x1="8" y1="8" x2="8" y2="14"/></svg>
       </button>
+      <button id="history-toggle" class="activity-btn" title="Version History">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 8a5.2 5.2 0 1 0 1.5-3.7"/><polyline points="2.5,2.5 2.5,5 5,5"/><polyline points="8,5 8,8 10.2,9.4"/></svg>
+      </button>
+      <button id="queue-toggle" class="activity-btn" title="Render Queue">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="9" height="7" rx="1.2"/><polygon points="5.5,5 8.5,6.5 5.5,8" fill="currentColor" stroke="none"/><line x1="4" y1="12.5" x2="14" y2="12.5"/><line x1="13" y1="5" x2="13" y2="10"/></svg>
+      </button>
     </nav>
 
     <aside id="ide-sidebar" aria-label="Sidebar">
@@ -2839,6 +3109,62 @@
         </label>
         <div id="dependencies-status" role="status">Installed dependencies will appear here.</div>
         <div id="dependencies-list"></div>
+      </div>
+
+      <div id="history-panel" class="sidebar-view" aria-label="Version History">
+        <div id="history-header" class="sidebar-header">
+          <div id="history-title" class="sidebar-title">History</div>
+          <button id="history-close" class="icon-only ghost" title="Collapse sidebar">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg>
+          </button>
+        </div>
+        <div class="panel-description">Snapshots of this project's text files: on every Run, every couple of minutes while you edit, and when you save one. Restoring keeps a snapshot of what it replaces.</div>
+        <div class="panel-actions">
+          <button id="history-save" class="primary" type="button" title="Save a snapshot now, with a label">Save snapshot</button>
+        </div>
+        <div id="history-status" class="panel-status" role="status"></div>
+        <div id="history-list" class="panel-list"></div>
+      </div>
+
+      <div id="queue-panel" class="sidebar-view" aria-label="Render Queue">
+        <div id="queue-header" class="sidebar-header">
+          <div id="queue-title" class="sidebar-title">Render Queue</div>
+          <button id="queue-close" class="icon-only ghost" title="Collapse sidebar">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg>
+          </button>
+        </div>
+        <div id="queue-form">
+          <div class="rq-row"><label for="rq-scene">Scene</label><select id="rq-scene"></select></div>
+          <div class="rq-row"><label for="rq-kind">Output</label>
+            <select id="rq-kind"><option value="video">Video</option><option value="png">PNG frame</option></select>
+          </div>
+          <div class="rq-row" id="rq-range-row"><label for="rq-range">Range</label>
+            <div class="rq-inline"><select id="rq-range"></select><button id="rq-chapters" class="icon-only ghost" type="button" title="Load chapters from the scene's last run">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8a5 5 0 1 1-1.4-3.5"/><polyline points="13,2.5 13,5.5 10,5.5"/></svg>
+            </button></div>
+          </div>
+          <div class="rq-row" id="rq-custom-row" hidden><label>From / to (s)</label>
+            <div class="rq-inline"><input id="rq-start" type="number" min="0" step="0.1" value="0"><input id="rq-end" type="number" min="0" step="0.1" value="5"></div>
+          </div>
+          <div class="rq-row" id="rq-time-row" hidden><label for="rq-time">At time (s)</label><input id="rq-time" type="number" min="0" step="0.1" placeholder="last frame"></div>
+          <div class="rq-row"><label for="rq-resolution">Resolution</label>
+            <select id="rq-resolution"><option value="720">720p</option><option value="1080" selected>1080p</option><option value="1440">1440p</option><option value="2160">2160p</option></select>
+          </div>
+          <div class="rq-row" id="rq-fps-row"><label for="rq-fps">Frame rate</label>
+            <select id="rq-fps"><option value="30">30 FPS</option><option value="60" selected>60 FPS</option></select>
+          </div>
+          <div class="rq-row" id="rq-format-row"><label for="rq-format">Format</label>
+            <select id="rq-format"><option value="auto">Auto</option><option value="mp4">MP4</option><option value="webm">WebM</option></select>
+          </div>
+          <button id="rq-add" type="button">Add job</button>
+        </div>
+        <div class="panel-actions">
+          <button id="rq-run" class="primary" type="button" disabled>Render</button>
+          <button id="rq-zip" type="button" disabled title="Download every finished result as one .zip">Download .zip</button>
+          <button id="rq-clear" class="ghost" type="button" title="Remove finished, failed and canceled jobs">Clear done</button>
+        </div>
+        <div id="queue-status" class="panel-status" role="status"></div>
+        <div id="queue-list" class="panel-list"></div>
       </div>
     </aside>
 
@@ -3055,8 +3381,24 @@
       </div>
       <div id="video-export-footer">
         <button id="video-export-cancel" type="button">Cancel</button>
+        <button id="video-export-queue" type="button" title="Add a whole-scene export with these settings to the Render Queue, to run later with other jobs">Add to Queue</button>
         <button id="video-export-start" class="primary" type="button">Start Export</button>
       </div>
+    </div>
+  </div>
+  <div id="history-diff-modal" role="dialog" aria-modal="true" aria-labelledby="history-diff-title">
+    <div id="history-diff-card">
+      <div id="history-diff-header">
+        <span id="history-diff-title">Snapshot ↔ now</span>
+        <div class="history-diff-actions">
+          <button id="history-diff-restore" type="button" title="Put this file back as it was in the snapshot (the rest is left as it is)">Restore this file</button>
+          <button id="history-diff-close" class="icon-only ghost" type="button" title="Close">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="history-diff-legend"><span>Snapshot</span><span>Now</span></div>
+      <div id="history-diff-host"></div>
     </div>
   </div>
   <div id="loading"><div id="loading-box">Loading…</div></div>
@@ -3066,6 +3408,8 @@
     import { initializeBrowserWasm } from "./browser_wasm/browser_wasm.js";
     import { QUICKSTART_STEPS, DOCS_SECTIONS, DOCS_EXAMPLES } from "./docs/docs_content.js";
     import { createVisualEditor } from "./visual_editor.js";
+    import { createProjectHistory } from "./project_history.js";
+    import { createRenderQueue } from "./render_queue.js";
 
     const RESERVED_EXAMPLE_IDS = new Set(Object.keys(DOCS_EXAMPLES));
 
@@ -3283,6 +3627,17 @@
 
     async function exportCanvasPng() {
       const shortSide = parseInt(document.getElementById("ve-resolution")?.value || "1080", 10);
+      try {
+        const shot = await captureCanvasPng(shortSide);
+        downloadBlob(shot.blob, shot.filename);
+        setStatus(`Saved ${shot.filename}`);
+      } catch (err) {
+        setStatus("PNG export failed: " + (err?.message || err));
+      }
+    }
+
+    // The frame shown, drawn again at full export resolution: { blob, filename }
+    async function captureCanvasPng(shortSide = 1080) {
       const fullRes = getExportResolution(shortSide, currentAspectKey);
       const prevOverride = exportSizeOverride;
       try {
@@ -3292,19 +3647,13 @@
           await pyodide.runPythonAsync(
             "scene = globals().get('_editor_scene')\n" +
             "if scene is not None:\n" +
-            "    scene.update_frame(ignore_skipping=True)\n"
+            "    scene.update_frame(force_draw=True)\n"
           );
         }
         const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-        if (!blob) {
-          setStatus("Could not capture PNG from canvas.");
-          return;
-        }
-        const sceneName = (sceneSelect?.value || "manim_frame").replace(/[^\w-]+/g, "_");
-        downloadBlob(blob, `${sceneName}_${fullRes.width}x${fullRes.height}.png`);
-        setStatus(`Saved ${sceneName}_${fullRes.width}x${fullRes.height}.png`);
-      } catch (err) {
-        setStatus("PNG export failed: " + (err?.message || err));
+        if (!blob) throw new Error("Could not capture PNG from canvas.");
+        const sceneName = (selectedSceneName || sceneSelect?.value || "manim_frame").replace(/[^\w-]+/g, "_");
+        return { blob, filename: `${sceneName}_${fullRes.width}x${fullRes.height}.png` };
       } finally {
         exportSizeOverride = prevOverride;
         fitCanvas();
@@ -3313,7 +3662,7 @@
             await pyodide.runPythonAsync(
               "scene = globals().get('_editor_scene')\n" +
               "if scene is not None:\n" +
-              "    scene.update_frame(ignore_skipping=True)\n"
+              "    scene.update_frame(force_draw=True)\n"
             );
           } catch (_) {}
         }
@@ -3326,7 +3675,9 @@
       }
     }
 
-    function startCanvasRecording({ format = "auto", fps = 60, bitrate = 45000000, resolution = 1080, onDone = null } = {}) {
+    // With onBlob, the video is handed over ({ blob, filename }) instead of downloaded, and the
+    // Video button is left as it is: the render queue records this way
+    function startCanvasRecording({ format = "auto", fps = 60, bitrate = 45000000, resolution = 1080, onDone = null, onBlob = null } = {}) {
       if (typeof canvas.captureStream !== "function" || typeof MediaRecorder === "undefined") {
         setStatus("Video recording is not supported in this browser.");
         return false;
@@ -3354,21 +3705,44 @@
       recorder.onstop = () => {
         const ext = activeExportMime.includes("mp4") ? "mp4" : "webm";
         const blob = new Blob(activeRecordedChunks, { type: activeExportMime });
-        const sceneName = (sceneSelect?.value || "manim_scene").replace(/[^\w-]+/g, "_");
-        downloadBlob(blob, `${sceneName}_${fullRes.width}x${fullRes.height}_${fps}fps.${ext}`);
+        const sceneName = (selectedSceneName || sceneSelect?.value || "manim_scene").replace(/[^\w-]+/g, "_");
+        const filename = `${sceneName}_${fullRes.width}x${fullRes.height}_${fps}fps.${ext}`;
+        if (typeof onBlob === "function") {
+          onBlob({ blob, filename });
+        } else {
+          downloadBlob(blob, filename);
+        }
         activeMediaRecorder = null;
         activeRecordedChunks = [];
         exportSizeOverride = null;
         fitCanvas();
-        exportVideoBtn?.classList.remove("recording");
-        if (exportVideoBtn) exportVideoBtn.innerHTML = "<span>Video</span>";
-        setStatus(`Exported ${fullRes.width}x${fullRes.height} ${fps}fps (${(blob.size / (1024 * 1024)).toFixed(2)} MB)`);
+        if (typeof onBlob !== "function") {
+          exportVideoBtn?.classList.remove("recording");
+          if (exportVideoBtn) exportVideoBtn.innerHTML = "<span>Video</span>";
+          setStatus(`Exported ${fullRes.width}x${fullRes.height} ${fps}fps (${(blob.size / (1024 * 1024)).toFixed(2)} MB)`);
+        }
         if (typeof onDone === "function") onDone();
       };
       recorder.start(250);
-      exportVideoBtn?.classList.add("recording");
-      if (exportVideoBtn) exportVideoBtn.innerHTML = "<span>■ Stop</span>";
+      if (typeof onBlob !== "function") {
+        exportVideoBtn?.classList.add("recording");
+        if (exportVideoBtn) exportVideoBtn.innerHTML = "<span>■ Stop</span>";
+      }
       return true;
+    }
+
+    // For the render queue: a recording that resolves to { blob, filename } once stopped
+    function startQueuedRecording({ format, fps, bitrate, resolution }) {
+      let resolveResult;
+      const result = new Promise(resolve => { resolveResult = resolve; });
+      const started = startCanvasRecording({ format, fps, bitrate, resolution, onBlob: resolveResult });
+      if (!started) return null;
+      return {
+        stop() {
+          stopActiveVideoRecording();
+          return result;
+        },
+      };
     }
 
     const videoExportModal = document.getElementById("video-export-modal");
@@ -3394,6 +3768,22 @@
     videoExportCancel?.addEventListener("click", closeVideoExportModal);
     videoExportModal?.addEventListener("click", (e) => {
       if (e.target === videoExportModal) closeVideoExportModal();
+    });
+
+    document.getElementById("video-export-queue")?.addEventListener("click", () => {
+      closeVideoExportModal();
+      renderQueue?.add({
+        scene: selectedSceneName,
+        kind: "video",
+        range: { type: "full" },
+        resolution: parseInt(document.getElementById("ve-resolution")?.value || "1080", 10),
+        format: document.getElementById("ve-format")?.value || "auto",
+        fps: parseInt(document.getElementById("ve-fps")?.value || "60", 10),
+        bitrate: parseInt(document.getElementById("ve-bitrate")?.value || "45000000", 10),
+      });
+      if (!document.getElementById("queue-panel")?.classList.contains("open")) toggleSidebarView("queue-panel");
+      renderQueue?.refresh();
+      setStatus("Added to the Render Queue. Press Render in its panel to start.");
     });
 
     videoExportStart?.addEventListener("click", async () => {
@@ -3822,6 +4212,9 @@ class Demo(Scene):
     }
 
     let editor;
+    // Version history and render queue, made once the functions they use are defined
+    let projectHistory = null;
+    let renderQueue = null;
     let activeProject = null;
     let projectSaveTimeout = null;
     let projectSaveSequence = 0;
@@ -5589,6 +5982,8 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
       saveSource(getRunnablePythonInfo().source);
       renderProjects(projects);
       setStatus("Project opened: " + next.name);
+      projectHistory?.forgetCache();
+      if (document.getElementById("history-panel")?.classList.contains("open")) projectHistory?.render().catch(() => {});
     }
 
     async function createProject() {
@@ -7250,6 +7645,8 @@ _editor_mode`;
       "projects-panel": "projects-toggle",
       "fonts-panel": "fonts-toggle",
       "dependencies-panel": "dependencies-toggle",
+      "history-panel": "history-toggle",
+      "queue-panel": "queue-toggle",
     };
 
     function closeSidebar() {
@@ -8085,6 +8482,137 @@ _editor_mode`;
       }
     });
     document.getElementById("dependencies-close").addEventListener("click", closeSidebar);
+
+    // ==================== VERSION HISTORY & RENDER QUEUE ====================
+    // The project's text files as they are now, the open one included
+    async function collectHistoryFiles() {
+      await flushCurrentEditorFile();
+      const out = {};
+      for (const entry of projectFiles.values()) {
+        if (entry.kind === "file" && isTextFilePath(entry.path)) out[entry.path] = getTextContentOfFile(entry.path);
+      }
+      return out;
+    }
+
+    // Writes `files` ({ path: text }) into the project and deletes `removePaths`, everywhere a
+    // file lives: the file tree, IndexedDB, Pyodide's file system and the open editor
+    async function applyHistoryFiles(files, removePaths = []) {
+      if (!activeProject) return;
+      await flushCurrentEditorFile();
+      const encoder = new TextEncoder();
+      const changedPy = [];
+      for (const [path, text] of Object.entries(files)) {
+        const clean = normalizeRelPath(path);
+        if (!clean) continue;
+        for (let dir = parentDir(clean); dir; dir = parentDir(dir)) {
+          if (!projectFiles.has(dir)) {
+            projectFiles.set(dir, { path: dir, kind: "dir", bytes: null, updatedAt: Date.now() });
+            await putProjectFile(activeProject.id, dir, "dir");
+          }
+        }
+        const bytes = encoder.encode(text);
+        projectFiles.set(clean, { path: clean, kind: "file", bytes, updatedAt: Date.now() });
+        await putProjectFile(activeProject.id, clean, "file", bytes);
+        if (pyodide) {
+          const fsPath = fsPathForRel(clean);
+          ensurePyodideParentDirs(fsPath);
+          pyodide.FS.writeFile(fsPath, bytes);
+        }
+        if (clean.toLowerCase().endsWith(".py")) changedPy.push(clean);
+      }
+      for (const path of removePaths) {
+        const clean = normalizeRelPath(path);
+        const entry = projectFiles.get(clean);
+        if (!entry || entry.kind !== "file") continue;
+        projectFiles.delete(clean);
+        await deleteProjectFileRecord(activeProject.id, clean);
+        if (pyodide) removePyodidePathRecursive(fsPathForRel(clean));
+        if (clean.toLowerCase().endsWith(".py")) changedPy.push(clean);
+      }
+      if (pyodide && changedPy.length) await syncPythonAssetImports(changedPy).catch(() => {});
+      const reopen = projectFiles.get(currentOpenFile)?.kind === "file"
+        ? currentOpenFile
+        : (projectFiles.has("main.py") ? "main.py" : Array.from(projectFiles.values()).find(e => e.kind === "file")?.path);
+      // Reloaded from the restored bytes, not flushed from the editor's text first
+      currentOpenFile = "";
+      if (reopen) await openProjectFile(reopen);
+      refreshAssets();
+      await persistActiveProject();
+    }
+
+    projectHistory = createProjectHistory({
+      getProject: () => activeProject,
+      collectFiles: collectHistoryFiles,
+      applyFiles: applyHistoryFiles,
+      isTextPath: isTextFilePath,
+      getMonaco: () => window.monaco || null,
+      monacoLanguageForPath,
+      setStatus,
+      showToast,
+      uiPrompt,
+      uiConfirm,
+      elements: {
+        list: document.getElementById("history-list"),
+        status: document.getElementById("history-status"),
+        saveButton: document.getElementById("history-save"),
+        diffModal: document.getElementById("history-diff-modal"),
+        diffTitle: document.getElementById("history-diff-title"),
+        diffHost: document.getElementById("history-diff-host"),
+        diffClose: document.getElementById("history-diff-close"),
+        diffRestoreFile: document.getElementById("history-diff-restore"),
+      },
+    });
+
+    renderQueue = createRenderQueue({
+      getSceneNames: () => extractUserSceneNames(getRunnablePythonInfo().source),
+      getSelectedScene: () => selectedSceneName,
+      selectScene: name => {
+        if (!name) return;
+        selectedSceneName = name;
+        if (sceneSelect && [...sceneSelect.options].some(o => o.value === name)) sceneSelect.value = name;
+      },
+      runScene,
+      stopScene,
+      isRunning: () => Boolean(running),
+      runPython: code => pyodide ? pyodide.runPythonAsync(code) : Promise.reject(new Error("Python is still loading.")),
+      startRecording: startQueuedRecording,
+      capturePng: captureCanvasPng,
+      buildZip,
+      downloadBlob,
+      setStatus,
+      showToast,
+      elements: {
+        list: document.getElementById("queue-list"),
+        status: document.getElementById("queue-status"),
+        runButton: document.getElementById("rq-run"),
+        zipButton: document.getElementById("rq-zip"),
+        clearButton: document.getElementById("rq-clear"),
+        addButton: document.getElementById("rq-add"),
+        chaptersButton: document.getElementById("rq-chapters"),
+        sceneSelect: document.getElementById("rq-scene"),
+        kindSelect: document.getElementById("rq-kind"),
+        rangeSelect: document.getElementById("rq-range"),
+        rangeRow: document.getElementById("rq-range-row"),
+        customRow: document.getElementById("rq-custom-row"),
+        startInput: document.getElementById("rq-start"),
+        endInput: document.getElementById("rq-end"),
+        timeRow: document.getElementById("rq-time-row"),
+        timeInput: document.getElementById("rq-time"),
+        resolutionSelect: document.getElementById("rq-resolution"),
+        fpsRow: document.getElementById("rq-fps-row"),
+        fpsSelect: document.getElementById("rq-fps"),
+        formatSelect: document.getElementById("rq-format"),
+      },
+    });
+
+    document.getElementById("history-toggle").addEventListener("click", () => {
+      if (toggleSidebarView("history-panel")) projectHistory.render().catch(error => setStatus("Could not read the history: " + (error?.message || error)));
+    });
+    document.getElementById("history-close").addEventListener("click", closeSidebar);
+    document.getElementById("queue-toggle").addEventListener("click", () => {
+      if (toggleSidebarView("queue-panel")) renderQueue.refresh().catch(() => {});
+    });
+    document.getElementById("queue-close").addEventListener("click", closeSidebar);
     document.getElementById("dependencies-form").addEventListener("submit", async event => {
       event.preventDefault();
       const name = dependencyNameInput.value.trim();
@@ -8098,8 +8626,13 @@ _editor_mode`;
       }
     });
 
-    runButton.addEventListener("click", () => runScene());
-    runFreshButton.addEventListener("click", () => runScene({ keepTime: false }));
+    // A Run asked for by hand is a moment worth keeping: the History gets a snapshot when the
+    // files changed since the last one (the Visual Mode's own preview runs do not take one)
+    function snapshotBeforeRun() {
+      projectHistory?.snapshot("run").catch(error => console.warn("[history]", error));
+    }
+    runButton.addEventListener("click", () => { snapshotBeforeRun(); runScene(); });
+    runFreshButton.addEventListener("click", () => { snapshotBeforeRun(); runScene({ keepTime: false }); });
     fullscreenButton.addEventListener("click", toggleFullscreen);
     stopButton.addEventListener("click", stopScene);
     document.getElementById("format").addEventListener("click", async () => {
@@ -8135,6 +8668,16 @@ _editor_mode`;
       getPyodide: () => pyodide,
       getSource: () => (editor ? editor.getValue() : getSavedSource()),
       getActiveFilePath: () => currentOpenFile || "main.py",
+      // Data files dropped on the Visual Mode canvas, put at the project's root
+      importDataFiles: async (files) => {
+        const names = Array.from(files).map(f => joinPath("", f.name.replace(/[/\\]/g, "_").trim() || "data.csv"));
+        await importAssets(files, "");
+        return names.filter(n => projectFiles.get(n)?.kind === "file");
+      },
+      readProjectText: async (path) => {
+        const entry = projectFiles.get(normalizeRelPath(path));
+        return entry && entry.kind === "file" ? getTextContentOfFile(path) : null;
+      },
       getAvailableFonts: () => {
         const loaded = Array.from(visualFontRegistry.loadedFamilies).sort((a, b) => a.localeCompare(b));
         const loadedSet = new Set(loaded);
@@ -8482,8 +9025,11 @@ _editor_mode`;
         });
 
         await initializeProjects();
+        // The project as it was opened is the first snapshot, then every couple of minutes
+        // while it changes
+        projectHistory?.snapshot("auto").catch(() => {});
+        projectHistory?.start();
 
-        
         editor.onDidChangeModelContent(() => {
           if (suppressEditorChange) return;
           scheduleProjectSave();

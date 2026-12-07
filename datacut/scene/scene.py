@@ -110,6 +110,7 @@ class Scene(object):
         resume_time: float | None = None,
         resume_view: float | None = None,
         safe_zones_preset: str | None = None,
+        thumbnail_at: float | str | None = None,
     ):
         self.skip_animations = skip_animations
         self.always_update_mobjects = always_update_mobjects
@@ -158,6 +159,12 @@ class Scene(object):
             **self.camera_config
         )
         self.frame: CameraFrame = self.camera.frame
+        # DataCut CSS's @media and vw/vh read the frame this scene has, a 9:16 one say
+        try:
+            from datacut.css.engine import set_default_viewport
+            set_default_viewport(self.frame.get_width(), self.frame.get_height())
+        except Exception:  # pragma: no cover - CSS is optional to a scene
+            pass
         self.frame.reorient(*self.default_frame_orientation)
         self.frame.make_orientation_default()
 
@@ -187,6 +194,15 @@ class Scene(object):
         # (time, name) of every play and wait, window or none, for the movie's chapters,
         # see SceneFileWriter.write_chapters
         self.chapters: list[tuple[float, str]] = []
+        # (time, name) of those the scene names itself, play(name=...), wait(name=...) or
+        # mark_chapter, which are the movie's YouTube chapters, see datacut.scene.publishing
+        self.named_chapters: list[tuple[float, str]] = []
+        # A frame to save as a thumbnail when written, see the --thumbnail flag: seconds, or
+        # a chapter's name, for its last frame
+        from datacut.scene.publishing import parse_thumbnail_target
+        self._thumbnail_target = parse_thumbnail_target(thumbnail_at)
+        self._thumbnail_taken = False
+        self._current_chapter: str | None = None
         # Played without being drawn, its frames being taken from before, see
         # datacut.scene.incremental
         self.dry_run: bool = False
@@ -432,6 +448,7 @@ class Scene(object):
             for task in tuple(getattr(self.window, "_browser_input_tasks", ())):
                 task.cancel()
 
+        self._end_chapter()
         self.file_writer.finish()
         if self.window:
             if getattr(self.window, "scene", None) is self:
@@ -743,6 +760,146 @@ class Scene(object):
         if not self.skip_animations:
             with self.performance.measure("video"):
                 self.file_writer.write_frame()
+            target = self._thumbnail_target
+            if (
+                isinstance(target, float) and not self._thumbnail_taken
+                and self.time >= target - 1e-9
+            ):
+                self._take_target_thumbnail()
+
+    # Publishing: chapters, thumbnails, brand, see datacut.scene.publishing
+
+    def _note_chapter(self, label: str, name: str | None = None) -> None:
+        """A play or wait begins, `name` being what the scene called it, if anything"""
+        self.chapters.append((self.time, label))
+        if name:
+            self.named_chapters.append((self.time, str(name)))
+        self._current_chapter = label
+
+    def _end_chapter(self) -> None:
+        """
+        The chapter playing is over: its last frame is the thumbnail when --thumbnail named
+        it. Called before the next play or wait begins, and when the scene ends.
+        """
+        target = self._thumbnail_target
+        current = self._current_chapter
+        if (
+            isinstance(target, str) and not self._thumbnail_taken and current is not None
+            and current.strip().lower() == target.strip().lower()
+        ):
+            self._take_target_thumbnail()
+
+    def _take_target_thumbnail(self) -> None:
+        self._thumbnail_taken = True
+        name = self._thumbnail_target if isinstance(self._thumbnail_target, str) else None
+        self.thumbnail(name)
+
+    def mark_chapter(self, name: str) -> Scene:
+        """
+        Starts a chapter called `name` here, without a play or wait to name, for the movie's
+        YouTube chapters, see get_chapter_timestamps. `self.play(..., name=...)` and
+        `self.wait(..., name=...)` name chapters as well.
+        """
+        self._end_chapter()
+        self._note_chapter(str(name), str(name))
+        return self
+
+    def get_chapter_timestamps(self, intro_name: str | None = None) -> str:
+        """
+        The chapters the scene has named so far, as lines to paste in a YouTube
+        description, `00:00 Intro` and so on; the first is put at 00:00, named `intro_name`
+        when nothing is named there. Times are the scene's, a --time_range cut accounted for.
+        """
+        from datacut.scene.publishing import youtube_chapter_list, youtube_chapters_text
+        writer = self.file_writer
+        chapters = youtube_chapter_list(
+            self.named_chapters, max(self.time, writer.output_time),
+            writer.time_range, intro_name or writer.chapter_intro_name,
+        )
+        return youtube_chapters_text(chapters)
+
+    def export_chapters(self, path: str, intro_name: str | None = None) -> str:
+        """Writes get_chapter_timestamps to `path`, and hands `path` back"""
+        text = self.get_chapter_timestamps(intro_name)
+        with open(path, "w", encoding="utf-8") as file:
+            file.write(text)
+        return path
+
+    def thumbnail(
+        self,
+        name: str | None = None,
+        resolution: tuple[int, int] | str | None = None,
+        force: bool = False,
+    ) -> str | None:
+        """
+        Saves the scene as it is now as a PNG, <Scene>_thumbnail.png beside the movie (or
+        <Scene>_thumbnail_<name>.png), scaled and cropped to cover `resolution`, 1280x720
+        unless file_writer.thumbnail_resolution says otherwise. Only while a movie or image
+        is being written (-w or -s), so a preview in a window saves nothing, unless `force`.
+        The path saved to, or None.
+        """
+        writer = self.file_writer
+        if not (force or writer.write_to_movie or writer.save_last_frame):
+            return None
+        if sys.platform == "emscripten":
+            log.warning("thumbnail() saves files on the desktop; in the editor, export a PNG instead")
+            return None
+        image = self.get_image()
+        return writer.save_thumbnail(image, name, resolution)
+
+    async def play_intro_async(self, title: str | None = None, subtitle: str | None = None,
+                               clear: bool = True, **kwargs):
+        """play_intro in the browser, which the editor's code transform calls, awaited"""
+        from datacut.brand_components import BrandIntro
+        animation = await BrandIntro.create(title=title, subtitle=subtitle, **kwargs)
+        await self.play_async(animation, *self._clearing_animations(clear), name="Intro")
+
+    async def play_outro_async(self, title: str | None = None, subtitle: str | None = None,
+                               clear: bool = True, **kwargs):
+        """play_outro in the browser, which the editor's code transform calls, awaited"""
+        from datacut.brand_components import BrandOutro
+        animation = await BrandOutro.create(title=title, subtitle=subtitle, **kwargs)
+        await self.play_async(animation, *self._clearing_animations(clear), name="Outro")
+
+    def _clearing_animations(self, clear: bool = True) -> list:
+        """Fading out what is on screen, for a card to come in on a clear frame"""
+        if not clear:
+            return []
+        from datacut.animation.fading import FadeOut
+        return [FadeOut(m, run_time=0.6) for m in self.mobjects if m is not self.frame]
+
+    @property
+    def brand(self):
+        """The project's Brand, from brand.yml, see datacut.brand"""
+        from datacut.brand import Brand
+        return Brand.current()
+
+    def play_intro(self, title: str | None = None, subtitle: str | None = None,
+                   clear: bool = True, **kwargs):
+        """
+        Plays the brand's intro card, see datacut.brand.BrandIntro, as a chapter called
+        "Intro". Arguments left out come from brand.yml's intro.
+        """
+        from datacut.brand_components import BrandIntro
+        if sys.platform == "emscripten":
+            async def play_in_browser():
+                animation = await BrandIntro.create(title=title, subtitle=subtitle, **kwargs)
+                await self.play_async(animation, *self._clearing_animations(clear), name="Intro")
+            return play_in_browser()
+        return self.play(BrandIntro(title=title, subtitle=subtitle, **kwargs),
+                         *self._clearing_animations(clear), name="Intro")
+
+    def play_outro(self, title: str | None = None, subtitle: str | None = None,
+                   clear: bool = True, **kwargs):
+        """Plays the brand's outro card, see datacut.brand.BrandOutro, as a chapter called "Outro" """
+        from datacut.brand_components import BrandOutro
+        if sys.platform == "emscripten":
+            async def play_in_browser():
+                animation = await BrandOutro.create(title=title, subtitle=subtitle, **kwargs)
+                await self.play_async(animation, *self._clearing_animations(clear), name="Outro")
+            return play_in_browser()
+        return self.play(BrandOutro(title=title, subtitle=subtitle, **kwargs),
+                         *self._clearing_animations(clear), name="Outro")
 
     def set_safe_zones(self, preset: str | None) -> None:
         """Set or clear the preview-only safe-zone guide preset (e.g. 'youtube_shorts', 'tiktok', 'reels', 'title_safe')."""
@@ -1154,6 +1311,8 @@ class Scene(object):
             saved_num_plays = self.num_plays
         self.pre_play()
         before = self.timeline.state_before_play(animations) if register else None
+        if register:
+            self._end_chapter()
         self.begin_animations(animations)
         play_record = self._record_play(animations, register, before, name)
         try:
@@ -1182,7 +1341,7 @@ class Scene(object):
         record.label = name or self._animations_label(animations)
         if register:
             self.timeline.current_play = record
-            self.chapters.append((self.time, record.label))
+            self._note_chapter(record.label, name)
             self.file_writer.begin_chapter(animations)
             self.timeline.record(
                 "play", record.label, play=record, before=before,
@@ -1234,6 +1393,8 @@ class Scene(object):
             saved_num_plays = self.num_plays
         self.pre_play()
         before = self.timeline.state_before_play(animations) if register else None
+        if register:
+            self._end_chapter()
         self.begin_animations(animations)
         play_record = self._record_play(animations, register, before, name)
         if self.skip_animations:
@@ -1348,7 +1509,8 @@ class Scene(object):
         self.pre_play()
         await self.update_mobjects_async(0)
         if register:
-            self.chapters.append((self.time, name or self._wait_label(duration, stop_condition, note)))
+            self._end_chapter()
+            self._note_chapter(name or self._wait_label(duration, stop_condition, note), name)
             self.file_writer.begin_chapter([])
             self.timeline.record(
                 "wait", name or self._wait_label(duration, stop_condition, note),
@@ -1465,7 +1627,8 @@ class Scene(object):
         self.pre_play()
         self.update_mobjects(dt=0)  # Any problems with this?
         if register:
-            self.chapters.append((self.time, name or self._wait_label(duration, stop_condition, note)))
+            self._end_chapter()
+            self._note_chapter(name or self._wait_label(duration, stop_condition, note), name)
             self.file_writer.begin_chapter([])
             self.timeline.record(
                 "wait", name or self._wait_label(duration, stop_condition, note),
@@ -2568,6 +2731,14 @@ class SceneState():
         if ignore:
             for mob in ignore:
                 self.mobjects_to_copies.pop(mob, None)
+        # Which submobjects each part of a mobject had, the objects themselves: a mobject
+        # that later swaps its children for new ones (a chart redrawn with new data) gets
+        # these back when the state is restored, since animations under way then hold
+        # those objects, not the ones that replaced them
+        self.structures = {
+            mob: [(sm, list(sm.submobjects)) for sm in mob.get_family()]
+            for mob in self.mobjects_to_copies
+        }
 
         # A mobject unchanged since the previous state, the last undo unless another is
         # given, shares its copy rather than being copied again
@@ -2610,6 +2781,8 @@ class SceneState():
     def restore_scene(self, scene: Scene):
         scene.time = self.time
         scene.num_plays = self.num_plays
+        for mob in self.mobjects_to_copies:
+            self._restore_structure(mob)
         scene.mobjects = [
             self.restore_mobject(mob, mob_copy)
             for mob, mob_copy in self.mobjects_to_copies.items()
@@ -2621,6 +2794,16 @@ class SceneState():
                 hook = getattr(sm, "_on_state_restored", None)
                 if hook is not None:
                     hook()
+
+    def _restore_structure(self, mob: Mobject) -> None:
+        """mob's family made of the very objects it was made of in this state, again"""
+        structure = getattr(self, "structures", {}).get(mob)
+        if not structure:
+            return
+        for sm, submobjects in structure:
+            current = sm.submobjects
+            if len(current) != len(submobjects) or any(a is not b for a, b in zip(current, submobjects)):
+                sm.set_submobjects(list(submobjects))
 
     @staticmethod
     def _simple_attributes(mob: Mobject) -> dict:

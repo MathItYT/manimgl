@@ -43,9 +43,9 @@ _BUTTON_COLORS: dict[str, tuple[str, str, str]] = {
 }
 _SIZES: dict[str, tuple[float, str, str]] = {
     # size: (font size, padding, radius)
-    "sm": (26, "8px 16px", "9px"),
-    "md": (30, "13px 26px", "12px"),
-    "lg": (40, "18px 36px", "16px"),
+    "sm": (14.08, "8px 16px", "9px"),
+    "md": (18.75, "13px 26px", "12px"),
+    "lg": (33.33, "18px 36px", "16px"),
 }
 _TOAST_ACCENTS = {"info": "#38bdf8", "success": "#22c55e", "warning": "#f59e0b", "error": "#ef4444"}
 _AVATAR_COLORS = ["#6366f1", "#ec4899", "#14b8a6", "#f59e0b", "#8b5cf6", "#0ea5e9", "#ef4444", "#22c55e"]
@@ -174,7 +174,7 @@ class Badge(HStack):
         label: str | Mobject = "New",
         color: str = "#6366f1",
         text_color: str = "#ffffff",
-        font_size: float = 26,
+        font_size: float = 14.08,
         css_class: str | Sequence[str] | None = None,
         **kwargs,
     ):
@@ -186,7 +186,7 @@ class Badge(HStack):
 
     @classmethod
     async def create(cls, label: str | Mobject = "New", text_color: str = "#ffffff",
-                     font_size: float = 26, **kwargs) -> "Badge":
+                     font_size: float = 14.08, **kwargs) -> "Badge":
         if isinstance(label, str) and _is_browser():
             label = await _make_text_async(label, font_size, text_color, "BOLD")
         return cls(label, text_color=text_color, font_size=font_size, **kwargs)
@@ -328,8 +328,8 @@ class Toast(HStack):
     ):
         accent = _TOAST_ACCENTS.get(kind, _TOAST_ACCENTS["info"])
         self.kind = kind
-        self.title = _label(title, 32, "#f8fafc", "BOLD")
-        self.message = _label(message, 26, "#cbd5e1")
+        self.title = _label(title, 21.33, "#f8fafc", "BOLD")
+        self.message = _label(message, 14.08, "#cbd5e1")
         self.stripe = LayoutBox(width="6px", border_radius="3px", background=accent,
                                 align_self="stretch", css_class="toast-accent")
         texts = [m for m in (self.title, self.message) if m is not None]
@@ -389,7 +389,7 @@ class Avatar(ZStack):
         if isinstance(name, str):
             initials = "".join(w[0] for w in name.split()[:2]).upper() or "?"
             color = color or _AVATAR_COLORS[sum(map(ord, name)) % len(_AVATAR_COLORS)]
-            content: Mobject | None = _make_text(initials, 34 * size / 0.9, "#ffffff", "BOLD")
+            content: Mobject | None = _make_text(initials, 24.08 * size / 0.9, "#ffffff", "BOLD")
         else:
             content = name
         self.content = content

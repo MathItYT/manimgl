@@ -74,6 +74,13 @@ file_writer:
   pixel_format: "yuv420p"
   saturation: 1.0
   gamma: 1.0
+  # The chapters a scene names, play(name=...), wait(name=...) or mark_chapter(...), written
+  # beside the movie as <movie>.chapters.txt, timestamps to paste in a YouTube description
+  youtube_chapters: True
+  # What the first of those is called when the scene names nothing at its start
+  chapter_intro_name: "Intro"
+  # How big thumbnails are, see Scene.thumbnail and --thumbnail
+  thumbnail_resolution: "(1280, 720)"
   # For a render nothing is going to be measured against, the encoder's own default is
   # plenty. To keep every pixel exactly as it was drawn, say
   #   video_codec: "libx264rgb"
@@ -218,6 +225,11 @@ colors:
   pure_red: "#FF0000"
   pure_green: "#00FF00"
   pure_blue: "#0000FF"
+# The brand kit, see datacut/brand.py: a brand.yml (or brand.css) to use, or False for none.
+# Left empty, brand.yml beside custom_config.yml is used when there is one
+brand: ""
+# Aspect ratios every movie written is also written in, e.g. ["16:9", "9:16"], see --variants
+variants: []
 # Can be DEBUG / INFO / WARNING / ERROR / CRITICAL
 log_level: "INFO"
 universal_import_line: "from datacut import *"

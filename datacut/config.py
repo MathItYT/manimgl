@@ -40,6 +40,7 @@ def initialize_manim_config() -> Dict:
 
     log.setLevel(args.log_level or config["log_level"])
 
+    update_brand_config(config, args)
     update_directory_config(config)
     update_window_config(config, args)
     update_camera_config(config, args)
@@ -60,7 +61,26 @@ def _running_a_tool() -> bool:
     return any(
         flag == "-m" and module in _TOOLS_WITH_THEIR_OWN_ARGUMENTS
         for flag, module in zip(argv, argv[1:])
-    )
+    ) or running_a_subcommand()
+
+
+# Commands of the datacut CLI which are not scenes to run, `datacut new my_video`, whose
+# arguments are their own, see datacut.project
+SUBCOMMANDS = {"new"}
+
+
+def running_a_subcommand(argv: list[str] | None = None) -> str | None:
+    """
+    The subcommand `datacut <command> ...` runs, or None. A file of that name in the working
+    directory is a scene to run, as it always was, so `datacut new` with a file called new
+    still runs it.
+    """
+    argv = sys.argv if argv is None else argv
+    if len(argv) < 2 or argv[1] not in SUBCOMMANDS:
+        return None
+    if os.path.exists(argv[1]):
+        return None
+    return argv[1]
 
 
 def parse_cli():
@@ -224,6 +244,34 @@ def parse_cli():
             help="Preview-only safe-zone overlay preset (youtube_shorts, tiktok, reels, title_safe, none)",
         )
         parser.add_argument(
+            "--variants",
+            metavar="ASPECTS",
+            help="Write the scene once per aspect ratio, e.g. \"16:9,9:16,1:1\", each movie " +
+                 "named after its own (Scene_9x16.mp4). Layouts styled with @media adapt",
+        )
+        parser.add_argument(
+            "--thumbnail",
+            metavar="TIME_OR_CHAPTER",
+            help="Save a PNG thumbnail (1280x720) of the frame at this time, in seconds or " +
+                 "m:ss, or of the last frame of the chapter so named",
+        )
+        parser.add_argument(
+            "--thumbnail_resolution",
+            metavar="WxH",
+            help="Size of thumbnails, \"1280x720\" by default",
+        )
+        parser.add_argument(
+            "--no_youtube_chapters",
+            action="store_true",
+            help="Do not write <movie>.chapters.txt, the named chapters as YouTube timestamps",
+        )
+        parser.add_argument(
+            "--brand",
+            metavar="BRAND_YML",
+            help="The brand kit to use, a brand.yml or brand.css; found beside " +
+                 "custom_config.yml when not given. \"none\" for none",
+        )
+        parser.add_argument(
             "--fps",
             help="Frame rate, as an integer",
             type=int,
@@ -353,6 +401,12 @@ def update_file_writer_config(config: Dict, args: Namespace):
         incremental=args.incremental,
         time_range=parse_time_range(args.time_range),
     )
+    if args.no_youtube_chapters:
+        file_writer_config.youtube_chapters = False
+    if args.thumbnail_resolution:
+        file_writer_config.thumbnail_resolution = args.thumbnail_resolution
+    elif isinstance(file_writer_config.get("thumbnail_resolution"), str):
+        file_writer_config.thumbnail_resolution = literal_eval(file_writer_config.thumbnail_resolution)
     if args.quality:
         file_writer_config.quality = args.quality
     if args.encoder:
@@ -390,6 +444,8 @@ def update_scene_config(config: Dict, args: Namespace):
         scene_config.show_animation_progress = True
     if args.safe_zones is not None:
         scene_config.safe_zones_preset = args.safe_zones
+    if args.thumbnail:
+        scene_config.thumbnail_at = args.thumbnail
 
 
 def update_run_config(config: Dict, args: Namespace):
@@ -401,8 +457,52 @@ def update_run_config(config: Dict, args: Namespace):
         scene_names=args.scene_names,
         quiet=args.quiet or args.write_all,
         write_all=args.write_all,
-        show_in_window=not args.write_file
+        show_in_window=not args.write_file,
+        variants=parse_variants_arg(args.variants, config),
     )
+
+
+def parse_variants_arg(text: str | None, config: Dict) -> list[str]:
+    """--variants, or `variants:` in the configuration, as a list of aspect ratios"""
+    from datacut.scene.publishing import parse_variants
+    variants = parse_variants(text or config.get("variants") or [])
+    if variants:
+        from datacut.scene.safe_zones import parse_aspect_ratio
+        for aspect in variants:
+            try:
+                parse_aspect_ratio(aspect)
+            except ValueError as err:
+                log.error(str(err))
+                sys.exit(2)
+    return variants
+
+
+def update_brand_config(config: Dict, args: Namespace):
+    """
+    The brand kit, brand.yml, found beside custom_config.yml (or named by `brand:` in it or
+    by --brand), applied to the configuration: the camera's background and Text's font, see
+    datacut.brand. Its path is kept as config.brand.path.
+    """
+    from datacut.brand import Brand, find_brand_path
+    setting = config.get("brand", None)
+    if args.brand:
+        setting = False if args.brand.strip().lower() in ("none", "off", "false") else args.brand
+        config.brand = setting
+    try:
+        path = find_brand_path({"brand": setting}, args.config_file)
+    except Exception as err:
+        log.warning(f"Brand not found: {err}")
+        path = None
+    config.brand = Dict(path=path)
+    if not path:
+        return
+    try:
+        brand = Brand.load(path)
+    except Exception as err:
+        log.warning(f"Brand at {path} could not be read: {err}")
+        config.brand = Dict(path=None)
+        return
+    brand.apply_to_config(config)
 
 
 def update_embed_config(config: Dict, args: Namespace):

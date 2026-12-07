@@ -174,6 +174,15 @@ class SceneFileWriter(object):
         incremental: bool = False,
         # Only this stretch of the scene, (start, end) in seconds, end below zero for the end
         time_range: tuple[float, float] | None = None,
+        # The chapters the scene names, as timestamps to paste in a YouTube description,
+        # written beside the movie as <movie>.chapters.txt, see datacut.scene.publishing
+        youtube_chapters: bool = True,
+        # What the first of those is called when the scene names nothing at its start
+        chapter_intro_name: str = "Intro",
+        # Put after the file's name, _9x16 for an aspect variant say, see --variants
+        file_name_suffix: str = "",
+        # How big a thumbnail is, see Scene.thumbnail
+        thumbnail_resolution: tuple[int, int] | str = (1280, 720),
     ):
         self.scene: Scene = scene
         self.encoder = encoder
@@ -186,6 +195,12 @@ class SceneFileWriter(object):
         # The background left transparent whatever the scene sets, see Scene.draw_frame
         self.transparent = False
         self.chapters = chapters
+        self.youtube_chapters = youtube_chapters
+        self.chapter_intro_name = chapter_intro_name
+        self.file_name_suffix = file_name_suffix or ""
+        self.thumbnail_resolution = thumbnail_resolution
+        # Thumbnails saved, see Scene.thumbnail
+        self.thumbnail_paths: list[str] = []
         self.incremental = incremental
         # The pieces of the movie, see begin_chapter: (path, frames written, taken from before)
         self.pieces: list[list] = []
@@ -262,6 +277,9 @@ class SceneFileWriter(object):
         )
 
     def get_output_file_name(self) -> str:
+        return self._get_output_file_name() + self.file_name_suffix
+
+    def _get_output_file_name(self) -> str:
         if self.file_name:
             return self.file_name
         # Otherwise, use the name of the scene, potentially
@@ -586,6 +604,8 @@ class SceneFileWriter(object):
                     self.cut_to_time_range()
                 if self.chapters:
                     self.write_chapters()
+                if self.youtube_chapters:
+                    self.write_youtube_chapters()
             self.print_file_ready_message(self.get_movie_file_path())
             self.write_subtitles()
         if self.save_last_frame:
@@ -959,6 +979,48 @@ class SceneFileWriter(object):
             target = os.path.join(folder, f"{n:0{width}d} {chapter_file_name(name or 'Start')}{ext}")
             self._cut(path, start, end, target)
         self.print_file_ready_message(folder)
+
+    def youtube_chapter_list(self) -> list[tuple[float, float, str]]:
+        """
+        (start, end, name) of the chapters the scene names, as the movie has them, the first
+        at 0, see datacut.scene.publishing
+        """
+        from datacut.scene.publishing import youtube_chapter_list
+        return youtube_chapter_list(
+            getattr(self.scene, "named_chapters", []), self.output_time,
+            self.time_range, self.chapter_intro_name,
+        )
+
+    def write_youtube_chapters(self, path: str | None = None) -> str | None:
+        """
+        The chapters the scene names as YouTube timestamps, `00:00 Intro and so on, in
+        <movie>.chapters.txt beside the movie, or at path. Nothing is written for a scene
+        naming none. The path written to, or None.
+        """
+        from datacut.scene.publishing import warn_youtube_problems, youtube_chapters_text
+        chapters = self.youtube_chapter_list()
+        if not chapters:
+            return None
+        if path is None:
+            path = os.path.splitext(self.get_movie_file_path())[0] + ".chapters.txt"
+        warn_youtube_problems(chapters)
+        with open(path, "w", encoding="utf-8") as file:
+            file.write(youtube_chapters_text(chapters))
+        self.print_file_ready_message(path)
+        return path
+
+    def save_thumbnail(self, image: Image, name: str | None = None,
+                       resolution: tuple[int, int] | str | None = None) -> str:
+        """image covering esolution, saved as <scene>_thumbnail[_name].png beside the movie"""
+        from datacut.scene.publishing import cover_resize, parse_resolution, thumbnail_file_suffix
+        resolution = parse_resolution(resolution or self.thumbnail_resolution)
+        root = self.get_output_file_rootname()
+        path = str(root.with_name(root.name + thumbnail_file_suffix(name)).with_suffix(".png"))
+        image = cover_resize(image.convert("RGB" if self.png_mode == "RGB" else "RGBA"), resolution)
+        image.save(path)
+        self.thumbnail_paths.append(path)
+        self.print_file_ready_message(path)
+        return path
 
     def save_final_image(self, image: Image) -> None:
         file_path = self.get_image_file_path()

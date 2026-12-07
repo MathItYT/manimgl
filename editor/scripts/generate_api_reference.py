@@ -259,6 +259,14 @@ def extract_module_exports(mod_name: str, allowed_names: set[str] | None = None)
                     names &= wanted
                 if names:
                     entries.extend(extract_module_exports(stmt.module, allowed_names=names))
+    elif explicit_all is not None and allowed_names is None:
+        # A module that re-exports a helper defined elsewhere in datacut (charts' load_table
+        # from datacut.utils.data_source): document it from where it is defined
+        for stmt in tree.body:
+            if isinstance(stmt, ast.ImportFrom) and stmt.module and stmt.module.startswith("datacut."):
+                names = {a.name for a in stmt.names if a.asname is None} & explicit_all
+                if names:
+                    entries.extend(extract_module_exports(stmt.module, allowed_names=names))
     for stmt in tree.body:
         if isinstance(stmt, ast.AsyncFunctionDef):
             continue

@@ -430,7 +430,7 @@ class TimelineBar(object):
 
             async def make():
                 try:
-                    keep(await Text.create(text, font_size=26))
+                    keep(await Text.create(text, font_size=14.08))
                 except Exception:
                     cache.pop(text, None)
                     return
@@ -439,7 +439,7 @@ class TimelineBar(object):
 
             asyncio.ensure_future(make())
             return None
-        return keep(Text(text, font_size=26))
+        return keep(Text(text, font_size=14.08))
 
     def _set_marks(self, marks, duration: float) -> None:
         """The stretch marked to be written, as a light band over the track with its ends"""

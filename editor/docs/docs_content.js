@@ -27,6 +27,8 @@ export const QUICKSTART_STEPS = [
         <li><strong>Projects:</strong> create, rename or switch between multiple independent projects, and share them by exporting or importing a <code>.zip</code>.</li>
         <li><strong>Fonts:</strong> built-in font catalog.</li>
         <li><strong>Packages:</strong> install PyPI packages with <code>micropip</code>.</li>
+        <li><strong>History:</strong> snapshots of your code taken on every Run and while you edit, with a diff against now and one-click restore.</li>
+        <li><strong>Render Queue:</strong> queue several exports (scenes, chapters, ranges, PNG frames) and render them in one go.</li>
       </ul>
       <p>Click the active icon again to collapse the panel, or drag its right edge to resize it.</p>
     `,
@@ -203,6 +205,12 @@ pip install -e .</code></pre>
           <tr><td><code>datacut scene.py MyScene -t -w</code></td><td>Exports video with a transparent background (alpha channel)</td></tr>
           <tr><td><code>datacut scene.py MyScene -r 1920x1080 --fps 60</code></td><td>Sets a custom resolution and frame rate</td></tr>
           <tr><td><code>datacut scene.py MyScene --aspect 9:16 --safe_zones youtube_shorts</code></td><td>Vertical Shorts/Reels/TikTok preset (<code>9:16</code>, <code>1:1</code>, <code>4:5</code>, <code>21:9</code>) with preview-only safe-zone guides</td></tr>
+          <tr><td>Publishing</td><td>None</td><td>YouTube chapter timestamps, thumbnails, aspect variants in one command, <code>datacut new</code> project templates and brand kits (<code>brand.yml</code>, <code>BrandIntro</code>/<code>BrandOutro</code>)</td></tr>
+          <tr><td><code>datacut new my_video --template explainer</code></td><td>Scaffolds a project: <code>assets/</code>, <code>scenes/main.py</code>, <code>custom_config.yml</code>, <code>brand.yml</code>, <code>brand.css</code> (templates <code>basic</code>, <code>explainer</code>, <code>data</code>, <code>shorts</code>; <code>--force</code> for a non-empty folder)</td></tr>
+          <tr><td><code>datacut scene.py MyScene -w --variants 16:9,9:16,1:1</code></td><td>Renders one movie per aspect ratio (<code>MyScene_9x16.mp4</code>, ...); CSS <code>@media</code> adapts</td></tr>
+          <tr><td><code>datacut scene.py MyScene -w --thumbnail 1:05</code></td><td>Saves a 1280&times;720 PNG thumbnail of the frame at that time, or of the end of a named chapter (<code>--thumbnail "Results"</code>); <code>--thumbnail_resolution 1080x1920</code></td></tr>
+          <tr><td><code>datacut scene.py MyScene -w --no_youtube_chapters</code></td><td>Skips <code>MyScene.chapters.txt</code>, the YouTube timestamps of the named chapters (written by default)</td></tr>
+          <tr><td><code>datacut scene.py MyScene --brand kits/brand.yml</code></td><td>Uses that brand kit (<code>--brand none</code> for none); by default <code>brand.yml</code> beside <code>custom_config.yml</code></td></tr>
         </tbody>
       </table>
     `,
@@ -390,6 +398,10 @@ print(f"mean = {data.mean():.3f}, std = {data.std():.3f}")</code></pre>
         <li><strong>Sheet:</strong> the whole stylesheet of your code, previewed live as you type, applied to the code with one click. Shared sheets like <code>UI_CSS</code> stay in front of yours.</li>
       </ul>
       <p>The <strong>UI Components</strong> shelf category holds <code>Button</code>, <code>Badge</code>, <code>Toggle</code>, <code>ProgressBar</code>, <code>Toast</code> and <code>Avatar</code>; <code>TextAnimation</code>, <code>CSSAnimation</code>, <code>CSSTransition</code> and <code>LayoutTransition</code> are on the animations shelf.</p>
+      <h2>Charts from data files</h2>
+      <p>Drop a <code>.csv</code>, <code>.tsv</code> or <code>.json</code> file onto the canvas, either from your computer (it is added to the project) or from the Files tree. A dialog shows the file's columns, with numeric ones marked. Choose a chart (bar, line, area, scatter, histogram, pie, donut or table) and its X and Y columns; line, area and scatter charts accept several Y columns as several series. The editor inserts, for example:</p>
+      <pre><code>chart = LineChart.from_data("ventas.csv", x="mes", y=["total", "costo"])
+self.add(chart)</code></pre>
     `,
   },
   {
@@ -444,6 +456,7 @@ marks = VGroup(Checkmark(height=0.6), Exmark(height=0.6)).arrange(RIGHT)</code><
       <h2><code>Text</code> and <code>MarkupText</code> (Pango)</h2>
       <ul>
         <li><code>Text("Hello", font="Inter", font_size=48, t2c={"Hello": YELLOW}, t2w={"Hello": BOLD})</code>: supports static fonts from the catalog or <code>.ttf/.otf/.woff2</code> fonts uploaded in <strong>Files</strong>.</li>
+        <li><code>font_size</code> is proportional: <code>font_size=24</code> is half as tall as 48 and <code>96</code> twice as tall, as with <code>TypstText</code>. (Earlier versions grew with its square, so text below 48 was too small and text above it too large; scenes written with sizes other than 48 now look the way those sizes promise.) <code>Code</code> defaults to 24.</li>
         <li><code>MarkupText</code>: allows Pango tags such as <code>&lt;b&gt;</code>, <code>&lt;i&gt;</code>, <code>&lt;u&gt;</code> and <code>&lt;span color='...'&gt;</code>.</li>
       </ul>
       <div class="doc-callout">
@@ -483,6 +496,57 @@ marks = VGroup(Checkmark(height=0.6), Exmark(height=0.6)).arrange(RIGHT)</code><
       <h2><code>VectorField</code> and <code>AnimatedStreamLines</code></h2>
       <p>Visualize differential equations and vector fields with arrows colored by magnitude and animated stream lines:</p>
       <div class="doc-example" data-example-id="example:coords-vector-field"></div>
+    `,
+  },
+  {
+    id: "charts",
+    title: "Charts from Data",
+    html: `
+      <h1>Charts from Data</h1>
+      <p>DataCut draws charts straight from your data: <code>BarChart</code>, <code>LineChart</code>, <code>AreaChart</code>, <code>ScatterPlot</code>, <code>Histogram</code>, <code>PieChart</code>, <code>DonutChart</code>, <code>Heatmap</code> and <code>Table</code>. Axes scale themselves to round numbers, labels are written with <code>number_format</code>, and every chart can move to new data with <code>.animate.update_data(...)</code>.</p>
+
+      <h2>Data from anywhere</h2>
+      <p>Every chart takes its data as it comes. Name the columns with <code>x</code> and <code>y</code>; give <code>y</code> a list to draw several series, with a legend:</p>
+      <ul>
+        <li>a list of numbers: <code>BarChart([3, 7, 5])</code>;</li>
+        <li>a dict of label &rarr; value: <code>PieChart({"A": 3, "B": 5})</code>;</li>
+        <li>a list of dicts or a dict of lists: <code>LineChart(rows, x="month", y=["sales", "costs"])</code>;</li>
+        <li>a pandas or polars DataFrame (no extra dependency: DataCut reads it through its own methods);</li>
+        <li>the path of a <code>.csv</code>, <code>.tsv</code> or <code>.json</code> file in your project: <code>BarChart.from_csv("assets/sales.csv", x="month", y="total")</code>.</li>
+      </ul>
+      <p><code>Chart.from_data(data, x=..., y=...)</code> and <code>Chart.from_csv(path, x=..., y=...)</code> build any chart; in Visual Mode they are offered as <em>From data</em> and <em>From a CSV file</em> on every chart of the <strong>Charts</strong> shelf.</p>
+      <div class="doc-example" data-example-id="example:charts-from-csv"></div>
+
+      <h2>Numbers and axes</h2>
+      <p><code>number_format</code> says how values are written on axes and labels:</p>
+      <table>
+        <tr><th>Value</th><th>Writes</th></tr>
+        <tr><td><code>"auto"</code></td><td>1,234 &middot; 3.14</td></tr>
+        <tr><td><code>"percent"</code></td><td>0.125 &rarr; 12.5%</td></tr>
+        <tr><td><code>"currency"</code></td><td>$1,234.50</td></tr>
+        <tr><td><code>"compact"</code></td><td>1.2k &middot; 3.4M</td></tr>
+        <tr><td><code>",.1f"</code>, <code>"{:.0f} km"</code>, a function</td><td>a format spec, a template or your own formatting</td></tr>
+      </table>
+      <p>Axes cover the data with round steps by themselves; <code>min_value</code>, <code>max_value</code> and <code>n_ticks</code> fix them yourself. <code>title</code>, <code>x_label</code>, <code>y_label</code>, <code>show_grid</code>, <code>show_legend</code>, <code>font_size</code> and <code>colors</code> are shared by the charts on axes.</p>
+
+      <h2>The charts</h2>
+      <ul>
+        <li><code>BarChart</code>: one series, several side by side, or <code>stacked=True</code>; <code>orientation="horizontal"</code>, <code>show_values=True</code>, <code>sort=True</code> and <code>max_bars</code>. Its bars are <code>chart.bars</code>, one per category and series; <code>chart.get_bar("Chile")</code> finds one.</li>
+        <li><code>LineChart</code> and <code>AreaChart</code>: numeric x (years, measurements) or categories; <code>smooth</code>, <code>show_dots</code>, <code>stacked</code>.</li>
+        <li><code>ScatterPlot</code>: <code>size</code> and <code>color_by</code> columns, and a least-squares <code>trendline</code>.</li>
+        <li><code>Histogram</code>: raw values counted into <code>bins</code> (a count or the edges), optionally as a <code>density</code>.</li>
+        <li><code>PieChart</code> and <code>DonutChart</code>: <code>label_mode</code> (<code>"percent"</code>, <code>"value"</code>, <code>"name"</code>, <code>"name_percent"</code>), <code>hole</code> and <code>center_text</code>.</li>
+        <li><code>Heatmap</code>: a matrix, a wide table, or a long one with <code>x</code>, <code>y</code> and <code>value</code> columns; <code>colors</code> is its color scale.</li>
+        <li><code>Table</code>: rows of text with a bold header and striped rows, numbers right-aligned; <code>get_cell</code>, <code>get_row</code> and <code>get_column</code> pick parts to animate.</li>
+      </ul>
+
+      <h2>Drawing and changing charts</h2>
+      <p><code>DrawChart(chart)</code> draws a chart the way it suits it: axes first, then bars growing from their baseline, lines traced, slices swept out. <code>chart.animate.update_data(new_data, **options)</code> moves it to new data (and any option: <code>title</code>, <code>sort</code>, <code>y</code>...): bars keep their category, so a sorted chart re-ranks itself into a <strong>bar chart race</strong>, and labels whose text changes cross-fade.</p>
+      <div class="doc-example" data-example-id="example:charts-bar-race"></div>
+
+      <div class="doc-callout">
+        <strong>Reactive charts:</strong> give a chart a <code>State</code> or <code>Computed</code> as its data and it redraws itself whenever the state changes, also while a <code>StateAnimation</code> plays. <code>chart.dispose()</code> stops following it.
+      </div>
     `,
   },
   {
@@ -750,6 +814,117 @@ marks = VGroup(Checkmark(height=0.6), Exmark(height=0.6)).arrange(RIGHT)</code><
     `,
   },
   {
+    id: "publishing-projects-brand",
+    title: "Publishing, Projects & Brand Kits",
+    html: `
+      <h1>Publishing, Projects &amp; Brand Kits</h1>
+      <p>Everything a finished video ships with (YouTube chapters, a thumbnail, vertical and square versions) comes out of the same render, and a project keeps its scenes, assets and channel look in one place.</p>
+
+      <h2>YouTube chapters</h2>
+      <p>Every chapter you <strong>name</strong> becomes a line of YouTube timestamps. Name a chapter with <code>name=</code> in <code>self.play</code> or <code>self.wait</code>, or start one anywhere with <code>self.mark_chapter("...")</code>. Writing a movie with <code>-w</code> also writes <code>&lt;Scene&gt;.chapters.txt</code> beside it, ready to paste into the video's description:</p>
+      <pre><code>00:00 Intro
+00:42 The sample space
+02:10 Events</code></pre>
+      <ul>
+        <li>The first chapter always starts at <code>00:00</code>, as YouTube requires. If nothing is named at the start, the first line is called <code>Intro</code> (<code>file_writer.chapter_intro_name</code> in <code>custom_config.yml</code>).</li>
+        <li>DataCut warns when YouTube would ignore the list: it needs at least 3 chapters, each lasting 10 seconds or more.</li>
+        <li><code>--time_range</code> cuts are accounted for. Turn the file off with <code>--no_youtube_chapters</code> or <code>file_writer.youtube_chapters: False</code>.</li>
+        <li><code>self.get_chapter_timestamps()</code> returns the same text at any time, and <code>self.export_chapters(path)</code> writes it to a file. In the editor, <code>print(self.get_chapter_timestamps())</code> shows it in the Output panel.</li>
+      </ul>
+      <div class="doc-example" data-example-id="example:youtube-chapters-brand"></div>
+
+      <h2>Thumbnails</h2>
+      <p><code>self.thumbnail()</code> saves the frame as it is at that moment as <code>&lt;Scene&gt;_thumbnail.png</code>. The image is scaled and cropped to cover 1280&times;720, or the size you pass as <code>resolution=</code>. With <code>name="..."</code> it is saved as <code>&lt;Scene&gt;_thumbnail_&lt;name&gt;.png</code>. It only saves while a movie or image is being written (<code>-w</code> / <code>-s</code>), so previews stay clean. From the command line, <code>--thumbnail 12.5</code> (or <code>1:05</code>) picks a time, and <code>--thumbnail "Results"</code> picks the last frame of the chapter with that name. Desktop only.</p>
+
+      <h2>Aspect variants</h2>
+      <p><code>--variants 16:9,9:16,1:1</code> renders the scene once per aspect ratio and adds each one's suffix to its file name: <code>Scene_16x9.mp4</code>, <code>Scene_9x16.mp4</code>, and so on. Chapters and thumbnails follow each variant. DataCut CSS is evaluated in each variant's own frame, so <code>@media (orientation: portrait)</code>, <code>vw</code> and <code>vh</code> adapt your layouts. You can also set it in <code>custom_config.yml</code> with <code>variants: ["16:9", "9:16"]</code>. Desktop only.</p>
+
+      <h2>New projects: <code>datacut new</code></h2>
+      <pre><code>datacut new my_video --template explainer
+cd my_video
+datacut scenes/main.py Main -w</code></pre>
+      <p>This creates <code>assets/{audio,img,video,fonts,models,data}</code>, <code>scenes/main.py</code>, a <code>custom_config.yml</code> that points DataCut's asset folders at <code>assets/</code> and writes videos to <code>videos/</code>, a <code>brand.yml</code> and <code>brand.css</code>, a <code>.gitignore</code> and a <code>README.md</code>. Templates:</p>
+      <ul>
+        <li><code>basic</code>: a title and a shape.</li>
+        <li><code>explainer</code>: named chapters.</li>
+        <li><code>data</code>: a bar chart.</li>
+        <li><code>shorts</code>: 9:16 with safe zones.</li>
+      </ul>
+      <p><code>datacut new</code> refuses a folder that already has files. Add <code>--force</code> to add the missing files without overwriting any.</p>
+
+      <h2>Brand kits</h2>
+      <p>A <code>brand.yml</code> holds a channel's colors, fonts, logo, DataCut CSS and intro/outro cards. When it sits beside <code>custom_config.yml</code>, or is named with <code>brand:</code> there or with <code>--brand</code>, it is applied when DataCut starts:</p>
+      <ul>
+        <li>the background takes <code>colors.background</code>;</li>
+        <li><code>Text</code> takes <code>fonts.body</code>;</li>
+        <li>the default mobject color takes <code>colors.text</code>.</li>
+      </ul>
+      <p>A <code>-c</code> flag still wins over the brand background.</p>
+      <pre><code>name: My Channel
+colors: { primary: "#58C4DD", secondary: "#FC6255", background: "#111318", text: "#FFFFFF" }
+fonts: { heading: Inter, body: Inter }
+logo: assets/img/logo.png
+css: brand.css
+intro: { title: My Channel, subtitle: Episode 1, hold: 1.5 }
+outro: { title: Thanks for watching }</code></pre>
+      <ul>
+        <li><code>self.brand.color("primary")</code>, <code>self.brand.font("heading")</code> and <code>self.brand.palette</code> read the kit.</li>
+        <li><code>self.brand.apply(layout)</code> styles a layout with the brand's CSS. Every color and font is a variable on <code>:root</code> (<code>var(--brand-primary)</code>, <code>var(--brand-font-heading)</code>).</li>
+        <li><code>BrandTitleCard</code> is the logo, title, accent bar and subtitle in brand colors.</li>
+        <li><code>BrandIntro</code> fades a card in, holds it and fades it out. <code>BrandOutro</code> fades a card in and stays on it.</li>
+        <li><code>self.play_intro()</code> / <code>self.play_outro()</code> play those as chapters named <code>Intro</code> / <code>Outro</code> and fade out whatever is on screen (<code>clear=False</code> keeps it).</li>
+        <li>Arguments you pass override <code>brand.yml</code>. In the editor, build a brand with <code>Brand({...})</code> and pass it as <code>brand=</code>.</li>
+      </ul>
+    `,
+  },
+  {
+    id: "version-history",
+    title: "Version History",
+    html: `
+      <h1>Version History</h1>
+      <p>The <strong>History</strong> view (clock icon in the left bar) keeps snapshots of the project's <strong>text files</strong>: code, CSS, JSON, CSV and the like. Images, video, audio, fonts and 3D models are not part of snapshots, and neither is a text file over 512 KB.</p>
+      <ul>
+        <li><strong>Automatic snapshots:</strong> one when the project opens, one each time you press <strong>Run</strong> or <strong>Restart</strong>, and one every two minutes while files change. A snapshot is skipped when nothing changed since the last one. The Visual Mode's own preview runs take none.</li>
+        <li><strong>Save snapshot:</strong> takes one now, with an optional label. The latest 40 labelled snapshots and the latest 60 automatic ones are kept for each project.</li>
+        <li><strong>Compare:</strong> click a snapshot to list its files compared with now (<em>changed since</em>, <em>new since</em>, <em>deleted since</em>), then click a file to open a side-by-side diff: the snapshot on the left, the current file on the right. <strong>Restore this file</strong> brings back only that file.</li>
+        <li><strong>Restore:</strong> puts every text file back as it was in the snapshot. Files created later are removed, and assets are left as they are. Before restoring, the editor saves the current state as a <em>Before restore</em> snapshot, so you can always undo a restore.</li>
+      </ul>
+      <div class="doc-callout">Snapshots are stored in this browser (IndexedDB), apart from the project itself. Exporting a project as a <code>.zip</code> does not include its history.</div>
+    `,
+  },
+  {
+    id: "render-queue",
+    title: "Render Queue",
+    html: `
+      <h1>Render Queue</h1>
+      <p>The <strong>Render Queue</strong> view (the icon below History) exports several things one after another: different scenes, chapters or time ranges, as video or PNG, each at its own resolution.</p>
+      <ul>
+        <li><strong>Add a job:</strong> choose the scene, <em>Video</em> or <em>PNG frame</em>, the range, the resolution and the frame rate, then press <strong>Add job</strong>. From the <strong>Export Video</strong> dialog, <strong>Add to Queue</strong> queues a whole-scene export with the dialog's settings.</li>
+        <li><strong>Ranges:</strong> <em>Whole scene</em> records the scene while it runs from the start. A <strong>chapter</strong> (each <code>self.play</code> or <code>self.wait</code>; name one with <code>name="..."</code>) or a <em>custom range</em> runs the scene once, then plays that stretch of its timeline back in real time, with its sound, while it records. Press the refresh button next to the range to list the chapters of the scene's last run.</li>
+        <li><strong>PNG frame:</strong> the last frame, or the frame at a given time.</li>
+        <li><strong>Render</strong> runs the queued jobs in order and shows each one's progress. A job can be cancelled, retried or removed. When it is done, <strong>Download</strong> saves its file, and <strong>Download .zip</strong> saves every finished result in one archive.</li>
+      </ul>
+      <div class="doc-callout">Recording happens in real time from the canvas, as with Export Video. Keep the tab visible while the queue renders, because browsers slow down hidden tabs.</div>
+    `,
+  },
+  {
+    id: "code-diff",
+    title: "Animating Code Changes",
+    html: `
+      <h1>Animating code changes: <code>TransformCode</code></h1>
+      <p><code>TransformCode(before, after)</code> turns one <code>Code</code> mobject into another, line by line, the way a code walkthrough shows an edit:</p>
+      <ul>
+        <li>lines that are kept move to their new place (a line that was only re-indented counts as kept);</li>
+        <li>removed lines fade out (<code>FadeOut</code>);</li>
+        <li>added lines fade in (<code>FadeIn</code>);</li>
+        <li>an edited line is compared token by token (names, numbers, strings, symbols): the tokens it keeps move, and only the ones that changed fade out or in. In <code>x = 1</code> → <code>x = 2</code>, <code>x</code> and <code>=</code> stay and only <code>1</code> → <code>2</code> fades. Nothing morphs.</li>
+      </ul>
+      <p>By default, removals happen first, then moves, then additions (<code>staged=True</code>); <code>staged=False</code> runs them all at once. <code>shift=0.2</code> makes lines slide sideways as they fade. <code>after</code> is first placed over <code>before</code> (<code>align_to_source=True</code>), so code that does not change does not move. Pass <code>align_to_source=False</code> to keep <code>after</code> where you put it. When the animation ends, <code>after</code> is on screen.</p>
+      <p><code>Code</code> also gives access to its lines: <code>code.get_lines()</code> returns one <code>VGroup</code> per source line (empty for a blank line), and <code>code.get_line(i)</code> returns a single line, so you can highlight or animate it:</p>
+      <div class="doc-example" data-example-id="example:code-diff"></div>
+    `,
+  },
+  {
     id: "whats-new",
     title: "What's New vs 3b1b/manim",
     html: `
@@ -770,6 +945,8 @@ marks = VGroup(Checkmark(height=0.6), Exmark(height=0.6)).arrange(RIGHT)</code><
           <tr><td><strong>Timeline and Production</strong></td><td>Linear playback</td><td><strong>Navigable timeline</strong> (<code>p</code>, chapters, range export, erase future), interactive recording (<code>Shift+R/M/O</code>), <code>SceneTask</code>, performance overlay (<code>Shift+P</code>), <code>PresentationScene</code>, 2D/3D picking, incremental rendering, quality profiles, GPU encoding, <strong>vertical aspect/safe-zone presets</strong> (<code>--aspect</code>, <code>--safe_zones</code>, <code>Shift+G</code>) and <strong>in-browser video/PNG export</strong></td></tr>
           <tr><td><strong>Physics, Reactive, Layouts &amp; DataCut CSS</strong></td><td>Manual positioning &amp; 2-color fills</td><td><strong>Spring physics</strong> (<code>SpringTracker</code>, <code>SpringAnimation</code>, <code>CameraShake</code>), <strong>Reactive State</strong> (<code>State</code>, <code>Computed</code>, <code>Effect</code>, <code>ReactiveStore</code>), <strong>Declarative Layouts</strong> (<code>HStack</code>, <code>VStack</code>, <code>ZStack</code>, <code>FlexBox</code>, <code>Grid</code>, <code>Card</code>), <strong>DataCut CSS</strong> (W3C selectors, <code>var()</code>, <code>calc()</code>, <code>@media</code>, box model, transforms, filters), <strong>UI animations</strong> (CSS <code>transition</code>, <code>@keyframes</code>, 40 motion presets, FLIP <code>LayoutTransition</code>, text animators by char/word/line with lag and custom curves, UI components), <strong>GPU WGSL ShaderFill</strong> gradients/images with interpolation, Rust SVG gradients/patterns, and <strong>Cinematic VFX</strong> (<code>ColorGrading</code>, <code>AnamorphicLensFlare</code>, <code>Halation</code>, <code>Letterbox</code>)</td></tr>
           <tr><td><strong>Visual Mode</strong></td><td>Code-only workflow</td><td>Built-in <strong>lossless AST Visual Mode</strong>: drag-and-drop shelf with thumbnails, animations &amp; VFX dropped onto the object they apply to (transformations pick their target with a click), a <strong>typed live-preview inspector</strong> (parameters, configs like <code>axis_config</code>, construction alternatives, inherited methods) driven by <code>datacut.typing</code> hints your own classes can use, an Illustrator-like <strong>pen tool</strong> (<code>PenPath</code>), axis-bound graphs, live WebGPU gizmo (move/scale/3D rotate), deep submobject selection, multi-track timeline (<code>self.add/remove(..., at=t)</code>, <code>play_background</code>), live-validated Typst/Pango/Code editor, Axes/NumberLine custom numbers, <strong>Typst → Typst Equation Morph</strong>, <strong>Keyframe Animator</strong>, <strong>Cubic-Bezier Spline</strong> <code>rate_func</code> editor, and a DevTools-like <strong>CSS panel</strong> (rules, computed styles, flexbox controls with an on-canvas box model, transitions, UI presets, a lag/curve text animator and a <code>@keyframes</code> timeline)</td></tr>
+          <tr><td><strong>Charts from Data</strong></td><td>A basic <code>BarChart</code></td><td><code>BarChart</code> (grouped, stacked, horizontal, sorted races), <code>LineChart</code>, <code>AreaChart</code>, <code>ScatterPlot</code>, <code>Histogram</code>, <code>PieChart</code>, <code>DonutChart</code>, <code>Heatmap</code> and <code>Table</code> built from CSV/TSV/JSON files, pandas/polars DataFrames or plain Python data, with nice axes, number formats, legends, animated <code>update_data</code>, <code>DrawChart</code> and reactive <code>State</code> binding</td></tr>
+          <tr><td><strong>Editor Workflow</strong></td><td>None</td><td><strong>Version history</strong> with diffs and restore, a <strong>render queue</strong> for batch video/PNG exports, charts inserted by dropping a data file in Visual Mode, and <code>TransformCode</code> to animate a change between two <code>Code</code> blocks</td></tr>
         </tbody>
       </table>
     `,

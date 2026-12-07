@@ -1659,7 +1659,12 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
 
     if kind == "add_object":
         cls_name = op["class_name"]
-        var = op.get("var") or _unique_var_name(cls_name, existing_vars)
+        # A classmethod the object is built with instead of calling the class, as
+        # LineChart.from_data(...) from a data file dropped on the canvas
+        via = str(op.get("via") or "").strip()
+        if via and not re.fullmatch(r"[A-Za-z_]\w*", via):
+            return {"ok": False, "error": f"Invalid constructor method: {via!r}"}
+        var = op.get("var") or _unique_var_name(op.get("var_hint") or cls_name, existing_vars)
         pos_args = _resolve_arg_tokens(list(op.get("args") or []), op.get("selected"), scene_object_vars)
         kw_args = dict(op.get("kwargs") or {})
         parent_axis = str(op.get("parent_axis") or "").strip()
@@ -1694,7 +1699,7 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
                 g_kw = {"color": kw_args.get("color", "GREEN")}
                 ctor = f"{_format_call('ImplicitFunction', [fn_arg], g_kw)}.move_to({parent_axis}.c2p(0, 0))"
         else:
-            ctor = _format_call(cls_name, pos_args, kw_args)
+            ctor = _format_call(f"{cls_name}.{via}" if via else cls_name, pos_args, kw_args)
             position = op.get("position")
             if position and len(position) >= 2 and cls_name not in _LIGHT_NAMES and cls_name not in _REACTIVE_NAMES:
                 px = round(float(position[0]), 2)
@@ -3313,6 +3318,100 @@ def toggle_live_playback() -> str:
         timeline.seek(timeline.time)
     timeline.play()
     return "playing"
+
+
+# ---------------------------------------------------------------------------
+# The render queue's view of the timeline: chapters to export, and playing a stretch of
+# the past while the page records the canvas
+# ---------------------------------------------------------------------------
+
+def timeline_chapters() -> str:
+    """
+    JSON of the last run's chapters, each play or wait with where it starts and ends on the
+    scene's clock: {"scene", "duration", "chapters": [{"index", "label", "kind", "start", "end"}]}
+    """
+    from datacut.scene.timeline import active_timeline, short_label
+
+    timeline = active_timeline()
+    if timeline is None or not timeline.snapshots:
+        return json.dumps({"scene": None, "duration": 0.0, "chapters": []})
+    duration = float(timeline.duration)
+    checkpoints = timeline.checkpoints
+    chapters = []
+    for i, checkpoint in enumerate(checkpoints):
+        end = float(checkpoints[i + 1].time) if i + 1 < len(checkpoints) else duration
+        chapters.append({
+            "index": i,
+            "label": short_label(checkpoint.label),
+            "kind": checkpoint.kind,
+            "start": round(float(checkpoint.time), 4),
+            "end": round(end, 4),
+        })
+    return json.dumps({
+        "scene": type(timeline.scene).__name__,
+        "duration": round(duration, 4),
+        "chapters": chapters,
+    })
+
+
+def timeline_seek(t: float) -> bool:
+    """Show the moment `t` of the last run, paused there. False if there is no such past."""
+    from datacut.scene.timeline import active_timeline
+
+    timeline = active_timeline()
+    if timeline is None or not timeline.snapshots:
+        return False
+    if timeline.playing:
+        timeline.pause()
+    return bool(timeline.seek(max(0.0, float(t))))
+
+
+def timeline_play_from(t: float) -> bool:
+    """Play the last run on from `t`, in time and with its sound, as the page records it"""
+    from datacut.scene.timeline import active_timeline
+
+    timeline = active_timeline()
+    if timeline is None or not timeline.snapshots:
+        return False
+    scene = timeline.scene
+    if timeline.playing:
+        timeline.pause()
+    if getattr(scene, "paused", False):
+        scene.resume()
+    if float(t) >= timeline.duration - 1e-3:
+        return False
+    if not timeline.seek(max(0.0, float(t))):
+        return False
+    timeline.play()
+    return True
+
+
+def timeline_position() -> str:
+    """JSON of where the timeline is: {"time", "duration", "playing", "browsing"}"""
+    from datacut.scene.timeline import active_timeline
+
+    timeline = active_timeline()
+    if timeline is None:
+        return json.dumps({"time": 0.0, "duration": 0.0, "playing": False, "browsing": False})
+    return json.dumps({
+        "time": round(float(timeline.time), 4),
+        "duration": round(float(timeline.duration), 4),
+        "playing": bool(timeline.playing),
+        "browsing": bool(timeline.browsing),
+    })
+
+
+def timeline_stop_playing(go_live: bool = True) -> None:
+    """Pause playing the past, and with go_live back to now"""
+    from datacut.scene.timeline import active_timeline
+
+    timeline = active_timeline()
+    if timeline is None:
+        return
+    if timeline.playing:
+        timeline.pause()
+    if go_live and timeline.browsing:
+        timeline.go_live()
 
 
 def _resolve_live_mob(scene: Any, mob_ref: int | list[int]) -> Any:

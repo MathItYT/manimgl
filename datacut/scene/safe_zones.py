@@ -14,7 +14,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from datacut.constants import ORIGIN, UP, DOWN, LEFT, RIGHT
+# Nothing from datacut.constants at import: this module is read while the configuration is
+# being made, see datacut.config.update_camera_config, which constants depends on
 
 if TYPE_CHECKING:
     from datacut.scene.scene import Scene

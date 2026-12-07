@@ -47,7 +47,9 @@ The editor runs the full engine in the browser with **Pyodide** and **WebGPU**. 
   - a multi-track timeline (`self.add/remove(..., at=t)`, `play_background`) with magnets that snap the playhead and drops;
   - a keyframe animator, a cubic-Bézier `rate_func` editor, and a DevTools-style CSS panel.
 - **Interactive canvas and timeline** with chapters (`name=` in `self.play`), scrubbing and range selection.
-- **Export** to video or PNG directly from the browser.
+- **Export** to video or PNG directly from the browser, and a **Render Queue** that runs several exports in a row (whole scenes, chapters, custom ranges or PNG frames) and downloads them one by one or as a `.zip`.
+- **Version history.** Snapshots of a project's code are taken on every Run, while you edit, and on demand with a label. You can diff any of them against the current code side by side and restore a file or the whole project (a restore can itself be undone).
+- **Charts from data files.** Drop a `.csv`, `.tsv` or `.json` file onto the Visual Mode canvas, pick a chart and its columns, and the editor writes `LineChart.from_data(...)` for you.
 - **Built-in documentation** with a quick tour, a guide to every editor feature, interactive examples you can add as a project in one click, and a full **API Reference**.
 
 ## Features
@@ -56,6 +58,7 @@ The editor runs the full engine in the browser with **Pyodide** and **WebGPU**. 
 | --- | --- |
 | **Rendering** | A WebGPU engine (`wgpu` + WGSL) that runs on the desktop and in the browser, with a native **Rust** core (`datacut_native`) for SVG parsing and per-frame geometry |
 | **VFX and post-processing** | A GPU pipeline with Glow, Gaussian Blur, Drop Shadow, Vignette, Grain, Glitch, Chromatic Aberration, Liquid Glass, masks and `CustomVFX`; cinematic grading (`ColorGrading`, `AnamorphicLensFlare`, `Halation`, `Letterbox`) |
+| **Charts from data** | `BarChart` (grouped, stacked, horizontal, sorted bar-chart races), `LineChart`, `AreaChart`, `ScatterPlot`, `Histogram`, `PieChart`, `DonutChart`, `Heatmap` and `Table`, built from CSV/TSV/JSON files, pandas or polars DataFrames, or plain Python data (`from_data`, `from_csv`); automatic axes, number formats and legends; animated changes with `chart.animate.update_data(...)`, `DrawChart`, and charts bound to a reactive `State` |
 | **Typography** | Native **Typst** (`Typst`, `TypstText`), LaTeX, Pango text (`Text`, `MarkupText`), a fast SVG parser and path caching |
 | **3D** | `Mesh3D`, `PBRMaterial`, lights, shadow maps, environment maps, and direct loading of `.glb/.gltf/.obj/.ply/.stl` (`load_model`) |
 | **Cinematography** | `look_at`, `follow`/`stop_following`, `CameraPath`, `KeyframePath`, `DepthOfField`, `Haze`, `RotationalBlur` |
@@ -63,8 +66,10 @@ The editor runs the full engine in the browser with **Pyodide** and **WebGPU**. 
 | **Physics and reactivity** | Spring physics (`SpringTracker`, `SpringAnimation`, `CameraShake`) and reactive state (`State`, `Computed`, `Effect`, `ReactiveStore`) |
 | **Layouts and DataCut CSS** | Declarative layouts (`HStack`, `VStack`, `ZStack`, `FlexBox`, `Grid`, `Card`) styled with CSS: selectors, `var()`, `calc()`, `@media`, the box model, transforms and filters |
 | **UI motion** | CSS transitions and `@keyframes`, 40 motion presets, FLIP `LayoutTransition`, text animators by character, word or line, UI components, and GPU `ShaderFill` gradients |
+| **Code** | `Code` blocks with per-line access (`get_lines`, `get_line`) and `TransformCode`, which animates a change between two versions: kept lines and the unchanged tokens of edited lines move, everything else fades out or in |
 | **Media** | Images, SVG, and `VideoMobject`, including `VideoMobject.from_scene(OtherScene)` to embed one scene inside another |
-| **Production** | A navigable timeline (chapters, range export, erasing the future), interactive recording, `SceneTask`, a performance overlay, `PresentationScene`, 2D/3D picking, incremental rendering, quality profiles, GPU video encoding, and vertical presets with safe-zone guides |
+| **Production** | A navigable timeline (chapters, range export, erasing the future), interactive recording, `SceneTask`, a performance overlay, `PresentationScene`, 2D/3D picking, incremental rendering, quality profiles, GPU video encoding, vertical presets with safe-zone guides, and publishing extras: YouTube chapter timestamps (`<Scene>.chapters.txt`), thumbnails (`self.thumbnail()`, `--thumbnail`) and several aspect ratios in one render (`--variants`) |
+| **Projects and brand kits** | `datacut new` scaffolds a project (assets, scenes, config, brand kit) from a template; a `brand.yml` sets a channel's colors, fonts, logo and CSS, with `BrandTitleCard`, `BrandIntro`, `BrandOutro` and `self.play_intro()` / `self.play_outro()` |
 
 ## Local installation
 
@@ -101,6 +106,16 @@ pip install -e .
 datacut example_scenes.py OpeningManimExample
 ```
 
+### Starting a project
+
+```sh
+datacut new my_video --template explainer
+cd my_video
+datacut scenes/main.py Main -w
+```
+
+This creates `assets/` (audio, img, video, fonts, models, data), `scenes/main.py`, a `custom_config.yml` that points DataCut at those folders, a brand kit (`brand.yml`, `brand.css`), a `.gitignore` and a `README.md`. Templates: `basic`, `explainer` (named chapters), `data` (a chart) and `shorts` (9:16 with safe zones). A folder that already has files is refused unless you pass `--force`, which only adds what is missing.
+
 ## Command line
 
 ```sh
@@ -120,6 +135,11 @@ opens the scene in an interactive WebGPU window. Common flags:
 | `datacut scene.py MyScene -t -w` | Export with a transparent background |
 | `datacut scene.py MyScene -r 1920x1080 --fps 60` | Set a custom resolution and frame rate |
 | `datacut scene.py MyScene --aspect 9:16 --safe_zones youtube_shorts` | Vertical presets (`9:16`, `1:1`, `4:5`, `21:9`) with preview-only safe-zone guides |
+| `datacut scene.py MyScene -w --variants 16:9,9:16,1:1` | Render one movie per aspect ratio (`MyScene_9x16.mp4`, ...); DataCut CSS `@media` adapts the layout |
+| `datacut scene.py MyScene -w --thumbnail 1:05` | Save a 1280x720 PNG of the frame at that time, or at the end of a named chapter (`--thumbnail "Results"`); `--thumbnail_resolution WxH` |
+| `datacut scene.py MyScene -w --no_youtube_chapters` | Skip `MyScene.chapters.txt`, the YouTube timestamps of the named chapters, written by default |
+| `datacut scene.py MyScene --brand kits/brand.yml` | Use that brand kit (`--brand none` for none); by default the `brand.yml` beside `custom_config.yml` |
+| `datacut new my_video --template data` | Scaffold a new project (see above) |
 | `datacut scene.py MyScene -s` | Skip to the end and show the final frame |
 | `datacut scene.py MyScene -n 3` | Skip ahead to the third animation |
 

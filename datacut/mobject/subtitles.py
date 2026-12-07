@@ -154,7 +154,7 @@ class Subtitles(VGroup):
     def _line_maker(text, config: dict) -> Callable[[str], VMobject]:
         if text is None:
             from datacut.mobject.svg.text_mobject import Text
-            return lambda line: Text(line, **{"font_size": 36, **config})
+            return lambda line: Text(line, **{"font_size": 27, **config})
         if isinstance(text, type):
             from datacut.mobject.svg.typst_mobject import SingleStringTypst
             if issubclass(text, SingleStringTypst):

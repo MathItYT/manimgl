@@ -273,7 +273,9 @@ class MarkupText(StringMobject):
                 get_text_mob_scale_factor()
                 if text_scale_factor is None else text_scale_factor
             )
-            self.scale(scale_factor * self.font_size / 48)
+            # The SVG is already laid out at font_size (see get_global_attr_dict), so only the
+            # units' scale is applied here; scaling by font_size again made sizes quadratic
+            self.scale(scale_factor)
 
     def get_svg_string_by_content(self, content: str) -> str:
         self.content = content
@@ -634,6 +636,10 @@ class Code(MarkupText):
         code_style: str = "monokai",
         **kwargs
     ):
+        # The source as written, kept for what reads it line by line (TransformCode)
+        self.code = code
+        self.language = language
+        self.code_style = code_style
         lexer = pygments.lexers.get_lexer_by_name(language)
         formatter = pygments.formatters.PangoMarkupFormatter(
             style=code_style
@@ -649,6 +655,63 @@ class Code(MarkupText):
             fill_color=fill_color,
             **kwargs
         )
+
+    def get_source_lines(self) -> list[str]:
+        """The source's lines, as written (a final newline makes no line of its own)"""
+        return self.code.rstrip("\n").split("\n") if self.code else []
+
+    def get_line_glyphs(self) -> list[list[tuple[str, VMobject]]]:
+        """
+        Per source line, its (character, glyph) pairs, in reading order. Whitespace draws
+        no glyph, so a blank line is an empty list.
+        """
+        lines = self.get_source_lines()
+        chars = [[ch for ch in line if not ch.isspace()] for line in lines]
+        glyphs = list(self.submobjects)
+        total = sum(map(len, chars))
+        if total == len(glyphs):
+            # Pango lays one glyph per visible character, in the order they are written
+            out, i = [], 0
+            for row in chars:
+                out.append(list(zip(row, glyphs[i:i + len(row)])))
+                i += len(row)
+            return out
+        return self._line_glyphs_by_position(chars, glyphs)
+
+    @staticmethod
+    def _line_glyphs_by_position(
+        chars: list[list[str]], glyphs: list[VMobject]
+    ) -> list[list[tuple[str, VMobject]]]:
+        # A font that merged or split glyphs: rows are found from where glyphs sit instead
+        out: list[list[tuple[str, VMobject]]] = [[] for _ in chars]
+        if not glyphs:
+            return out
+        filled = [i for i, row in enumerate(chars) if row]
+        by_y = sorted(glyphs, key=lambda g: -g.get_center()[1])
+        ys = [g.get_center()[1] for g in by_y]
+        gaps = sorted(
+            range(1, len(ys)), key=lambda k: ys[k - 1] - ys[k], reverse=True
+        )[:max(len(filled) - 1, 0)]
+        cuts = sorted(gaps)
+        rows = [by_y[a:b] for a, b in zip([0, *cuts], [*cuts, len(by_y)])]
+        for line_index, row in zip(filled, rows):
+            row = sorted(row, key=lambda g: g.get_center()[0])
+            names = chars[line_index]
+            out[line_index] = [
+                (names[k] if k < len(names) else "", g) for k, g in enumerate(row)
+            ]
+        return out
+
+    def get_lines(self) -> VGroup:
+        """A VGroup per source line of its glyphs, empty for a blank line"""
+        from datacut.mobject.types.vectorized_mobject import VGroup
+        return VGroup(*(
+            VGroup(*(g for _, g in row)) for row in self.get_line_glyphs()
+        ))
+
+    def get_line(self, index: int) -> VGroup:
+        """The glyphs of one source line, counted from 0"""
+        return self.get_lines()[index]
 
     editor_thumbnail = (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'

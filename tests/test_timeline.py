@@ -12,7 +12,7 @@ import datacut.scene.timeline as timeline_module
 from datacut.animation.creation import ShowCreation
 from datacut.animation.fading import FadeIn
 from datacut.animation.transform import ApplyMethod
-from datacut.constants import RIGHT, UP
+from datacut.constants import DOWN, RIGHT, UP
 from datacut.event_keys import Keys, Mods
 from datacut.mobject.geometry import Circle, Dot, Square
 from datacut.scene.scene import Scene
@@ -800,3 +800,40 @@ def test_reset_key_during_browser_play_async_has_no_dt_spike():
         tl.seek(t)
         assert abs(scene.time - t) <= 0.11
         np.testing.assert_allclose(frame_state(scene.frame), initial_frame, atol=1e-6)
+
+
+def _assert_every_frame_as_it_was(scene, frames):
+    for t, image in sorted(frames.items()):
+        if t >= scene.time - 1e-9:
+            continue
+        scene.timeline.seek(t)
+        assert np.array_equal(np.array(scene.get_image()), image), t
+
+
+def test_a_mobject_that_swaps_its_children_goes_back_to_them():
+    # Animations under way hold the children a mobject had then: going back must show
+    # those, not the ones that replaced them later
+    from datacut.mobject.types.vectorized_mobject import VGroup
+    scene = make_scene()
+    frames = record_frames(scene)
+    group = VGroup(Square(), Circle().shift(2 * RIGHT))
+    scene.play(ShowCreation(group), run_time=1)
+    group.set_submobjects([Dot().shift(UP), Dot().shift(2 * UP), Dot().shift(3 * UP)])
+    scene.play(group.animate.shift(RIGHT), run_time=0.5)
+    scene.wait(0.3)
+    _assert_every_frame_as_it_was(scene, frames)
+
+
+def test_charts_redrawn_with_new_data_go_back_as_they_were():
+    from datacut.mobject.charts import BarChart, DrawChart, LineChart
+    scene = make_scene()
+    frames = record_frames(scene)
+    bars = BarChart({"A": 3, "B": 5, "C": 2}, sort=True, show_values=True)
+    scene.play(DrawChart(bars), run_time=1)
+    scene.play(bars.animate.update_data({"A": 8, "B": 1, "C": 4}), run_time=1)
+    rows = [{"m": "Jan", "a": 3, "b": 5}, {"m": "Feb", "a": 6, "b": 2}]
+    line = LineChart.from_data(rows, x="m", y=["a", "b"]).shift(DOWN)
+    scene.play(DrawChart(line), run_time=0.5)
+    scene.play(line.animate.update_data({"Jan": 9, "Feb": 1}, title="Changed"), run_time=0.5)
+    scene.wait(0.2)
+    _assert_every_frame_as_it_was(scene, frames)

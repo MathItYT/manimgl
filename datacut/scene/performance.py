@@ -196,14 +196,14 @@ class PerformanceMonitor(object):
             import asyncio
 
             async def make():
-                labels = [await Text.create(name, font_size=30) for name in names]
+                labels = [await Text.create(name, font_size=18.75) for name in names]
                 values = [await DecimalNumber.create(0, num_decimal_places=1, font_size=18) for _ in names]
                 build(labels, values)
 
             asyncio.ensure_future(make())
         else:
             build(
-                [Text(name, font_size=30) for name in names],
+                [Text(name, font_size=18.75) for name in names],
                 [DecimalNumber(0, num_decimal_places=1, font_size=18) for _ in names],
             )
 

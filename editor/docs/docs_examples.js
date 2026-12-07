@@ -1254,4 +1254,170 @@ class VisualModeDemo(InteractiveScene):
       },
     ],
   },
+  "example:youtube-chapters-brand": {
+    id: "example:youtube-chapters-brand",
+    title: "Example: Chapters and a Brand Intro",
+    activeFile: "main.py",
+    files: [
+      {
+        path: "main.py",
+        content: `from datacut import *
+
+# In a desktop project this lives in brand.yml and is found on its own
+BRAND = Brand({
+    "name": "Probability, Simply",
+    "colors": {"primary": "#58C4DD", "secondary": "#FC6255", "text": "#FFFFFF"},
+    "intro": {"title": "Probability, Simply", "subtitle": "Episode 1", "hold": 1.0},
+    "outro": {"title": "Thanks for watching", "subtitle": "See you next time"},
+})
+
+
+class ChaptersAndBrand(Scene):
+    def construct(self):
+        self.play(BrandIntro(brand=BRAND), name="Intro")
+
+        question = Text("What is a random experiment?", font_size=48)
+        self.play(Write(question), name="The question")
+        self.wait()
+        self.play(FadeOut(question))
+
+        die = Square(side_length=2, color=BRAND.color("primary"))
+        dots = VGroup(*(Dot() for _ in range(3))).arrange(DR, buff=0.4).move_to(die)
+        self.play(ShowCreation(die), FadeIn(dots), name="An example")
+        self.wait()
+        self.play(FadeOut(die), FadeOut(dots))
+
+        self.mark_chapter("Wrap-up")
+        self.play(BrandOutro(brand=BRAND))
+
+        # Paste these into the YouTube description
+        print(self.get_chapter_timestamps())
+`,
+      },
+    ],
+  },
+  "example:charts-from-csv": {
+    id: "example:charts-from-csv",
+    title: "Example: Charts from a CSV file",
+    activeFile: "main.py",
+    files: [
+      { path: "assets", kind: "dir" },
+      {
+        path: "assets/sales.csv",
+        content: `month,sales,costs
+Jan,120,80
+Feb,95,70
+Mar,150,90
+Apr,170,120
+May,160,110
+`,
+      },
+      {
+        path: "main.py",
+        content: `from datacut import *
+
+class SalesCharts(Scene):
+    def construct(self):
+        bars = BarChart.from_csv(
+            "assets/sales.csv", x="month", y=["sales", "costs"],
+            title="Sales and costs", number_format="currency",
+            width=5, height=3,
+        ).to_edge(LEFT)
+        table = Table.from_csv("assets/sales.csv", number_format="currency").to_edge(RIGHT)
+
+        self.play(DrawChart(bars), name="Bars")
+        self.play(DrawChart(table), name="Table")
+
+        line = LineChart.from_csv(
+            "assets/sales.csv", x="month", y=["sales", "costs"],
+            title="Sales and costs", width=5, height=3,
+        ).move_to(bars)
+        self.play(FadeOut(bars), DrawChart(line), name="Lines")
+        self.play(line.animate.update_data(None, y="sales", title="Sales only"), name="One series")
+        self.wait(1)
+`,
+      },
+    ],
+  },
+
+  "example:charts-bar-race": {
+    id: "example:charts-bar-race",
+    title: "Example: A bar chart race and a donut",
+    activeFile: "main.py",
+    files: [
+      {
+        path: "main.py",
+        content: `from datacut import *
+
+POPULATION = {
+    2000: {"Chile": 15, "Peru": 26, "Argentina": 37, "Uruguay": 3, "Bolivia": 8},
+    2010: {"Chile": 17, "Peru": 29, "Argentina": 41, "Uruguay": 3.3, "Bolivia": 10},
+    2020: {"Chile": 19, "Peru": 33, "Argentina": 45, "Uruguay": 3.5, "Bolivia": 12},
+    2030: {"Chile": 20, "Peru": 47, "Argentina": 44, "Uruguay": 3.6, "Bolivia": 25},
+}
+
+class BarRace(Scene):
+    def construct(self):
+        race = BarChart(
+            POPULATION[2000], orientation="horizontal", sort=True, max_bars=4,
+            show_values=True, title="Population 2000 (M)", width=7, height=4.5,
+        )
+        self.play(DrawChart(race), name="Race")
+        for year in (2010, 2020, 2030):
+            self.play(race.animate.update_data(POPULATION[year], title=f"Population {year} (M)"))
+
+        donut = DonutChart(POPULATION[2030], radius=1.6, center_text="2030").to_edge(RIGHT)
+        self.play(race.animate.scale(0.6).to_edge(LEFT), DrawChart(donut), name="Shares")
+        self.play(donut.animate.update_data(POPULATION[2000], center_text="2000"))
+        self.wait(1)
+`,
+      },
+    ],
+  },
+  "example:code-diff": {
+    id: "example:code-diff",
+    title: "Example: Animating a code change",
+    activeFile: "main.py",
+    files: [
+      {
+        path: "main.py",
+        content: `from datacut import *
+
+BEFORE = '''def total(prices):
+    result = 0
+    for p in prices:
+        result += p
+    return result
+'''
+
+AFTER = '''def total(prices, tax=0.19):
+    result = 0
+    for p in prices:
+        result += p
+    return result * (1 + tax)
+'''
+
+SHORTER = '''def total(prices, tax=0.19):
+    return sum(prices) * (1 + tax)
+'''
+
+
+class CodeDiff(Scene):
+    def construct(self):
+        before = Code(BEFORE, font_size=28)
+        self.play(Write(before), name="Original")
+        self.wait()
+
+        after = Code(AFTER, font_size=28)
+        self.play(TransformCode(before, after), name="Add tax")
+        self.play(Indicate(after.get_line(4)))
+        self.wait()
+
+        shorter = Code(SHORTER, font_size=28)
+        self.play(TransformCode(after, shorter, run_time=2.5), name="Simplify")
+        self.wait()
+`,
+      },
+    ],
+  },
 };

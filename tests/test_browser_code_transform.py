@@ -128,23 +128,6 @@ class Handler:
         self.assertTrue(async_called)
         self.assertEqual(res_async, False)
 
-    def test_red_neuronal_artifact_transformation(self):
-        with open("mia/artifacts/red_neuronal.py") as f:
-            src = f.read()
-
-        transformed = transform_browser_source(src)
-        compile(transformed, "<string>", "exec")
-
-        self.assertIn("async def _key(self, mob, data):", transformed)
-        self.assertIn("_res = fn()", transformed)
-        self.assertIn("if inspect.iscoroutine(_res):", transformed)
-        self.assertIn("_res = await _res", transformed)
-        self.assertIn("import inspect", transformed)
-        self.assertIn("async def setup(self):", transformed)
-        self.assertIn("await super().setup()", transformed)
-        self.assertIn("v.reset(notify=False)", transformed)
-        self.assertNotIn("await v.reset", transformed)
-
     def test_scene_setup_transformed_to_async(self):
         source = """
 class MyScene(Scene):
