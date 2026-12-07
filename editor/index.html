@@ -3548,6 +3548,10 @@
     import { createProjectHistory } from "./project_history.js";
     import { createRenderQueue } from "./render_queue.js";
     import { createChangelog } from "./changelog.js";
+    import { createRuntimeErrors } from "./runtime_errors.js";
+    import { createShareLink } from "./share_link.js";
+    import { createTemplatePicker } from "./project_templates.js";
+    import { createBrandKit } from "./brand_kit.js";
 
     const RESERVED_EXAMPLE_IDS = new Set(Object.keys(DOCS_EXAMPLES));
 
@@ -4353,6 +4357,7 @@ class Demo(Scene):
     // Version history and render queue, made once the functions they use are defined
     let projectHistory = null;
     let renderQueue = null;
+    let runtimeErrors = null;
     let activeProject = null;
     let projectSaveTimeout = null;
     let projectSaveSequence = 0;
@@ -7693,6 +7698,7 @@ _editor_mode`;
       runFreshButton.disabled = true;
       stopButton.disabled = false;
       clearError();
+      runtimeErrors?.clear();
 
       try {
         await flushCurrentEditorFile();
@@ -7720,6 +7726,8 @@ _editor_mode`;
         }
       } catch (error) {
         showError(error);
+        // The line of the user's code it was raised on: a marker, the line shown, a hint
+        runtimeErrors?.report(error, { runPath: getRunnablePythonInfo().path }).catch(err => console.warn("[runtime errors]", err));
         if (outputLineCount) openOutputDrawer();
         setStatus("Error running the code.");
       } finally {
@@ -8765,6 +8773,148 @@ _editor_mode`;
       if (toggleSidebarView("queue-panel")) renderQueue.refresh().catch(() => {});
     });
     document.getElementById("queue-close").addEventListener("click", closeSidebar);
+
+    // ==================== RUNTIME ERRORS, SHARE LINKS, TEMPLATES & BRAND KIT ====================
+    // (runtime_errors.js, share_link.js, project_templates.js, brand_kit.js)
+    const runPythonForTools = code => pyodide ? pyodide.runPythonAsync(code) : Promise.reject(new Error("Python is still loading."));
+    const projectFilePaths = () => [...projectFiles.values()].filter(e => e.kind === "file").map(e => e.path);
+    // A text file as it is now, the open one from the editor; null when there is none
+    function readProjectText(path) {
+      const clean = normalizeRelPath(path);
+      if (projectFiles.get(clean)?.kind !== "file") return null;
+      if (clean === currentOpenFile && !isFilePreviewOpen && editor) return editor.getValue();
+      return getTextContentOfFile(clean);
+    }
+
+    runtimeErrors = createRuntimeErrors({
+      getMonaco: () => window.monaco || null,
+      getEditor: () => editor,
+      getCurrentFile: () => (isFilePreviewOpen ? null : currentOpenFile),
+      openFile: openProjectFile,
+      listProjectFiles: projectFilePaths,
+      runPython: runPythonForTools,
+      errorsElement: errors,
+    });
+
+    // A new project holding `files` ({ path: text }); the one open now is saved, with a snapshot
+    // in its History, first
+    async function createProjectFromTextFiles(name, files, { activeFile = null, scene = null } = {}) {
+      if (activeProject) {
+        await persistActiveProject();
+        await projectHistory?.snapshot("import").catch(() => {});
+      }
+      const existingIds = new Set((await getProjects()).map(p => p.id));
+      const id = generateUniqueUserProjectId(existingIds);
+      const encoder = new TextEncoder();
+      const paths = Object.keys(files).map(normalizeRelPath).filter(Boolean);
+      const dirs = new Set();
+      for (const path of paths) for (let dir = parentDir(path); dir; dir = parentDir(dir)) dirs.add(dir);
+      for (const dir of [...dirs].sort()) await putProjectFile(id, dir, "dir");
+      for (const [path, text] of Object.entries(files)) {
+        const clean = normalizeRelPath(path);
+        if (clean && !dirs.has(clean)) await putProjectFile(id, clean, "file", encoder.encode(String(text)));
+      }
+      const active = paths.includes(activeFile) ? activeFile
+        : (paths.includes("main.py") ? "main.py" : (paths.find(p => p.endsWith(".py")) || paths[0]));
+      const pyPath = active?.endsWith(".py") ? active : paths.find(p => p.endsWith(".py"));
+      const project = { id, name: String(name || "").trim() || "Untitled Project", source: pyPath ? String(files[pyPath]) : DEFAULT_SOURCE, activeFile: active, updatedAt: Date.now() };
+      await saveProject(project);
+      activeProject = project;
+      localStorage.setItem(ACTIVE_PROJECT_KEY, project.id);
+      await loadProjectFiles(project);
+      saveSource(getRunnablePythonInfo().source);
+      if (scene) selectedSceneName = scene;
+      refreshSceneSelector();
+      await refreshProjects();
+      projectHistory?.forgetCache();
+      setStatus("Project created: " + project.name);
+      return project;
+    }
+
+    function makeToolButton(id, title, svg, label = "") {
+      const button = document.createElement("button");
+      button.id = id;
+      button.type = "button";
+      button.title = title;
+      button.className = label ? "ghost" : "icon-only";
+      button.innerHTML = svg + (label ? `<span>${label}</span>` : "");
+      return button;
+    }
+    const SHARE_ICON = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="3.8" r="1.8"/><circle cx="4" cy="8" r="1.8"/><circle cx="12" cy="12.2" r="1.8"/><line x1="5.6" y1="7.2" x2="10.4" y2="4.6"/><line x1="5.6" y1="8.8" x2="10.4" y2="11.4"/></svg>';
+    const shareToolbarButton = makeToolButton("share-toggle", "Share this project as a link (the code travels inside the link)", SHARE_ICON, "Share");
+    document.getElementById("quickstart-toggle")?.before(shareToolbarButton);
+    const shareProjectButton = makeToolButton("project-share", "Share project as a link", SHARE_ICON);
+    document.getElementById("project-export")?.after(shareProjectButton);
+    const templateButton = makeToolButton("project-template", "New project from a template",
+      '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><line x1="2.5" y1="6" x2="13.5" y2="6"/><line x1="6.5" y1="6" x2="6.5" y2="13.5"/></svg>');
+    document.getElementById("project-new")?.after(templateButton);
+
+    createShareLink({
+      buttons: [shareToolbarButton, shareProjectButton],
+      isReady: () => Boolean(activeProject && editor),
+      getShareSource: async () => {
+        await flushCurrentEditorFile();
+        const files = {};
+        const binaryPaths = [];
+        for (const entry of projectFiles.values()) {
+          if (entry.kind !== "file") continue;
+          if (isTextFilePath(entry.path)) files[entry.path] = getTextContentOfFile(entry.path);
+          else binaryPaths.push(entry.path);
+        }
+        return { name: activeProject?.name, scene: selectedSceneName, activeFile: currentOpenFile, files, binaryPaths };
+      },
+      openShared: payload => createProjectFromTextFiles(`${payload.name || "Project"} (shared)`, payload.files,{ activeFile: payload.activeFile, scene: payload.scene }),
+      setStatus,
+      showToast,
+    });
+
+    createTemplatePicker({
+      button: templateButton,
+      runPython: runPythonForTools,
+      createProject: createProjectFromTextFiles,
+      setAspect: key => {
+        if (!aspectSelect) return;
+        aspectSelect.value = key;
+        aspectSelect.dispatchEvent(new Event("change"));
+      },
+      setStatus,
+      showToast,
+    });
+
+    const brandLogoUrls = new Map();
+    const brandKit = createBrandKit({
+      activityBar: document.getElementById("activity-bar"),
+      sidebar: document.getElementById("ide-sidebar"),
+      onToggle: toggleSidebarView,
+      onClose: closeSidebar,
+      readFile: readProjectText,
+      listFiles: projectFilePaths,
+      writeFiles: files => applyHistoryFiles(files),
+      getRunPath: () => getRunnablePythonInfo().path,
+      editOpenFile: async (path, rewrite) => {
+        if (path !== currentOpenFile || isFilePreviewOpen || !editor) return false;
+        const model = editor.getModel();
+        editor.executeEdits("brand-kit", [{ range: model.getFullModelRange(), text: rewrite(model.getValue()) }]);
+        editor.pushUndoStop();
+        return true;
+      },
+      logoUrl: path => {
+        const entry = projectFiles.get(normalizeRelPath(path));
+        if (!entry?.bytes) return null;
+        const cached = brandLogoUrls.get(path);
+        if (cached?.bytes === entry.bytes) return cached.url;
+        if (cached) URL.revokeObjectURL(cached.url);
+        const url = URL.createObjectURL(new Blob([entry.bytes], { type: assetMimeType(path) }));
+        brandLogoUrls.set(path, { bytes: entry.bytes, url });
+        return url;
+      },
+      runPython: runPythonForTools,
+      getProjectName: () => activeProject?.name || "My Channel",
+      confirm: uiConfirm,
+      setStatus,
+      showToast,
+    });
+    SIDEBAR_MAP[brandKit.panelId] = brandKit.buttonId;
     document.getElementById("dependencies-form").addEventListener("submit", async event => {
       event.preventDefault();
       const name = dependencyNameInput.value.trim();
