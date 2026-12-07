@@ -213,6 +213,7 @@ pip install -e .</code></pre>
           <tr><td><code>datacut scene.py MyScene --brand kits/brand.yml</code></td><td>Uses that brand kit (<code>--brand none</code> for none); by default <code>brand.yml</code> beside <code>custom_config.yml</code></td></tr>
         </tbody>
       </table>
+      <p>Only the <code>datacut</code> command (or <code>python -m datacut</code>) reads these flags. Importing <code>datacut</code> from pytest or your own script never parses that process's arguments, so <code>python -m pytest -x</code> works; to give an imported <code>datacut</code> flags, set the <code>DATACUT_ARGS</code> environment variable, e.g. <code>DATACUT_ARGS="-w --hd" python render.py</code>.</p>
     `,
   },
   {

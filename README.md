@@ -146,6 +146,8 @@ opens the scene in an interactive WebGPU window. Common flags:
 
 Defaults such as output folders, asset paths, style and video quality live in `datacut/default_config.yml`. To override them, put a `custom_config.yml` in the directory you run DataCut from.
 
+Only the `datacut` command (or `python -m datacut`) reads these flags. Importing `datacut` from pytest or your own script never parses that process's arguments, so `python -m pytest -x` works; to give an imported `datacut` flags, set `DATACUT_ARGS`, e.g. `DATACUT_ARGS="-w --hd" python render.py`.
+
 ## Repository layout
 
 | Path | Contents |

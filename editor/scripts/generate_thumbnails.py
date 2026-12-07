@@ -25,6 +25,7 @@ import argparse
 import ast
 import inspect
 import json
+import os
 import re
 import sys
 import time
@@ -108,8 +109,8 @@ def main() -> None:
     parser.add_argument("--redraw", nargs="+", default=[], metavar="NAME", help="draw these again")
     parser.add_argument("--redraw-all", action="store_true", help="draw every one again but the hand-drawn")
     args = parser.parse_args()
-    # datacut reads its own options from argv when imported: render nothing, open no window
-    sys.argv = [sys.argv[0], "-w"]
+    # Flags for datacut, which reads none from argv when imported: render nothing, open no window
+    os.environ.setdefault("DATACUT_ARGS", "-w")
     sys.path.insert(0, str(ROOT))
     import warnings
     warnings.simplefilter("ignore")

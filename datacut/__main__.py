@@ -2,8 +2,10 @@
 from addict import Dict
 
 from datacut import __version__
+import datacut.config
 from datacut.config import manim_config
 from datacut.config import parse_cli
+from datacut.config import reload_manim_config
 from datacut.config import running_a_subcommand
 import datacut.extract_scene
 from datacut.utils.cache import clear_cache
@@ -156,7 +158,12 @@ def main():
     if command:
         sys.exit(run_subcommand(command, sys.argv[2:]))
 
-    args = parse_cli()
+    argv = sys.argv[1:]
+    if not datacut.config.parsed_process_argv:
+        # main() called by a script rather than as the datacut command: importing datacut
+        # read no arguments, see datacut.config.invoked_as_cli
+        reload_manim_config(argv)
+    args = parse_cli(argv)
     if args.version and args.file is None:
         return
     if args.clear_cache:
