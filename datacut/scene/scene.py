@@ -847,6 +847,30 @@ class Scene(object):
         image = self.get_image()
         return writer.save_thumbnail(image, name, resolution)
 
+    def fit_to_safe_zone(
+        self,
+        *mobjects: Mobject,
+        preset: str | None = None,
+        margin: float = 0.05,
+    ):
+        """
+        Scale down (if needed) and center `mobjects` inside the active safe-zone preset
+        (defaulting to `self.safe_zones_preset` or `"youtube_shorts"`).
+        """
+        from datacut.scene.safe_zones import fit_to_safe_zone as _fit_to_safe_zone
+        from datacut.mobject.mobject import Group
+        if not mobjects:
+            return None
+        target = mobjects[0] if len(mobjects) == 1 else Group(*mobjects)
+        zone = preset or self.safe_zones_preset or "youtube_shorts"
+        return _fit_to_safe_zone(
+            target,
+            preset=zone,
+            frame_width=self.frame.get_width(),
+            frame_height=self.frame.get_height(),
+            margin=margin,
+        )
+
     async def play_intro_async(self, title: str | None = None, subtitle: str | None = None,
                                clear: bool = True, **kwargs):
         """play_intro in the browser, which the editor's code transform calls, awaited"""

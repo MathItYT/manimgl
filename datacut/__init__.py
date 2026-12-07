@@ -122,5 +122,7 @@ from datacut.layout import *
 
 from datacut.brand import Brand
 from datacut.brand_components import BrandTitleCard, BrandIntro, BrandOutro
+from datacut.scene.publishing import export_vertical, VerticalExportResult
+from datacut.scene.safe_zones import fit_to_safe_zone, vertical_camera_framing
 
 

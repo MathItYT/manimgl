@@ -196,3 +196,125 @@ def variant_suffix(aspect: str) -> str:
 def warn_youtube_problems(chapters: list[tuple[float, float, str]]) -> None:
     for problem in youtube_chapter_problems(chapters):
         log.warning(f"Chapters: {problem}")
+
+
+# ---------------------------------------------------------------------------
+# Vertical export (Shorts / Reels / TikTok)
+# ---------------------------------------------------------------------------
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class VerticalExportResult:
+    """Files written by `export_vertical`."""
+    movie_path: str
+    chapters_path: str | None
+    thumbnail_path: str | None
+    resolution: tuple[int, int]
+    aspect: str
+    platform: str | None
+    fit: str
+
+
+def export_vertical(
+    scene_cls: type,
+    *,
+    aspect: str = "9:16",
+    platform: str | None = "youtube_shorts",
+    fit: str = "safe_zone",
+    resolution: tuple[int, int] | str | None = None,
+    fps: int | None = None,
+    output_dir: str | None = None,
+    file_name: str | None = None,
+    chapters: bool = True,
+    thumbnail: bool = True,
+    thumbnail_at: float | str | None = None,
+    thumbnail_resolution: tuple[int, int] | str | None = None,
+    quality: str | None = None,
+    scene_kwargs: dict | None = None,
+) -> VerticalExportResult:
+    """
+    Render `scene_cls` to a vertical video (9:16 by default) for YouTube Shorts, TikTok, or
+    Instagram Reels, reframing the camera to respect `platform`'s safe zones and writing
+    YouTube chapters (`.chapters.txt`) and a vertical PNG thumbnail in the same pass.
+
+    - `fit="safe_zone"` (default): zooms out and offsets the camera so a 16:9 scene fits
+      centered inside `platform`'s safe zone (clear of top/bottom/right UI overlays).
+    - `fit="contain"`: zooms out so the full 16:9 width fits inside the vertical frame.
+    - `fit="crop"`: standard 9:16 center crop (ideal for scenes built natively for 9:16).
+    """
+    import os
+    import numpy as np
+    from datacut.scene.safe_zones import apply_aspect_preset, vertical_camera_framing
+
+    res = parse_resolution(resolution) if resolution is not None else apply_aspect_preset(aspect)
+    thumb_res = parse_resolution(thumbnail_resolution) if thumbnail_resolution is not None else res
+    framing = vertical_camera_framing(aspect=aspect, safe_zone=platform, fit=fit)
+
+    extra = dict(scene_kwargs or {})
+    camera_config = dict(extra.pop("camera_config", {}) or {})
+    camera_config["resolution"] = res
+    if fps is not None:
+        camera_config["fps"] = int(fps)
+
+    file_writer_config = dict(extra.pop("file_writer_config", {}) or {})
+    file_writer_config["write_to_movie"] = True
+    file_writer_config["youtube_chapters"] = bool(chapters)
+    file_writer_config["thumbnail_resolution"] = thumb_res
+    if output_dir is not None:
+        file_writer_config["output_directory"] = os.fspath(output_dir)
+    if file_name is not None:
+        file_writer_config["file_name"] = file_name
+    else:
+        file_writer_config.setdefault("file_name_suffix", "_vertical")
+    if quality is not None:
+        file_writer_config["quality"] = quality
+
+    want_fallback_thumb = bool(thumbnail) and thumbnail_at is None
+
+    class _VerticalScene(scene_cls):
+        def setup(self):
+            if fit != "crop":
+                self.frame.set_height(framing["frame_height"])
+                self.frame.move_to(np.array([framing["center_x"], framing["center_y"], 0.0]))
+                try:
+                    from datacut.css.engine import set_default_viewport
+                    set_default_viewport(self.frame.get_width(), self.frame.get_height())
+                except Exception:
+                    pass
+            super().setup()
+
+        def construct(self):
+            super().construct()
+            if want_fallback_thumb and not self._thumbnail_taken and not self.file_writer.thumbnail_paths:
+                self.thumbnail(resolution=thumb_res)
+
+    _VerticalScene.__name__ = scene_cls.__name__
+    _VerticalScene.__qualname__ = scene_cls.__qualname__
+
+    scene = _VerticalScene(
+        window=None,
+        camera_config=camera_config,
+        file_writer_config=file_writer_config,
+        safe_zones_preset=platform,
+        thumbnail_at=thumbnail_at if thumbnail else None,
+        **extra,
+    )
+    scene.run()
+
+    movie_path = scene.file_writer.get_movie_file_path()
+    chapters_candidate = os.path.splitext(movie_path)[0] + ".chapters.txt"
+    chapters_path = chapters_candidate if (chapters and os.path.exists(chapters_candidate)) else None
+    thumb_paths = list(getattr(scene.file_writer, "thumbnail_paths", []) or [])
+    thumbnail_path = thumb_paths[-1] if thumb_paths else None
+
+    return VerticalExportResult(
+        movie_path=movie_path,
+        chapters_path=chapters_path,
+        thumbnail_path=thumbnail_path,
+        resolution=res,
+        aspect=aspect,
+        platform=platform,
+        fit=fit,
+    )

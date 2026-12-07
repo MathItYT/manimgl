@@ -1453,6 +1453,35 @@
       padding: 0 9px;
       font-size: 11px;
     }
+    /* An example playing in its card, on the editor's own canvas (see previewDocsExample) */
+    .doc-example-stage {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border-bottom: 1px solid var(--line-strong);
+    }
+    .doc-example-stage #canvas-stage { position: absolute; inset: 0; }
+    .doc-example-stage-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      font-size: 11px;
+      color: var(--muted);
+      border-bottom: 1px solid var(--line-strong);
+    }
+    .doc-example-stage-bar .grow { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .doc-example-stage-bar button { height: 22px; padding: 0 8px; font-size: 11px; }
+    #canvas-placeholder {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100%;
+      color: var(--muted);
+      font-size: 12px;
+      gap: 8px;
+    }
     .doc-example-files {
       display: flex;
       align-items: center;
@@ -6595,6 +6624,8 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
     }
 
     const ASSET_DIR = "/assets";
+    // Where a docs example previewed in its card is written and run, apart from the project
+    const DOCS_PREVIEW_DIR = "/docs-preview";
 
     function ensureAssetDir() {
       if (!pyodide.FS.analyzePath(ASSET_DIR).exists) {
@@ -7540,7 +7571,7 @@ importlib.invalidate_caches()
       return String(result);
     }
 
-    function buildRunner(transformed, token, source, keepTime, targetSceneName = null, resumeTimeOverride = null) {
+    function buildRunner(transformed, token, source, keepTime, targetSceneName = null, resumeTimeOverride = null, assetDir = ASSET_DIR) {
       return `
 import sys
 import traceback
@@ -7606,12 +7637,14 @@ _exec_before = {
 }
 
 import importlib, os, sys
-if os.path.isdir(${JSON.stringify(ASSET_DIR)}):
-    os.chdir(${JSON.stringify(ASSET_DIR)})
-if ${JSON.stringify(ASSET_DIR)} not in sys.path:
-    sys.path.insert(0, ${JSON.stringify(ASSET_DIR)})
+# A docs example previewed earlier leaves nothing behind on the import path
+sys.path[:] = [_p for _p in sys.path if not str(_p).startswith(${JSON.stringify(DOCS_PREVIEW_DIR)}) or _p == ${JSON.stringify(assetDir)}]
+if os.path.isdir(${JSON.stringify(assetDir)}):
+    os.chdir(${JSON.stringify(assetDir)})
+if ${JSON.stringify(assetDir)} not in sys.path:
+    sys.path.insert(0, ${JSON.stringify(assetDir)})
 # Drop cached user modules under /assets so edits always reload cleanly
-_asset_root = os.path.abspath(${JSON.stringify(ASSET_DIR)})
+_asset_root = os.path.abspath(${JSON.stringify(assetDir)})
 for _mod_name, _mod_obj in list(sys.modules.items()):
     _origin = getattr(_mod_obj, "__file__", None) or ""
     if _origin and os.path.abspath(_origin).startswith(_asset_root):
@@ -7623,7 +7656,7 @@ try:
     # Compiled from the transformed tree, so that lines keep their numbers in what was
     # written: errors point at the editor's lines, and the timeline at the line of each play
     from datacut.utils.browser_code_transform import compile_browser_source, install_browser_import_hook
-    install_browser_import_hook(${JSON.stringify(ASSET_DIR)})
+    install_browser_import_hook(${JSON.stringify(assetDir)})
     try:
         # Module-level code may await (the transform awaits Text(...) and the like wherever
         # they are), which a plain script outside any Scene needs
@@ -7664,7 +7697,7 @@ if not _candidates:
     _editor_mode = "script"
 
 if _editor_mode == "scene":
-    _requested_scene = ${JSON.stringify(targetSceneName)}
+    _requested_scene = ${targetSceneName ? JSON.stringify(targetSceneName) : "None"}
     _scene_class = next(
         (cls for cls in _candidates if cls.__name__ == _requested_scene),
         _candidates[-1],
@@ -7695,6 +7728,7 @@ _editor_mode`;
 
     async function runScene(options = {}) {
       if (!pyodide) return;
+      const preview = options.preview || null;
       if (running) {
         if (options.queue) {
           queuedRun = options;
@@ -7702,7 +7736,9 @@ _editor_mode`;
         }
         return;
       }
-      const keepTime = options.keepTime !== false;
+      const keepTime = preview ? false : options.keepTime !== false;
+      // A run of the project's own scene takes the canvas back from a docs example
+      if (!preview && docsPreview) restoreCanvasFromDocs();
       clearTimelineHighlight();
       running = true;
       sceneStoppedEarly = false;
@@ -7718,30 +7754,37 @@ _editor_mode`;
       try {
         await flushCurrentEditorFile();
         setStatus("Converting native code → web…");
-        const { path: runPath, source } = getRunnablePythonInfo();
+        const { path: runPath, source } = preview ? { path: preview.path, source: preview.source } : getRunnablePythonInfo();
         const transformed = await transformSource(source);
-        webCode.textContent = transformed;
-
-        refreshSceneSelector();
-        setStatus("Running " + (selectedSceneName || runPath) + "…");
+        if (!preview) {
+          webCode.textContent = transformed;
+          refreshSceneSelector();
+        }
+        setStatus("Running " + (preview ? preview.title : (selectedSceneName || runPath)) + "…");
         clearOutput();
         setScriptNote(false);
         const resumeTimeOverride = options.resumeTime !== undefined ? options.resumeTime : null;
-        const runnerCode = buildRunner(transformed, token, source, keepTime, selectedSceneName, resumeTimeOverride);
+        const runnerCode = buildRunner(
+          transformed, token, source, keepTime, preview ? null : selectedSceneName, resumeTimeOverride,
+          preview ? preview.dir : ASSET_DIR,
+        );
         const mode = String(await pyodide.runPythonAsync(runnerCode));
         if (mode === "script") {
           setScriptNote(true);
           openOutputDrawer();
           setStatus("Script finished: " + runPath + ".");
         } else {
-          setStatus("Scene finished.");
-          if (typeof visualEditor !== "undefined" && visualEditor?.isActive()) {
+          setStatus(preview ? `Previewing ${preview.title}.` : "Scene finished.");
+          if (!preview && typeof visualEditor !== "undefined" && visualEditor?.isActive()) {
             visualEditor.syncAfterRun();
           }
         }
       } catch (error) {
         // A sound with no transcript yet: the editor transcribes it (Whisper on WebGPU) and runs again
-        if (narration.handleRunError(error)) {
+        if (preview) {
+          showError(error);
+          setStatus("The example could not run.");
+        } else if (narration.handleRunError(error)) {
           clearError();
         } else {
           showError(error);
@@ -7751,10 +7794,13 @@ _editor_mode`;
           setStatus("Error running the code.");
         }
       } finally {
-        try {
-          await syncPyodideFilesBackToProject();
-        } catch (syncErr) {
-          console.warn("[files sync back]", syncErr);
+        // A docs example's files are its own, never the project's
+        if (!preview) {
+          try {
+            await syncPyodideFilesBackToProject();
+          } catch (syncErr) {
+            console.warn("[files sync back]", syncErr);
+          }
         }
         running = false;
         scenePausedDuringRun = false;
@@ -7980,6 +8026,7 @@ _editor_mode`;
     }
 
     function closeDocsSidebar() {
+      closeDocsPreview();
       clearQuickstartHighlight();
       docsSidebar?.classList.remove("open");
       docsResizer?.classList.add("hidden");
@@ -8143,11 +8190,139 @@ _editor_mode`;
       } catch (_) {}
     }
 
+    // ==== DOCS EXAMPLES PREVIEWED IN THEIR CARD ====
+    // An example runs on the editor's own runtime and canvas, which moves into its card while
+    // it plays: its files are written to DOCS_PREVIEW_DIR, never to the project, and the
+    // project's scene runs again when the preview is closed.
+    let docsPreview = null; // { stage, bar, placeholder, card }
+
+    function restoreCanvasFromDocs() {
+      if (!docsPreview) return;
+      const { stage, bar, placeholder } = docsPreview;
+      docsPreview = null;
+      placeholder.replaceWith(canvasStage);
+      stage.remove();
+      bar.remove();
+      document.querySelectorAll(".doc-example-preview-btn.active").forEach(b => b.classList.remove("active"));
+      requestAnimationFrame(() => fitCanvas());
+    }
+
+    /** Closes the preview, and runs the project's scene again where it was showing */
+    function closeDocsPreview({ rerun = true } = {}) {
+      if (!docsPreview) return;
+      restoreCanvasFromDocs();
+      if (rerun && pyodide) runScene({ keepTime: false, queue: true });
+    }
+
+    function writeDocsExampleFiles(example, dir) {
+      const FS = pyodide.FS;
+      const removeTree = path => {
+        if (!FS.analyzePath(path).exists) return;
+        for (const name of FS.readdir(path)) {
+          if (name === "." || name === "..") continue;
+          const child = path + "/" + name;
+          if (FS.isDir(FS.stat(child).mode)) removeTree(child);
+          else FS.unlink(child);
+        }
+        FS.rmdir(path);
+      };
+      removeTree(dir);
+      FS.mkdirTree(dir);
+      for (const f of example.files || []) {
+        const rel = String(f.path || "").replace(/^\/+/, "");
+        if (!rel || rel.split("/").includes("..")) continue;
+        const target = dir + "/" + rel;
+        if (f.kind === "dir") {
+          FS.mkdirTree(target);
+          continue;
+        }
+        const parent = target.slice(0, target.lastIndexOf("/"));
+        if (parent) FS.mkdirTree(parent);
+        if (f.base64) {
+          const raw = atob(f.base64);
+          const bytes = new Uint8Array(raw.length);
+          for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+          FS.writeFile(target, bytes);
+        } else {
+          FS.writeFile(target, String(f.content || ""));
+        }
+      }
+    }
+
+    async function previewDocsExample(exampleId, card, button) {
+      const example = DOCS_EXAMPLES[exampleId];
+      if (!example) return;
+      if (!pyodide) {
+        showToast("The editor is still loading: try again in a moment.", 2500);
+        return;
+      }
+      // The same card again: play it from the start
+      if (docsPreview && docsPreview.card !== card) restoreCanvasFromDocs();
+      if (running) {
+        await stopScene();
+        for (let i = 0; i < 50 && running; i++) await new Promise(r => setTimeout(r, 100));
+      }
+      const mainPath = example.activeFile || "main.py";
+      const mainFile = (example.files || []).find(f => f.path === mainPath && !f.base64);
+      if (!mainFile) {
+        showToast("This example has no Python file to run.", 2500);
+        return;
+      }
+      if (!docsPreview) {
+        const bar = document.createElement("div");
+        bar.className = "doc-example-stage-bar";
+        bar.innerHTML = '<span class="grow">Playing here, apart from your project</span>';
+        const replay = document.createElement("button");
+        replay.type = "button";
+        replay.textContent = "Replay";
+        replay.addEventListener("click", () => previewDocsExample(exampleId, card, button));
+        const close = document.createElement("button");
+        close.type = "button";
+        close.textContent = "Close preview";
+        close.title = "Gives the canvas back to your scene";
+        close.addEventListener("click", () => closeDocsPreview());
+        bar.append(replay, close);
+        const stage = document.createElement("div");
+        stage.className = "doc-example-stage";
+        const placeholder = document.createElement("div");
+        placeholder.id = "canvas-placeholder";
+        placeholder.innerHTML = '<span>A docs example is playing in the Docs.</span>';
+        const back = document.createElement("button");
+        back.type = "button";
+        back.textContent = "Back to my scene";
+        back.addEventListener("click", () => closeDocsPreview());
+        placeholder.appendChild(back);
+        canvasStage.replaceWith(placeholder);
+        stage.appendChild(canvasStage);
+        const header = card.querySelector(".doc-example-header");
+        header.after(bar, stage);
+        docsPreview = { stage, bar, placeholder, card };
+        button?.classList.add("active");
+        requestAnimationFrame(() => fitCanvas());
+        stage.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
+      const safeId = String(exampleId).replace(/[^A-Za-z0-9_-]+/g, "_");
+      const dir = DOCS_PREVIEW_DIR + "/" + safeId;
+      try {
+        writeDocsExampleFiles(example, dir);
+      } catch (error) {
+        console.error("[docs preview]", error);
+        showToast("Could not write the example's files.", 3000);
+        return;
+      }
+      await runScene({
+        keepTime: false,
+        preview: { dir, path: mainPath, source: String(mainFile.content || ""), title: example.title || exampleId },
+      });
+    }
+
     function renderDocsSection(sectionId) {
       const sec = DOCS_SECTIONS.find(s => s.id === sectionId) || DOCS_SECTIONS[0];
       if (!sec || !docsArticleEl) return;
       activeDocSectionId = sec.id;
       renderDocsNav();
+      // The canvas must not go with the card it is playing in
+      closeDocsPreview();
       docsArticleEl.innerHTML = sec.html;
       docsArticleEl.scrollTop = 0;
 
@@ -8195,7 +8370,19 @@ _editor_mode`;
           });
         });
 
-        actions.append(copyBtn, addBtn);
+        const previewBtn = document.createElement("button");
+        previewBtn.type = "button";
+        previewBtn.className = "doc-example-preview-btn";
+        previewBtn.title = "Runs the example here, without touching your project";
+        previewBtn.innerHTML = '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 3v10l8-5z"/></svg><span>Preview</span>';
+        previewBtn.addEventListener("click", () => {
+          previewDocsExample(example.id || exampleId, card, previewBtn).catch(err => {
+            console.error("[docs preview]", err);
+            setStatus("Could not preview the example.");
+          });
+        });
+
+        actions.append(copyBtn, previewBtn, addBtn);
         header.append(titleEl, actions);
         card.appendChild(header);
 
@@ -8893,6 +9080,7 @@ _editor_mode`;
         return { name: activeProject?.name, scene: selectedSceneName, activeFile: currentOpenFile, files, binaryPaths };
       },
       openShared: payload => createProjectFromTextFiles(`${payload.name || "Project"} (shared)`, payload.files,{ activeFile: payload.activeFile, scene: payload.scene }),
+      exportZip: () => document.getElementById("project-export")?.click(),
       setStatus,
       showToast,
     });

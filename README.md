@@ -39,7 +39,7 @@ The editor runs the full engine in the browser with **Pyodide** and **WebGPU**. 
 - **Projects with their own file system.** Each project keeps its files, folders and assets (images, video, audio, fonts, 3D models) in the browser. You can import your own `.py` modules, install packages with `micropip`, and share a project as a `.zip`.
 - **A Monaco code editor** with autocompletion for `import *` from any library, hover docs, signature help and linting. Hover, signature help and keyword-argument completions show what the Visual Editor knows about each DataCut parameter (label, range, example value).
 - **Errors at the line.** When a run raises, the line of your code it came from gets a marker with the message, with hints for common mistakes (a misspelled name, a missing chart column or asset file).
-- **Share by link.** **Share** puts the project's code into a link (compressed, after `#`, so nothing is uploaded); opening the link offers to open it as a new project.
+- **Share by link.** **Share** puts the project's code into a direct compressed `#p=` link (with a **Current file only** option and a live 2,000-character Discord limit indicator), creates or converts a ~55-character Discord-friendly GitHub Gist link (`#gist=<id>`), or exports a `.zip` in one click; opening either link offers to open it as a new project.
 - **Templates and brand kit.** Start a project from the `datacut new` templates, and edit its colors, fonts, logo and intro/outro in the **Brand kit** panel, which writes a `brand.py`.
 - **Plain scripts.** A file with no `Scene` runs as an ordinary Python script, and its output appears in the Output panel.
 - **Visual Mode.** A lossless, AST-backed visual editor that edits your code as you work:
@@ -55,7 +55,7 @@ The editor runs the full engine in the browser with **Pyodide** and **WebGPU**. 
 - **Narration.** Record a voice-over with the microphone, through a high-pass filter, a noise gate, a compressor and a limiter; transcribe it in the browser with **Whisper on WebGPU** (the audio never leaves the browser); fix misheard words and their timestamps in a transcript editor over the waveform. In Visual Mode, a Narration track shows every word: click one to start a step when it is said. The Narration panel adds chapters, on-screen subtitles (and an `.srt`) and captions.
 - **Charts from data files.** Drop a `.csv`, `.tsv` or `.json` file onto the Visual Mode canvas, pick a chart and its columns, and the editor writes `LineChart.from_data(...)` for you.
 - **What's New.** When a new DataCut version is released, the editor shows its changelog (the GitHub release notes) the next time you open it; the **What's New** button shows every release.
-- **Built-in documentation** with a quick tour, a guide to every editor feature, interactive examples you can add as a project in one click, and a full **API Reference**.
+- **Built-in documentation** with a quick tour, a guide to every editor feature, interactive examples you can **preview right inside the docs** or add as a project in one click, and a full **API Reference**.
 
 ## Features
 
@@ -71,9 +71,9 @@ The editor runs the full engine in the browser with **Pyodide** and **WebGPU**. 
 | **Physics and reactivity** | Spring physics (`SpringTracker`, `SpringAnimation`, `CameraShake`) and reactive state (`State`, `Computed`, `Effect`, `ReactiveStore`) |
 | **Layouts and DataCut CSS** | Declarative layouts (`HStack`, `VStack`, `ZStack`, `FlexBox`, `Grid`, `Card`) styled with CSS: selectors, `var()`, `calc()`, `@media`, the box model, transforms and filters |
 | **UI motion** | CSS transitions and `@keyframes`, 40 motion presets, FLIP `LayoutTransition`, text animators by character, word or line, UI components, and GPU `ShaderFill` gradients |
-| **Code** | `Code` blocks with per-line access (`get_lines`, `get_line`) and `TransformCode`, which animates a change between two versions: kept lines and the unchanged tokens of edited lines move, everything else fades out or in |
+| **Code** | `Code` blocks with per-line access (`get_lines`, `get_line`), `TransformCode` (highlights on changed tokens, line numbers, focus mode; kept lines and unchanged tokens move, the rest fades), and `CodeSteps` for multi-step walkthroughs |
 | **Media** | Images, SVG, and `VideoMobject`, including `VideoMobject.from_scene(OtherScene)` to embed one scene inside another |
-| **Production** | A navigable timeline (chapters, range export, erasing the future), interactive recording, `SceneTask`, a performance overlay, `PresentationScene`, 2D/3D picking, incremental rendering, quality profiles, GPU video encoding, vertical presets with safe-zone guides, and publishing extras: YouTube chapter timestamps (`<Scene>.chapters.txt`), thumbnails (`self.thumbnail()`, `--thumbnail`) and several aspect ratios in one render (`--variants`) |
+| **Production** | A navigable timeline (chapters, range export, erasing the future), interactive recording, `SceneTask`, a performance overlay, `PresentationScene`, 2D/3D picking, incremental rendering (`--cache_sections`), quality profiles, GPU video encoding, vertical presets with safe-zone guides, and publishing extras: YouTube chapter timestamps (`<Scene>.chapters.txt`), thumbnails (`self.thumbnail()`, `--thumbnail`), several aspect ratios in one render (`--variants`), and one-call vertical export (`export_vertical`, `fit_to_safe_zone`) |
 | **Projects and brand kits** | `datacut new` scaffolds a project (assets, scenes, config, brand kit) from a template; a `brand.yml` sets a channel's colors, fonts, logo and CSS, with `BrandTitleCard`, `BrandIntro`, `BrandOutro` and `self.play_intro()` / `self.play_outro()` |
 
 ## Local installation

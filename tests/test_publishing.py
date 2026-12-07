@@ -234,3 +234,72 @@ def test_css_viewport_follows_the_frame():
     finally:
         set_default_viewport(*DEFAULT_VIEWPORT)
     assert get_default_viewport() is DEFAULT_VIEWPORT
+
+
+# Vertical export (Shorts / Reels / TikTok)
+
+def test_vertical_camera_framing_modes():
+    from datacut.scene.safe_zones import get_safe_zone_bounds, vertical_camera_framing
+
+    crop = vertical_camera_framing(aspect="9:16", safe_zone="youtube_shorts", fit="crop")
+    assert crop["frame_height"] == pytest.approx(8.0)
+    assert crop["frame_width"] == pytest.approx(4.5)
+    assert crop["center_x"] == 0.0 and crop["center_y"] == 0.0
+
+    contain = vertical_camera_framing(aspect="9:16", safe_zone="youtube_shorts", fit="contain")
+    assert contain["frame_width"] == pytest.approx(8.0 * 16.0 / 9.0, rel=1e-4)
+    assert contain["frame_height"] > contain["frame_width"]
+
+    safe = vertical_camera_framing(aspect="9:16", safe_zone="youtube_shorts", fit="safe_zone")
+    bounds = get_safe_zone_bounds("youtube_shorts", safe["frame_width"], safe["frame_height"])
+    # Full 16:9 landscape width must fit inside the Shorts safe zone width
+    assert bounds["width"] >= 8.0 * 16.0 / 9.0 - 1e-4
+    assert bounds["height"] >= 8.0 - 1e-4
+    # Shifting the camera by (center_x, center_y) puts world (0, 0) at the safe zone center
+    assert safe["center_x"] == pytest.approx(-bounds["center_x"])
+    assert safe["center_y"] == pytest.approx(-bounds["center_y"])
+
+    with pytest.raises(ValueError):
+        vertical_camera_framing(fit="unknown")
+
+
+def test_fit_to_safe_zone_scales_and_centers():
+    from datacut.mobject.geometry import Rectangle
+    from datacut.scene.safe_zones import fit_to_safe_zone, get_safe_zone_bounds
+
+    rect = Rectangle(width=10.0, height=5.0)
+    fit_to_safe_zone(rect, preset="youtube_shorts", frame_width=4.5, frame_height=8.0, margin=0.1)
+    bounds = get_safe_zone_bounds("youtube_shorts", 4.5, 8.0)
+    assert rect.get_width() <= bounds["width"] - 0.2 + 1e-4
+    assert rect.get_height() <= bounds["height"] - 0.2 + 1e-4
+    assert rect.get_center()[0] == pytest.approx(bounds["center_x"], abs=1e-4)
+    assert rect.get_center()[1] == pytest.approx(bounds["center_y"], abs=1e-4)
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
+def test_export_vertical_writes_movie_chapters_and_thumbnail(tmp_path):
+    from datacut import Circle, FadeIn, Scene, export_vertical
+
+    class VerticalDemo(Scene):
+        def construct(self):
+            c = Circle(radius=1.0)
+            self.play(FadeIn(c), run_time=0.25, name="Hook")
+            self.wait(0.25, name="Payoff")
+
+    res = export_vertical(
+        VerticalDemo,
+        platform="youtube_shorts",
+        fit="safe_zone",
+        resolution=(270, 480),
+        fps=10,
+        output_dir=str(tmp_path),
+        chapters=True,
+        thumbnail=True,
+    )
+    assert res.resolution == (270, 480)
+    assert Path(res.movie_path).exists()
+    assert res.chapters_path is not None and Path(res.chapters_path).exists()
+    assert "00:00 Hook" in Path(res.chapters_path).read_text(encoding="utf-8")
+    assert res.thumbnail_path is not None and Path(res.thumbnail_path).exists()
+    with Image.open(res.thumbnail_path) as img:
+        assert img.size == (270, 480)

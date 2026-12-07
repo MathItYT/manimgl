@@ -322,3 +322,113 @@ class SafeZoneOverlay:
 
         guides.fix_in_frame()
         return (guides,)
+
+
+def vertical_camera_framing(
+    aspect: str = "9:16",
+    safe_zone: str | None = "youtube_shorts",
+    fit: str = "safe_zone",
+    source_aspect: float = 16.0 / 9.0,
+    source_height: float = 8.0,
+) -> dict[str, float]:
+    """
+    Compute camera framing (`frame_width`, `frame_height`, `center_x`, `center_y`, `scale`)
+    for rendering a landscape scene in a vertical aspect ratio such as 9:16.
+
+    - `fit="safe_zone"`: zooms out and shifts the camera so the full landscape region
+      (`source_height * source_aspect` by `source_height`) sits centered inside the platform's
+      safe zone (`youtube_shorts`, `tiktok`, `reels`, ...), avoiding UI chrome.
+    - `fit="contain"`: zooms out so the full landscape width fits inside the vertical frame.
+    - `fit="crop"`: standard center crop (keeps `frame_height == source_height`).
+    """
+    if fit not in ("safe_zone", "contain", "crop"):
+        raise ValueError(f"fit must be 'safe_zone', 'contain', or 'crop', not {fit!r}")
+
+    rw, rh = parse_aspect_ratio(aspect)
+    target_aspect = rw / rh
+    base_h = float(source_height)
+    base_w = base_h * target_aspect
+
+    if fit == "crop":
+        return {
+            "frame_width": base_w,
+            "frame_height": base_h,
+            "center_x": 0.0,
+            "center_y": 0.0,
+            "scale": 1.0,
+        }
+
+    src_w = base_h * float(source_aspect)
+    src_h = base_h
+
+    if fit == "contain" or not safe_zone:
+        needed_h = max(src_h, src_w / target_aspect)
+        needed_w = needed_h * target_aspect
+        return {
+            "frame_width": needed_w,
+            "frame_height": needed_h,
+            "center_x": 0.0,
+            "center_y": 0.0,
+            "scale": needed_h / base_h,
+        }
+
+    key = safe_zone.strip().lower()
+    if key not in SAFE_ZONE_PRESETS:
+        raise ValueError(
+            f"Unknown safe zone preset '{safe_zone}'. "
+            f"Choose from: {', '.join(SAFE_ZONE_PRESETS)}"
+        )
+    spec = SAFE_ZONE_PRESETS[key]
+    usable_w = max(0.1, 1.0 - spec.left - spec.right)
+    usable_h = max(0.1, 1.0 - spec.top - spec.bottom)
+
+    needed_w = src_w / usable_w
+    needed_h = max(src_h / usable_h, needed_w / target_aspect)
+    needed_w = needed_h * target_aspect
+
+    # Safe zone center relative to frame center is ((left - right)/2 * w, (bottom - top)/2 * h).
+    # Moving the camera by the opposite offset puts world (0, 0) at the safe zone's center.
+    center_x = -0.5 * (spec.left - spec.right) * needed_w
+    center_y = -0.5 * (spec.bottom - spec.top) * needed_h
+    return {
+        "frame_width": needed_w,
+        "frame_height": needed_h,
+        "center_x": center_x,
+        "center_y": center_y,
+        "scale": needed_h / base_h,
+    }
+
+
+def fit_to_safe_zone(
+    mobject,
+    preset: str = "youtube_shorts",
+    frame_width: float | None = None,
+    frame_height: float | None = None,
+    margin: float = 0.05,
+):
+    """
+    Scale `mobject` down (if wider or taller than the safe area) and move it so it sits
+    centered inside `preset`'s safe zone. Never scales a mobject up. Returns `mobject`.
+    """
+    if frame_width is None or frame_height is None:
+        from datacut.constants import FRAME_WIDTH, FRAME_HEIGHT
+        frame_width = float(FRAME_WIDTH if frame_width is None else frame_width)
+        frame_height = float(FRAME_HEIGHT if frame_height is None else frame_height)
+
+    bounds = get_safe_zone_bounds(preset, frame_width, frame_height)
+    pad = max(0.0, float(margin))
+    avail_w = max(1e-3, bounds["width"] - 2.0 * pad)
+    avail_h = max(1e-3, bounds["height"] - 2.0 * pad)
+
+    w = float(mobject.get_width())
+    h = float(mobject.get_height())
+    factor = 1.0
+    if w > avail_w:
+        factor = min(factor, avail_w / w)
+    if h > avail_h:
+        factor = min(factor, avail_h / h)
+    if factor < 1.0:
+        mobject.scale(factor)
+
+    mobject.move_to(np.array([bounds["center_x"], bounds["center_y"], float(mobject.get_center()[2])]))
+    return mobject
