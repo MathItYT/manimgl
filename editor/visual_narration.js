@@ -92,12 +92,22 @@ export function narrationTrackHtml(model, pxPerSec, laneWidth, selectedStep) {
   const sounds = model?.sounds || [];
   if (!sounds.length) return "";
   const synced = syncedWordKeys(model);
+  // Sounds which play at once each get a row of their own, so their words never overlap
+  const laneEnds = [];
+  const laneOf = sounds.map(s => {
+    const start = s.start_time || 0, end = start + Math.max(s.duration || 2, 90 / pxPerSec);
+    let lane = laneEnds.findIndex(e => e <= start + 1e-6);
+    if (lane < 0) { lane = laneEnds.length; laneEnds.push(end); } else laneEnds[lane] = end;
+    return lane;
+  });
+  const LANE = 38;
   const clips = sounds.map((s, si) => {
     const left = Math.round(s.start_time * pxPerSec);
     const width = Math.max(90, Math.round((s.duration || 2) * pxPerSec));
+    const top = 4 + laneOf[si] * LANE;
     const name = esc(s.var || s.path || "sound");
     if (!s.words || !s.words.length) {
-      return `<div class="vs-voice-clip no-words" style="left:${left}px;width:${width}px" title="${esc(s.path)}">
+      return `<div class="vs-voice-clip no-words" style="left:${left}px;top:${top}px;width:${width}px" title="${esc(s.path)}">
         <span>${name}: ${s.has_transcript ? "no words" : "not transcribed"}</span>
         ${s.has_transcript ? "" : `<button type="button" class="vs-mini primary" data-vn-transcribe="${si}">Transcribe</button>`}
       </div>`;
@@ -108,13 +118,13 @@ export function narrationTrackHtml(model, pxPerSec, laneWidth, selectedStep) {
       const key = `${s.var}:${wi}`;
       return `<span class="vs-word${synced.has(key) ? " synced" : ""}" style="left:${wl}px;width:${ww}px" data-vn-sound="${si}" data-vn-word="${wi}" title="“${esc(w[0].trim())}” ${(s.start_time + w[1]).toFixed(2)}s">${ww > 14 ? esc(w[0].trim()) : ""}</span>`;
     }).join("");
-    return `<div class="vs-voice-clip" style="left:${left}px;width:${width}px" title="${esc(s.path)}"><span class="vs-voice-name">${name}</span>${words}</div>`;
+    return `<div class="vs-voice-clip" style="left:${left}px;top:${top}px;width:${width}px" title="${esc(s.path)}"><span class="vs-voice-name">${name}</span>${words}</div>`;
   }).join("");
   const hint = selectedStep
     ? `Click a word: “${esc(selectedStep.label)}” starts when it is said`
     : "Click a word to go there · select a step first to sync it";
   return `
-    <div class="vs-track-row vs-narration-row" style="height:44px" data-track-id="__narration__">
+    <div class="vs-track-row vs-narration-row" style="height:${6 + laneEnds.length * LANE}px" data-track-id="__narration__">
       <div class="vs-track-head" data-vn-open-panel="1" title="Narration: record, transcribe, subtitles, chapters">
         <span class="vs-eye-pad"></span>
         <span class="vs-track-name">Narration</span>

@@ -3273,6 +3273,8 @@ export function createVisualEditor({
   }
 
   return {
+    /** The moment the timeline's playhead is at, in seconds */
+    playheadTime: () => playheadTime,
     async activate() {
       isActive = true;
       installCanvasDropHandlers();

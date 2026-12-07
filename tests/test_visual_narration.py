@@ -191,3 +191,38 @@ def test_captions_are_background_clips(narration):
     (cap,) = steps_of(model, "caption")
     assert cap["text"] == "¡Hola!" and cap["is_background"]
     assert cap["start_time"] == pytest.approx(5.36) and cap["duration"] == pytest.approx(1.5)
+
+
+
+def _wav(path, seconds):
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(8000)
+        w.writeframes(bytes(int(8000 * seconds) * 2))
+
+
+@pytest.mark.parametrize("playhead", [0.0, 1.0, 3.0, 9.0])
+def test_a_new_sound_starts_at_the_playhead(tmp_path, monkeypatch, playhead):
+    monkeypatch.chdir(tmp_path)
+    _wav(tmp_path / "first.wav", 3.0)
+    _wav(tmp_path / "second.wav", 1.0)
+    src = (
+        "from datacut import *\n\n"
+        "class S(Scene):\n"
+        "    def construct(self):\n"
+        "        voice = self.add_sound(\"first.wav\", voice=True)\n"
+        "        self.wait(1)\n"
+        "        self.wait(4)\n"
+    )
+    res = apply_visual_operation(src, {
+        "op": "add_audio", "method": "self.add_sound", "args": ['"second.wav"'],
+        "kwargs": {"voice": "True"}, "assign_var": "voice", "insert_at_time": playhead,
+    })
+    assert res["ok"], res
+    model = parse_scene_visual_model(res["source"])
+    second = next(s for s in model["sounds"] if s["path"].endswith("second.wav"))
+    assert second["start_time"] == pytest.approx(playhead, abs=0.02)
+    assert second["var"] == "voice_2"
+    # The scene lasts until the sound is over
+    assert model["total_duration"] >= playhead + 1.0 - 0.02

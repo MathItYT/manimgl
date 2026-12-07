@@ -2068,6 +2068,9 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
     t_req: float | None = None
     blocking_dur: float = 0.0
     in_middle_of_blocking: bool = False
+    # The scene's clock where the insertion lands, which may be short of t_req in the middle of
+    # a play or wait
+    insert_clock: float = 0.0
 
     if after_lineno is None and insert_at_time is not None and construct_fn is not None:
         try:
@@ -2095,6 +2098,7 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
                     s1 = float(st.get("end_time") or s0)
                     if s1 <= t_req + 0.02:
                         chosen_line = int(st["end_lineno"])
+                        insert_clock = s1
                     elif s0 < t_req < s1:
                         in_middle_of_blocking = True
                         break
@@ -3539,12 +3543,23 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
         kw_args = dict(op.get("kwargs") or {})
         call_text = _format_call(method, pos_args, kw_args)
         assign_var = str(op.get("assign_var") or "").strip()
+        ensure_end = None
+        if continuous and t_req is not None and t_req > 0.01:
+            # It starts at t_req exactly: where that is inside a play or a wait, or past the end
+            # of the scene, it is put after what comes before and offset by the rest
+            offset = round(t_req - insert_clock, 2)
+            if offset > 0.01 and "time_offset" not in kw_args:
+                kw_args["time_offset"] = repr(offset)
+                call_text = _format_call(method, pos_args, kw_args)
+            if method == "self.add_sound" and pos_args:
+                path = pos_args[0].strip().strip("\"'")
+                ensure_end = t_req + float(_sound_info(path).get("duration") or 0.0)
         if assign_var:
             if not re.fullmatch(r"[A-Za-z_]\w*", assign_var):
                 return {"ok": False, "error": f"Not a variable name: {assign_var!r}"}
             assign_var = _unique_var_name(assign_var, existing_vars)
             call_text = f"{assign_var} = {call_text}"
-        new_lines = commit_insert([call_text])
+        new_lines = commit_insert([call_text], ensure_end_time=ensure_end)
 
     elif kind == "add_chapter":
         title = str(op.get("title") or "").strip()

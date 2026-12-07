@@ -778,7 +778,7 @@ self.caption("A line of your own", duration=2)  # fades in, stays, fades out</co
       <ul>
         <li><strong>Input:</strong> pick the microphone, and turn the browser's own noise suppression, echo cancellation and automatic gain on or off.</li>
         <li><strong>Filters</strong>, heard live with <em>Monitor</em>: a <strong>high-pass</strong> filter (removes rumble and hum), a <strong>noise gate</strong> (silences what is under its threshold, drawn as a line on the level meter; set how fast it closes and by how much), a <strong>compressor</strong> (evens out loud and quiet passages) and a <strong>gain</strong>, then a limiter so nothing clips.</li>
-        <li><strong>After recording:</strong> silence at the start and end is trimmed and the level is normalized to −1 dB (both optional). Listen back, then save it as a WAV in the project, optionally <strong>transcribed</strong> and <strong>added to the scene</strong> as <code>voice = self.add_sound("narration_1.wav", voice=True)</code>.</li>
+        <li><strong>After recording:</strong> silence at the start and end is trimmed and the level is normalized to −1 dB (both optional). Listen back, then save it as a WAV in the project, optionally <strong>transcribed</strong> and <strong>added to the scene</strong> as <code>voice = self.add_sound("narration_1.wav", voice=True)</code>, starting where the timeline's playhead (the red line) is. Where that falls in the middle of a play or a wait, <code>time_offset=</code> makes it start exactly there, and the scene is lengthened to let it finish. <strong>Add to the scene</strong> in a sound's menu in Files does the same.</li>
         <li><code>Space</code> starts and stops recording. Settings are remembered.</li>
       </ul>
 
@@ -802,7 +802,7 @@ self.caption("A line of your own", duration=2)  # fades in, stays, fades out</co
 
       <h2>4. Narration in Visual Mode</h2>
       <ul>
-        <li><strong>Narration track:</strong> above the layers, each word at its time. Words that something waits for are green.</li>
+        <li><strong>Narration track:</strong> above the layers, each word at its time; sounds that play at the same time get a row each. Words that something waits for are green.</li>
         <li><strong>Sync to a word:</strong> select a step (a play, wait…), then click a word: <code>self.wait_until(voice.at("word"))</code> is written before it, so it starts when the word is said. Shift+click selects a phrase. <strong>Choose words…</strong> in the panel picks them from the transcript instead. Clicking a word with nothing selected moves the playhead there.</li>
         <li><strong>Chapters:</strong> pink flags on the ruler. Add one at the playhead, rename or delete them in the panel; they are written as <code>self.mark_chapter("Intro")</code>, and also come from <code>name="..."</code> on a play or wait. Chapters can be exported one by one from the Render Queue.</li>
         <li><strong>Subtitles:</strong> turn on the <code>.srt</code> and the on-screen subtitles, and set their highlight color, position, size, outline, box, how opaque the words not said yet and the words already said are, and how many characters a line holds. <strong>Apply</strong> writes <code>self.enable_subtitles()</code> / <code>self.add_subtitles(...)</code>.</li>

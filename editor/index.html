@@ -9011,9 +9011,11 @@ _editor_mode`;
     async function addSoundToScene(relPath) {
       if (!pyodide) return;
       const source = editor ? editor.getValue() : getSavedSource();
+      // It starts where the timeline's playhead is (the scene's start until one has been placed)
+      const at = Math.max(0, Number(visualEditor?.playheadTime?.()) || 0);
       const op = {
         op: "add_audio", method: "self.add_sound", args: [JSON.stringify(relPath)],
-        kwargs: { voice: "True" }, assign_var: "voice", insert_at_time: 0,
+        kwargs: { voice: "True" }, assign_var: "voice", insert_at_time: at,
         scene_name: selectedSceneName || null,
       };
       const raw = await pyodide.runPythonAsync(
