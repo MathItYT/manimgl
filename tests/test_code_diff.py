@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from datacut.animation.code_diff import TransformCode, diff_code_lines
+from datacut.animation.code_diff import CodeSteps, TransformCode, diff_code_lines
 from datacut.mobject.svg.text_mobject import Code
 from datacut.scene.scene import Scene
 
@@ -125,3 +125,118 @@ def test_identical_programs():
     anim = TransformCode(Code(OLD), Code(OLD))
     assert anim.removed_glyphs == [] and anim.added_lines == []
     assert len(anim.moved_pairs) == 28
+
+
+def test_line_numbers_are_glyphs_of_their_own():
+    code = Code(KEEP_OLD, line_numbers=True)
+    numbers = code.get_line_number_glyphs()
+    assert ["".join(c for c, _ in row) for row in numbers] == ["1", "2", "3"]
+    # The code's glyphs are what they were without numbers
+    assert [len(r) for r in code.get_line_glyphs()] == [len(r) for r in Code(KEEP_OLD).get_line_glyphs()]
+    # Each number sits on its line's row, left of it
+    for row_number, row in zip(numbers, code.get_line_glyphs()):
+        digit = row_number[-1][1]
+        assert digit.get_right()[0] < row[0][1].get_left()[0]
+        assert abs(digit.get_center()[1] - row[0][1].get_center()[1]) < 0.15
+    assert len(code.get_line_numbers()) == 3
+    wide = Code("\n".join(f"x{i} = {i}" for i in range(12)), line_numbers=True, first_line_number=0)
+    assert "".join(c for c, _ in wide.get_line_number_glyphs()[-1]) == "11"
+
+
+def test_line_numbers_stay_in_their_column():
+    anim = TransformCode(Code(KEEP_OLD, line_numbers=True), Code(KEEP_NEW, line_numbers=True))
+    # A line added in the middle pushes the code down, not the column: 1, 2 and 3 stay
+    # where they are and 4 comes in. The code is diffed as without numbers
+    assert len(anim.number_pairs) == 3 and [len(n) for n in anim.added_numbers] == [1]
+    assert anim.removed_numbers == []
+    assert len(anim.moved_pairs) == 6 + 8
+    for s, t in anim.number_pairs:
+        assert np.allclose(s.get_center(), t.get_center(), atol=1e-6)
+    shrink = TransformCode(Code(KEEP_NEW, line_numbers=True), Code(KEEP_OLD, line_numbers=True))
+    assert [len(n) for n in shrink.removed_numbers] == [1] and shrink.added_numbers == []
+
+
+def test_renumbered_lines_fade_their_numbers_in_place():
+    # Lines added on top: the code stays still, so 1 and 2 next to it fade out where they
+    # are and 3 and 4 fade in there; nothing in the column slides
+    anim = TransformCode(Code("a = 1\nb = 2", line_numbers=True), Code("import x\n\na = 1\nb = 2", line_numbers=True))
+    assert anim.number_pairs == []
+    assert len(anim.removed_numbers) == 2 and len(anim.added_numbers) == 4
+    for s, t in anim.moved_pairs:
+        assert np.allclose(s.get_center(), t.get_center(), atol=1e-6)
+
+
+def test_kept_numbers_move_with_their_lines():
+    before = Code("a = 1\nb = 2", line_numbers=True)
+    after = Code("a = 1\nb = 3", line_numbers=True).shift(2 * np.array([1.0, -1.0, 0.0]))
+    anim = TransformCode(before, after, align_to_source=False)
+    assert len(anim.number_pairs) == 2
+    for s, t in anim.number_pairs:
+        # (give or take how the glyphs of 2 and 3 move the box of the program)
+        assert np.allclose(t.get_center() - s.get_center(), [2, -2, 0], atol=0.02)
+
+
+def test_highlight_flashes_bands_and_morphs_nothing():
+    anim = TransformCode(Code("x = 1\nprint(x)"), Code("x = 2\nprint(x)"), highlight=True)
+    # One band behind the 1 that goes, one behind the 2 that comes
+    assert len(anim.highlight_bands) == 2
+    kinds = {type(x).__name__ for x in anim.animations}
+    assert kinds == {"UpdateFromAlphaFunc", "FadeOut", "FadeIn", "Transform"}
+    for s, t in anim.moved_pairs:
+        assert s.has_same_shape_as(t)
+    anim.begin()
+    opacities = []
+    for alpha in np.linspace(0, 1, 21):
+        anim.interpolate(alpha)
+        opacities.append([b.get_fill_opacity() for b in anim.highlight_bands])
+    removed, added = np.array(opacities).T
+    # Each band comes up and goes again: the removal's first, the addition's last
+    assert removed[0] == 0 and removed.max() > 0.2 and removed[-1] == 0
+    assert added[0] == 0 and added.max() > 0.2 and added[-1] < 1e-6
+    assert removed.argmax() < added.argmax()
+
+
+def test_focus_dims_what_did_not_change():
+    before, after = Code(KEEP_OLD), Code(KEEP_NEW)
+    anim = TransformCode(before, after, focus=True)
+    assert anim.changed_lines == [1, 3]
+    rows = after.get_line_glyphs()
+    assert all(g.get_fill_opacity() == pytest.approx(0.3) for _, g in rows[0] + rows[2])
+    assert all(g.get_fill_opacity() == pytest.approx(1.0) for _, g in rows[1] + rows[3])
+    after.unfocus()
+    assert all(g.get_fill_opacity() == pytest.approx(1.0) for g in after.submobjects)
+
+
+@pytest.mark.parametrize("skip", [False, True], ids=["frames", "skipping"])
+def test_code_steps_leave_the_last_version(skip):
+    scene = make_scene(skip)
+    versions = [Code(KEEP_OLD, line_numbers=True), Code(KEEP_NEW, line_numbers=True), Code(OLD, line_numbers=True)]
+    counts = [len(v.submobjects) for v in versions]
+    scene.add(versions[0])
+    steps = TransformCode.chain(*versions, highlight=True, focus=True, step_time=1, pause=0.5)
+    assert isinstance(steps, CodeSteps)
+    assert steps.get_run_time() == pytest.approx(2.5)
+    scene.play(steps)
+    assert versions[-1] in scene.mobjects
+    assert versions[0] not in scene.mobjects and steps.stage not in scene.mobjects
+    # The versions before are put back as they were, and the first shows again
+    assert [len(v.submobjects) for v in versions] == counts
+    assert all(g.get_fill_opacity() == pytest.approx(1.0) for g in versions[0].submobjects)
+
+
+def test_code_steps_go_back_in_time():
+    versions = [Code("a = 1"), Code("a = 1\nb = 2"), Code("a = 1\nb = 2\nc = 3"), Code("a = 1\nc = 3")]
+    steps = CodeSteps(versions, step_time=1, pause=0)
+    steps.begin()
+    first = versions[0].submobjects[0].get_center().copy()
+    # Once its step is over the first version, which the scene draws, is hidden: what it
+    # became is drawn by the steps after
+    for alpha in (0.5, 0.9, 1.0):
+        steps.interpolate(alpha)
+        assert all(g.get_fill_opacity() == 0 for g in versions[0].submobjects)
+    steps.interpolate(0.0)
+    # Back at the start: the first version whole and where it was, the second's new line
+    # not in yet
+    assert versions[0].submobjects[0].get_fill_opacity() == pytest.approx(1.0)
+    assert np.allclose(versions[0].submobjects[0].get_center(), first)
+    assert all(g.get_fill_opacity() == 0 for _, g in versions[1].get_line_glyphs()[1])

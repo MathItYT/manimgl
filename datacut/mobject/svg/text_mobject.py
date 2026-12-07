@@ -30,10 +30,10 @@ from datacut.utils.simple_functions import hash_string
 from datacut.typing import UnsignedFloat
 
 from typing import TYPE_CHECKING
-from datacut.typing import OneOf
+from datacut.typing import OneOf, editor_method
 
 if TYPE_CHECKING:
-    from datacut.typing import Annotated, Example
+    from datacut.typing import Annotated, Example, Opacity, Range, Self
     from datacut.typing import CompilableText, FontName, FontSize
     from typing import Iterable
 
@@ -635,18 +635,26 @@ class Code(MarkupText):
         language: str = "python",
         # Visit https://pygments.org/demo/ to have a preview of more styles.
         code_style: str = "monokai",
+        # A column of line numbers on the left, right aligned, in a color of their own
+        line_numbers: bool = False,
+        line_number_color: ManimColor = "#75715E",
+        first_line_number: Annotated[int, Range(0, 999, 1)] = 1,
         **kwargs
     ):
         # The source as written, kept for what reads it line by line (TransformCode)
         self.code = code
         self.language = language
         self.code_style = code_style
+        self.numbered = line_numbers
+        self.first_line_number = first_line_number
         lexer = pygments.lexers.get_lexer_by_name(language)
         formatter = pygments.formatters.PangoMarkupFormatter(
             style=code_style
         )
         markup = pygments.highlight(code, lexer, formatter)
         markup = re.sub(r"</?tt>", "", markup)
+        if line_numbers:
+            markup = self._numbered_markup(markup, color_to_hex(line_number_color))
         super().__init__(
             markup,
             font=font,
@@ -661,23 +669,89 @@ class Code(MarkupText):
         """The source's lines, as written (a final newline makes no line of its own)"""
         return self.code.rstrip("\n").split("\n") if self.code else []
 
+    def _numbered_markup(self, markup: str, color: str) -> str:
+        # Each line's number goes in front of it, in a span of its own: Pango then lays its
+        # digits first on the line's own row, so they line up with the code whatever the
+        # font does, and a monospaced font keeps the right alignment the padding gives
+        segments = markup.split("\n")
+        n = len(self.get_source_lines())
+        width = len(str(self.first_line_number + max(n - 1, 0)))
+        for k in range(min(n, len(segments))):
+            label = str(self.first_line_number + k).rjust(width)
+            segments[k] = (
+                f'<span fgcolor="{color}" weight="normal" style="normal">{label}</span>  '
+                + segments[k]
+            )
+        return "\n".join(segments)
+
+    def _number_labels(self) -> list[str]:
+        """Per source line, the digits of its number, none when it has no numbers"""
+        n = len(self.get_source_lines())
+        if not getattr(self, "numbered", False):
+            return ["" for _ in range(n)]
+        return [str(self.first_line_number + k) for k in range(n)]
+
+    def _glyph_rows(self) -> list[tuple[list, list]]:
+        # Per source line, the (character, glyph) pairs of its number and of its code
+        numbers = [list(label) for label in self._number_labels()]
+        code_chars = [
+            [ch for ch in line if not ch.isspace()] for line in self.get_source_lines()
+        ]
+        chars = [num + row for num, row in zip(numbers, code_chars)]
+        glyphs = list(self.submobjects)
+        if sum(map(len, chars)) == len(glyphs):
+            # Pango lays one glyph per visible character, in the order they are written
+            rows, i = [], 0
+            for row in chars:
+                rows.append(list(zip(row, glyphs[i:i + len(row)])))
+                i += len(row)
+        else:
+            rows = self._line_glyphs_by_position(chars, glyphs)
+        return [(row[:len(num)], row[len(num):]) for num, row in zip(numbers, rows)]
+
     def get_line_glyphs(self) -> list[list[tuple[str, VMobject]]]:
         """
         Per source line, its (character, glyph) pairs, in reading order. Whitespace draws
-        no glyph, so a blank line is an empty list.
+        no glyph, so a blank line is an empty list. Line numbers are not in it, see
+        get_line_number_glyphs.
         """
-        lines = self.get_source_lines()
-        chars = [[ch for ch in line if not ch.isspace()] for line in lines]
-        glyphs = list(self.submobjects)
-        total = sum(map(len, chars))
-        if total == len(glyphs):
-            # Pango lays one glyph per visible character, in the order they are written
-            out, i = [], 0
-            for row in chars:
-                out.append(list(zip(row, glyphs[i:i + len(row)])))
-                i += len(row)
-            return out
-        return self._line_glyphs_by_position(chars, glyphs)
+        return [code for _, code in self._glyph_rows()]
+
+    def get_line_number_glyphs(self) -> list[list[tuple[str, VMobject]]]:
+        """Per source line, the (digit, glyph) pairs of its number, empty without numbers"""
+        return [number for number, _ in self._glyph_rows()]
+
+    def get_line_numbers(self) -> VGroup:
+        """A VGroup per source line of the glyphs of its number"""
+        from datacut.mobject.types.vectorized_mobject import VGroup
+        return VGroup(*(
+            VGroup(*(g for _, g in row)) for row in self.get_line_number_glyphs()
+        ))
+
+    @editor_method(category="Code")
+    def focus_lines(
+        self,
+        lines: Annotated[list[int], Example("[0, 1]")],
+        dim_opacity: Opacity = 0.3,
+    ) -> Self:
+        """
+        Dims every line but these, counted from 0, and their numbers with them, so the eye
+        goes to what is left. self.play(code.animate.focus_lines([2])) fades the rest
+        down, and unfocus brings it back.
+        """
+        keep = set(lines)
+        for k, (number, code) in enumerate(self._glyph_rows()):
+            opacity = 1.0 if k in keep else dim_opacity
+            for _, glyph in (*number, *code):
+                glyph.set_fill(opacity=opacity)
+        return self
+
+    @editor_method(category="Code")
+    def unfocus(self) -> Self:
+        """Every line back at full opacity, after focus_lines or TransformCode(focus=True)"""
+        for glyph in self.submobjects:
+            glyph.set_fill(opacity=1.0)
+        return self
 
     @staticmethod
     def _line_glyphs_by_position(

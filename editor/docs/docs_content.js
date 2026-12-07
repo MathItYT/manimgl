@@ -1007,6 +1007,16 @@ outro: { title: Thanks for watching }</code></pre>
       <p>By default, removals happen first, then moves, then additions (<code>staged=True</code>); <code>staged=False</code> runs them all at once. <code>shift=0.2</code> makes lines slide sideways as they fade. <code>after</code> is first placed over <code>before</code> (<code>align_to_source=True</code>), so code that does not change does not move. Pass <code>align_to_source=False</code> to keep <code>after</code> where you put it. When the animation ends, <code>after</code> is on screen.</p>
       <p><code>Code</code> also gives access to its lines: <code>code.get_lines()</code> returns one <code>VGroup</code> per source line (empty for a blank line), and <code>code.get_line(i)</code> returns a single line, so you can highlight or animate it:</p>
       <div class="doc-example" data-example-id="example:code-diff"></div>
+      <h2>Highlights, line numbers and focus</h2>
+      <p>All of these are off by default and only ever fade things in or out. Nothing morphs:</p>
+      <ul>
+        <li><strong>Highlight changes:</strong> <code>TransformCode(before, after, highlight=True)</code> flashes a band behind what changes. A red band appears behind the tokens about to be removed, then fades out with them. A green band appears with the new tokens, then fades once they are in. <code>highlight_color=YELLOW</code> uses one color for both, and <code>highlight_opacity</code> sets how strong the bands are.</li>
+        <li><strong>Line numbers:</strong> <code>Code(src, line_numbers=True)</code> draws a right-aligned column of numbers (<code>line_number_color</code>, <code>first_line_number</code>). With <code>TransformCode</code>, a line that keeps its number takes the number with it when it moves. When a line is added or removed in the middle, the code below shifts but the number column stays put, and only the last number fades in or out. When a line gets a new number, for example because lines were added above it, the old number fades out and the new one fades in at the same spot. The column never slides. <code>code.get_line_numbers()</code> returns one <code>VGroup</code> per line.</li>
+        <li><strong>Focus:</strong> <code>focus=True</code> dims every line that did not change (to <code>dim_opacity</code>) during the transition, and <code>after</code> stays dimmed. To undim it, play <code>self.play(after.animate.unfocus())</code>. <code>code.focus_lines([2, 3])</code> dims everything except the given lines (counted from 0) on any <code>Code</code>, and it can be animated too.</li>
+      </ul>
+      <h2>Step-by-step tutorials: <code>CodeSteps</code></h2>
+      <p>To write a program step by step, pass every version to one animation: <code>self.play(CodeSteps(v1, v2, v3, v4))</code>, or <code>TransformCode.chain(v1, v2, v3, v4)</code>. <code>v1</code> must already be on screen. Each step is a <code>TransformCode</code> into the next version and takes <code>step_time</code> seconds, with <code>pause</code> seconds between steps. Options such as <code>highlight</code>, <code>focus</code> and <code>shift</code> apply to every step. When it ends, the last version is on screen.</p>
+      <div class="doc-example" data-example-id="example:code-steps"></div>
     `,
   },
   {
