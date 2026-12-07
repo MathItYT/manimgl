@@ -1504,6 +1504,12 @@ def complete_python_source(source: str, line: int, column: int) -> str:
         seen.add(label)
         items.append({"label": label, "kind": kind, "detail": detail})
 
+    # Keyword arguments of the call the cursor is in, first: `Circle(rad|` offers `radius=`
+    if line_prefix[:i].rstrip().endswith(("(", ",")):
+        for item in _keyword_argument_items(analyzer, env, enclosing_class, source, line, column, prefix_lower):
+            seen.add(item["label"])
+            items.append(item)
+
     # Local & module-scoped variables, functions, classes, explicit imports
     for name, ref in env.items():
         if name.startswith("_"):
@@ -1837,7 +1843,7 @@ def hover_python_source(source: str, line: int, column: int) -> str:
         kind_label = "method" if is_method else "function"
         fn_name = getattr(fn, "__name__", word)
         sig = _format_runtime_signature(fn_name, fn, kind_label, strip_self=is_method, is_class=False)
-        doc = _clean_docstring(inspect.getdoc(fn))
+        doc = _join_docs(_clean_docstring(inspect.getdoc(fn)), _editor_params_markdown(fn, is_method))
     elif isinstance(resolved, RuntimeClassRef):
         cls = resolved.cls
         init_fn = getattr(cls, "__init__", None)
@@ -1845,7 +1851,10 @@ def hover_python_source(source: str, line: int, column: int) -> str:
             sig = _format_runtime_signature(cls.__name__, init_fn, "class", strip_self=True, is_class=True)
         else:
             sig = f"(class) {cls.__name__}"
-        doc = _clean_docstring(inspect.getdoc(cls) or (inspect.getdoc(init_fn) if init_fn is not object.__init__ else None))
+        doc = _join_docs(
+            _clean_docstring(inspect.getdoc(cls) or (inspect.getdoc(init_fn) if init_fn is not object.__init__ else None)),
+            _editor_params_markdown(cls),
+        )
     elif isinstance(resolved, UserFuncRef):
         sig = _format_user_func_signature(resolved.node, analyzer, resolved.enclosing_class)
         doc = _clean_docstring(ast.get_docstring(resolved.node))
@@ -2119,6 +2128,169 @@ def _extract_user_func_params(
     return result, ret_str
 
 
+# ---------------------------------------------------------------------------
+# Editor metadata (datacut.typing's Annotated hints) in hover, signature help and completions
+# ---------------------------------------------------------------------------
+
+_MAX_META_PARAMS = 16
+
+_WIDGET_WORDS = {
+    "color": "color", "font": "font", "angle": "angle", "rate_func": "rate function",
+    "compilable_text": "text, previewed live", "point2": "point", "point3": "point",
+    "file": "file", "scene_class": "scene class",
+}
+
+
+def _is_datacut_object(obj: Any) -> bool:
+    module = getattr(obj, "__module__", "") or ""
+    return module == "datacut" or module.startswith("datacut.")
+
+
+def _format_number(value: Any) -> str:
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def _editor_param_specs(target: Any, strip_self: bool = False) -> list[dict[str, Any]]:
+    """The Visual Editor's specs of a datacut class's or callable's parameters, [] for others"""
+    if not _is_datacut_object(target):
+        return []
+    try:
+        from datacut.utils import editor_signatures
+        if isinstance(target, type):
+            return editor_signatures.param_specs(target)
+        return editor_signatures.callable_param_specs(target, skip_self=strip_self)
+    except Exception:
+        return []
+
+
+def _param_meta_summary(spec: dict[str, Any]) -> str:
+    """What a parameter's annotation tells the editor (`*Label* · range 0–1 · e.g. ...`), or ''"""
+    parts: list[str] = []
+    label = spec.get("label")
+    if label and label != spec.get("name"):
+        parts.append(f"*{label}*")
+    lo, hi, step = spec.get("min"), spec.get("max"), spec.get("step")
+    if lo is not None and hi is not None:
+        text = f"range {_format_number(lo)}–{_format_number(hi)}"
+        if step:
+            text += f" (step {_format_number(step)})"
+        parts.append(text)
+    lower, upper = spec.get("lower"), spec.get("upper")
+    if (lower is not None or upper is not None) and (lower, upper) != (lo, hi):
+        if lower is not None and upper is not None:
+            parts.append(f"limits {_format_number(lower)} to {_format_number(upper)}")
+        elif lower is not None:
+            parts.append(f"{'>' if spec.get('exclusive') else '≥'} {_format_number(lower)}")
+        else:
+            parts.append(f"{'<' if spec.get('exclusive') else '≤'} {_format_number(upper)}")
+    enum = spec.get("enum")
+    if enum:
+        parts.append("one of " + ", ".join(f"`{e}`" for e in enum[:8]))
+    widget = spec.get("widget")
+    if widget in _WIDGET_WORDS:
+        word = _WIDGET_WORDS[widget]
+        accept = (spec.get("options") or {}).get("accept")
+        if widget == "file" and accept:
+            word += f" ({accept})"
+        parts.append(word)
+    example = spec.get("example")
+    if example:
+        parts.append(f"e.g. `{example}`")
+    if spec.get("one_of"):
+        parts.append(f"either/or group “{spec['one_of']}”")
+    return " · ".join(parts)
+
+
+def _param_meta_line(spec: dict[str, Any]) -> str:
+    line = f"- `{spec['name']}`"
+    default = spec.get("default")
+    if default is not None and len(default) <= 32:
+        line += f" = `{default}`"
+    summary = _param_meta_summary(spec)
+    if summary:
+        line += f": {summary}"
+    doc = (spec.get("doc") or "").strip().splitlines()
+    if doc and len(doc[0]) <= 90:
+        line += f" — {doc[0]}"
+    return line
+
+
+def _editor_params_markdown(target: Any, strip_self: bool = False) -> str:
+    """A Markdown list of a datacut object's parameters with their editor metadata, or ''"""
+    specs = [s for s in _editor_param_specs(target, strip_self) if not s.get("hidden")]
+    if not specs:
+        return ""
+    lines = [_param_meta_line(s) for s in specs[:_MAX_META_PARAMS]]
+    if len(specs) > _MAX_META_PARAMS:
+        lines.append(f"- … and {len(specs) - _MAX_META_PARAMS} more")
+    return "**Parameters**\n\n" + "\n".join(lines)
+
+
+def _join_docs(*parts: str) -> str:
+    return "\n\n".join(p for p in parts if p)
+
+
+def _runtime_target(ref: Any) -> tuple[Any, bool] | None:
+    """(class or callable, whether it is a method) of a resolved name, None for others"""
+    if isinstance(ref, RuntimeClassRef):
+        return ref.cls, False
+    if isinstance(ref, RuntimeCallableRef):
+        fn = ref.func
+        return fn, ref.owner_type is not None or inspect.ismethod(fn) or inspect.ismethoddescriptor(fn)
+    return None
+
+
+def _keyword_argument_items(
+    analyzer: "_TypeAnalyzer",
+    env: dict[str, Any],
+    enclosing_class: Any,
+    source: str,
+    line: int,
+    column: int,
+    prefix_lower: str,
+) -> list[dict[str, str]]:
+    """`name=` completions for the call the cursor is in, documented with editor metadata"""
+    call_info = _find_enclosing_call(source, _line_col_to_offset(source, line, column))
+    if call_info is None:
+        return []
+    callee_expr, _arg_index, active_kw = call_info
+    if active_kw is not None:
+        return []
+    try:
+        callee = analyzer.eval_expr(ast.parse(callee_expr, mode="eval").body, env, enclosing_class)
+    except Exception:
+        return []
+    target = _runtime_target(callee)
+    if target is None:
+        return []
+    obj, is_method = target
+    specs = _editor_param_specs(obj, is_method)
+    if not specs:
+        fn = getattr(obj, "__init__", None) if isinstance(obj, type) else obj
+        params, _ = _extract_runtime_params(fn, strip_self=isinstance(obj, type) or is_method, include_return=False)
+        specs = [{"name": name} for name, kind, _label in params if kind in ("pos", "kw_only")]
+    items: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for spec in specs:
+        name = spec.get("name") or ""
+        if not name or name in seen or spec.get("hidden") or spec.get("kind") in ("var_positional", "var_keyword"):
+            continue
+        if prefix_lower and not name.lower().startswith(prefix_lower):
+            continue
+        seen.add(name)
+        detail = spec.get("annotation") or ""
+        if spec.get("default") is not None:
+            detail = f"{detail} = {spec['default']}" if detail else f"= {spec['default']}"
+        item = {"label": f"{name}=", "kind": "Property", "detail": detail, "insertText": f"{name}="}
+        documentation = _join_docs(_param_meta_summary(spec), (spec.get("doc") or "").strip())
+        if documentation:
+            item["documentation"] = documentation
+        items.append(item)
+    return items
+
+
 def _choose_active_parameter(
     params_info: list[tuple[str, str, str]],
     arg_index: int,
@@ -2217,6 +2389,13 @@ def signature_help_python_source(source: str, line: int, column: int) -> str:
     else:
         return "null"
 
+    # Editor metadata of datacut's parameters, those **kwargs passes on included
+    target = _runtime_target(callee)
+    meta_specs: dict[str, dict[str, Any]] = {}
+    if target is not None:
+        for spec in _editor_param_specs(*target):
+            meta_specs.setdefault(spec["name"], spec)
+
     # Build full signature label with exact [start, end] offsets for each parameter
     parts: list[str] = ["("]
     param_ranges: list[dict[str, Any]] = []
@@ -2228,13 +2407,29 @@ def signature_help_python_source(source: str, line: int, column: int) -> str:
         start = cursor
         parts.append(plabel)
         cursor += len(plabel)
-        param_ranges.append({"label": [start, cursor]})
+        param = {"label": [start, cursor]}
+        spec = meta_specs.get(_pname)
+        if spec is not None:
+            summary = _param_meta_summary(spec)
+            if summary:
+                # Monaco's ParameterInformation.documentation, as Markdown
+                param["documentation"] = {"value": summary}
+        param_ranges.append(param)
     parts.append(")")
     if ret_str:
         parts.append(ret_str)
 
     full_label = "".join(parts)
     active_param = _choose_active_parameter(params_info, arg_index, active_kw)
+
+    # A keyword that only **kwargs takes: its own metadata, above the docstring
+    if active_kw and active_kw in meta_specs and not any(p[0] == active_kw for p in params_info):
+        spec = meta_specs[active_kw]
+        summary = _param_meta_summary(spec)
+        line = f"`{active_kw}`" + (f" = `{spec['default']}`" if spec.get("default") is not None else "")
+        if spec.get("annotation"):
+            line += f" ({spec['annotation']})"
+        doc = _join_docs(line + (f": {summary}" if summary else ""), doc)
 
     return json.dumps({
         "label": full_label,

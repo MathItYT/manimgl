@@ -294,6 +294,64 @@ move_obj(Circle(), 1.5, 2.0)
         s2, e2 = res2["parameters"][2]["label"]
         self.assertEqual(res2["label"][s2:e2], "dy: float = 0.0")
 
+    # Editor metadata from datacut.typing (Annotated[..., Example, Range, Label])
+
+    def test_hover_on_datacut_class_lists_editor_metadata(self):
+        source = 'from datacut import *\nt = Text("hi")\n'
+        res = json.loads(hover_python_source(source, line=2, column=6))
+        self.assertIn("**Parameters**", res["doc"])
+        # Example("...") on `text`, Range of FontSize on `font_size`
+        self.assertIn('e.g. `"Hello DataCut"`', res["doc"])
+        self.assertIn("`font_size` = `48`: range 6–144 (step 1)", res["doc"])
+
+    def test_hover_keeps_class_docstring_before_parameters(self):
+        source = "from datacut import *\nc = Circle()\n"
+        res = json.loads(hover_python_source(source, line=2, column=6))
+        self.assertIn("Creates a circle.", res["doc"])
+        self.assertLess(res["doc"].index("Creates a circle."), res["doc"].index("**Parameters**"))
+
+    def test_hover_shows_label_metadata(self):
+        from datacut.utils.browser_completions import _param_meta_summary
+        summary = _param_meta_summary({
+            "name": "radius", "label": "Radius", "min": 0, "max": 120, "step": 1,
+            "lower": None, "upper": None, "widget": "float", "example": None,
+        })
+        self.assertEqual(summary, "*Radius* · range 0–120 (step 1)")
+
+    def test_hover_on_user_class_has_no_editor_parameters(self):
+        source = "from datacut import *\n\nclass Thing:\n    \"\"\"Mine.\"\"\"\n\nThing()\n"
+        res = json.loads(hover_python_source(source, line=6, column=2))
+        self.assertEqual(res["doc"], "Mine.")
+
+    def test_signature_help_parameters_carry_editor_metadata(self):
+        source = 'from datacut import *\nText("hi", '
+        res = json.loads(signature_help_python_source(source, line=2, column=12))
+        text_param = res["parameters"][0]
+        self.assertIn('e.g. `"Hello DataCut"`', text_param["documentation"]["value"])
+
+    def test_signature_help_kwargs_keyword_shows_its_metadata(self):
+        # fill_opacity is not in Circle.__init__'s own signature, it reaches VMobject via **kwargs
+        source = "from datacut import *\nCircle(fill_opacity="
+        res = json.loads(signature_help_python_source(source, line=2, column=21))
+        self.assertTrue(res["doc"].startswith("`fill_opacity` = `0.0`"))
+        self.assertIn("range 0–1 (step 0.01)", res["doc"])
+
+    def test_keyword_argument_completions_inside_a_datacut_call(self):
+        source = "from datacut import *\nCircle(rad"
+        result = _complete(source)
+        item = next(i for i in result["items"] if i["label"] == "radius=")
+        self.assertEqual(item["kind"], "Property")
+        self.assertEqual(item["insertText"], "radius=")
+        self.assertIn("range", item["documentation"])
+        # Keyword arguments come before other names
+        self.assertEqual(result["items"][0]["label"], "radius=")
+
+    def test_keyword_argument_completions_need_an_argument_position(self):
+        result = _complete("from datacut import *\nx = rad")
+        self.assertNotIn("radius=", _labels(result))
+        result = _complete("from datacut import *\nCircle(radius=1, color=RE")
+        self.assertNotIn("radius=", _labels(result))
+
 
 if __name__ == "__main__":
     unittest.main()

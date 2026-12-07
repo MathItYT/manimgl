@@ -4706,6 +4706,9 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
                 label: item.label,
                 kind: CompletionItemKind[item.kind] ?? CompletionItemKind.Variable,
                 detail: item.detail || "",
+                // Keyword arguments (`radius=`): their editor metadata, listed before other names
+                ...(item.documentation ? { documentation: { value: item.documentation } } : {}),
+                ...(item.insertText ? { insertText: item.insertText, sortText: "00" + item.label } : {}),
               })),
             };
           }
@@ -4849,7 +4852,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
                 filterText: typeof item.filterText === "string" ? item.filterText : label,
                 insertText: typeof item.insertText === "string" ? item.insertText : label,
                 range,
-                sortText: "0" + label,
+                sortText: typeof item.sortText === "string" ? item.sortText : "0" + label,
               });
             }
             return { suggestions, incomplete: false };
