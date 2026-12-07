@@ -63,7 +63,7 @@ The editor runs the full engine in the browser with **Pyodide** and **WebGPU**. 
 | **Typography** | Native **Typst** (`Typst`, `TypstText`), LaTeX, Pango text (`Text`, `MarkupText`), a fast SVG parser and path caching |
 | **3D** | `Mesh3D`, `PBRMaterial`, lights, shadow maps, environment maps, and direct loading of `.glb/.gltf/.obj/.ply/.stl` (`load_model`) |
 | **Cinematography** | `look_at`, `follow`/`stop_following`, `CameraPath`, `KeyframePath`, `DepthOfField`, `Haze`, `RotationalBlur` |
-| **Audio** | `Sound` (synthesis and DSP), `SoundClip`, an SFX library (`register_sfx`/`add_sfx`), live mixing, transcription with `faster-whisper` (`Transcript`, `wait_for_word`) and `Subtitles` |
+| **Audio** | `Sound` (synthesis and DSP), `SoundClip`, an SFX library (`register_sfx`/`add_sfx`), live mixing, transcription with `faster-whisper` (`Transcript`, `wait_for_word`), `Subtitles` drawn in the video, and `.srt` / WebVTT `.vtt` subtitle files beside the movie (`self.enable_subtitles(format=("srt", "vtt"))`) |
 | **Physics and reactivity** | Spring physics (`SpringTracker`, `SpringAnimation`, `CameraShake`) and reactive state (`State`, `Computed`, `Effect`, `ReactiveStore`) |
 | **Layouts and DataCut CSS** | Declarative layouts (`HStack`, `VStack`, `ZStack`, `FlexBox`, `Grid`, `Card`) styled with CSS: selectors, `var()`, `calc()`, `@media`, the box model, transforms and filters |
 | **UI motion** | CSS transitions and `@keyframes`, 40 motion presets, FLIP `LayoutTransition`, text animators by character, word or line, UI components, and GPU `ShaderFill` gradients |

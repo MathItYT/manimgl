@@ -687,6 +687,7 @@ marks = VGroup(Checkmark(height=0.6), Exmark(height=0.6)).arrange(RIGHT)</code><
         <li><strong>SFX library:</strong> register effects by name with <code>register_sfx("pop", sound)</code> or whole folders with <code>add_sfx_directory("sfx")</code>, and trigger them with <code>self.add_sfx("pop", time_offset=0, gain=0)</code>.</li>
         <li><code>SoundClip</code> represents clips on the timeline with support for transcription and per-word sync (<code>wait_for_word</code>).</li>
         <li><code>Transcript</code> + <code>wait_for_word("word")</code> (with <code>faster-whisper</code>) and <code>Subtitles</code> sync animations and subtitles word by word with your narration.</li>
+        <li><code>self.enable_subtitles()</code> writes subtitle files of every <code>voice=True</code> sound beside the exported movie: an <code>.srt</code> by default, a WebVTT <code>.vtt</code> (for an HTML <code>&lt;track&gt;</code>) with <code>format="vtt"</code>, or both with <code>format=("srt", "vtt")</code>; <code>max_chars</code>, <code>max_duration</code> and <code>max_gap</code> group the words into cues. <code>Transcript.to_srt()</code> / <code>to_vtt()</code> give the same text.</li>
       </ul>
       <div class="doc-example" data-example-id="example:audio-sfx"></div>
 

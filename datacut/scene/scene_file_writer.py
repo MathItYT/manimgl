@@ -248,6 +248,8 @@ class SceneFileWriter(object):
         self.master_audio = None
         # How subtitles are grouped, None for none to be written, see Scene.enable_subtitles
         self.subtitle_options: dict | None = None
+        # Which files they are written as, "srt" and/or "vtt"
+        self.subtitle_formats: tuple[str, ...] = ("srt",)
 
         self.init_output_directories()
         self.init_audio()
@@ -767,18 +769,23 @@ class SceneFileWriter(object):
         return sorted((a, min(b, end), text) for a, b, text in cues if a < end)
 
     def write_subtitles(self) -> None:
-        """Writes the subtitles beside the movie, as an .srt of the same name"""
+        """
+        Writes the subtitles beside the movie, as an .srt and/or a .vtt of the same name, see
+        subtitle_formats
+        """
         if self.subtitle_options is None:
             return
-        from datacut.scene.transcript import cues_to_srt
+        from datacut.scene.transcript import SUBTITLE_FORMATS
         cues = self.get_subtitle_cues()
         if not cues:
             log.warning("Subtitles were asked for, but nothing marked voice=True says anything")
             return
-        path = os.path.splitext(self.get_movie_file_path())[0] + ".srt"
-        with open(path, "w", encoding="utf-8") as file:
-            file.write(cues_to_srt(cues))
-        self.print_file_ready_message(path)
+        stem = os.path.splitext(self.get_movie_file_path())[0]
+        for name in getattr(self, "subtitle_formats", ("srt",)):
+            path = f"{stem}.{name}"
+            with open(path, "w", encoding="utf-8") as file:
+                file.write(SUBTITLE_FORMATS[name](cues))
+            self.print_file_ready_message(path)
 
     def apply_master_audio(self) -> None:
         """
@@ -1011,7 +1018,8 @@ class SceneFileWriter(object):
 
     def save_thumbnail(self, image: Image, name: str | None = None,
                        resolution: tuple[int, int] | str | None = None) -> str:
-        """image covering esolution, saved as <scene>_thumbnail[_name].png beside the movie"""
+        """image covering 
+esolution, saved as <scene>_thumbnail[_name].png beside the movie"""
         from datacut.scene.publishing import cover_resize, parse_resolution, thumbnail_file_suffix
         resolution = parse_resolution(resolution or self.thumbnail_resolution)
         root = self.get_output_file_rootname()
