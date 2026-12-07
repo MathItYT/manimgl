@@ -837,3 +837,32 @@ def test_charts_redrawn_with_new_data_go_back_as_they_were():
     scene.play(line.animate.update_data({"Jan": 9, "Feb": 1}, title="Changed"), run_time=0.5)
     scene.wait(0.2)
     _assert_every_frame_as_it_was(scene, frames)
+
+
+def test_charts_over_time_go_back_as_they_were():
+    # A race's numbers and period, a line's tip and a chart following a tracker are remade
+    # as they change: going back must show them as they were, and coming back to now too
+    from datacut.mobject.charts import BarChart, BarChartRace, DrawChart, GrowLineChart, LineChart
+    from datacut.mobject.value_tracker import ValueTracker
+    scene = make_scene()
+    frames = record_frames(scene)
+    data = {
+        2000: {"A": 3, "B": 5, "C": 2, "D": 1},
+        2010: {"A": 8, "B": 6, "C": 7, "D": 2},
+        2020: {"A": 4, "B": 9, "C": 12, "D": 10},
+    }
+    race = BarChartRace(data, max_bars=3)
+    scene.play(DrawChart(race), run_time=0.5)
+    scene.play(race.race(time_per_period=0.6))
+    line = LineChart([1, 4, 2, 6]).shift(DOWN)
+    scene.play(GrowLineChart(line, run_time=1))
+    year = ValueTracker(2000)
+    bars = BarChart({"A": 1}, show_values=True).shift(UP)
+    bars.follow(year, {2000: {"A": 2, "B": 4}, 2010: {"A": 6, "B": 1}})
+    scene.add(bars)
+    scene.play(year.animate.set_value(2010), rate_func=linear, run_time=0.6)
+    scene.wait(0.2)
+    now = (race.get_progress(), race.shown_values, bars.get_data())
+    _assert_every_frame_as_it_was(scene, frames)
+    scene.timeline.go_live()
+    assert (race.get_progress(), race.shown_values, bars.get_data()) == now

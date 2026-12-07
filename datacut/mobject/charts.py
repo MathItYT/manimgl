@@ -12,7 +12,11 @@ naming the columns to plot (`y` a list for several series):
 
 Axes are scaled to round numbers by themselves; `number_format` says how values are written
 ("auto", "percent", "currency", "compact", a format spec or a function). A chart given a
-reactive State or Computed as its data redraws itself whenever it changes.
+reactive State or Computed as its data redraws itself whenever it changes; `chart.follow(tracker,
+{2000: data_2000, 2020: data_2020})` makes it follow a ValueTracker, blending the data between.
+
+Data over time: BarChartRace races bars through periods (`self.play(race.race())`), and
+GrowLineChart draws a LineChart from left to right with the value written at its tip.
 
 A chart is built in its own coordinates, its plot area's lower left corner at the origin,
 and then centered; update_data rebuilds it where it now is, at the size it now has.
@@ -31,6 +35,7 @@ from typing import Any, Callable, Optional, Sequence
 
 import numpy as np
 
+from datacut.animation.animation import Animation
 from datacut.animation.composition import AnimationGroup, LaggedStart
 from datacut.animation.creation import ShowCreation
 from datacut.animation.fading import FadeIn
@@ -43,7 +48,9 @@ from datacut.mobject.mobject import override_animate
 from datacut.mobject.svg.text_mobject import Text
 from datacut.mobject.types.vectorized_mobject import VGroup, VMobject, VectorizedPoint
 from datacut.reactive.signals import Computed, Effect, State, untrack
+from datacut.utils.bezier import bezier
 from datacut.utils.color import color_gradient, color_to_rgb, interpolate_color
+from datacut.utils.rate_functions import linear
 from datacut.utils.data_source import (
     DataTable, format_number, load_table, nice_range, nice_ticks, to_number,
 )
@@ -64,7 +71,9 @@ __all__ = [
     "ChartBase", "CartesianChart",
     "BarChart", "LineChart", "AreaChart", "ScatterPlot", "Histogram",
     "PieChart", "DonutChart", "Heatmap", "Table",
+    "BarChartRace", "Race", "GrowLineChart",
     "DrawChart", "ChartTransition",
+    "interpolate_data",
     "DataTable", "load_table", "format_number", "nice_range",
     "DEFAULT_CHART_COLORS",
 ]
@@ -134,8 +143,181 @@ async def _preload_labels(keys) -> None:
         _LABEL_CACHE[(text, font_size, weight)] = mob
 
 
+# Numbers that change every frame (a race's values counting up, the value at a line's tip)
+# are set from one glyph per character, made once: a Text for every value would be too slow,
+# and in the browser could not be made without awaiting Pango. Each glyph is cut from "8"
+# followed by it, which says where it sits on the baseline.
+_GLYPHS: dict[tuple[str, str], tuple[VMobject, float]] = {}
+_NUMBER_CHARS = "0123456789.,-+%$k"
+
+
+def _glyph(char: str, weight: str = NORMAL) -> tuple[VMobject, float] | None:
+    """(the glyph at the base font size, its left edge at x 0 and the baseline at y 0, its advance)"""
+    key = (char, str(weight))
+    if key in _GLYPHS:
+        return _GLYPHS[key]
+    pair = _label("8" + char, _BASE_FONT_SIZE, WHITE, weight)
+    if (("8" + char), float(_BASE_FONT_SIZE), str(weight)) not in _LABEL_CACHE:
+        return None  # A dry run in the browser: noted, to be made before the real build
+    eight = pair.submobjects[0] if pair.submobjects else pair
+    width8 = eight.get_width()
+    baseline = eight.get_bottom()[1]
+    if char == " " or len(pair.submobjects) < 2:
+        glyph, advance = VectorizedPoint(), 0.45 * width8
+    else:
+        glyph = VGroup(*(sm.copy() for sm in pair.submobjects[1:]))
+        glyph.shift([-glyph.get_left()[0], -baseline, 0])
+        if char.isdigit():
+            # Digits all as wide, so a number counting up does not shake
+            glyph.shift([(width8 - glyph.get_width()) / 2, 0, 0])
+            advance = width8 * 1.08
+        else:
+            advance = glyph.get_width() + 0.08 * width8
+    _GLYPHS[key] = (glyph, advance)
+    return _GLYPHS[key]
+
+
+def _number_text(text: str, font_size: float, color: ManimColor = WHITE, weight: str = NORMAL) -> VGroup:
+    """
+    `text` set from cached glyphs: its baseline at y 0 and its left edge at x 0. Fast enough
+    to make every frame, and made in the browser from glyphs loaded once.
+    """
+    out = VGroup()
+    x = 0.0
+    k = float(font_size) / _BASE_FONT_SIZE
+    for char in str(text):
+        g = _glyph(char, weight)
+        if g is None:
+            continue
+        glyph, advance = g
+        if glyph.has_points() or glyph.submobjects:
+            mob = glyph.copy().scale(k, about_point=ORIGIN).shift([x, 0, 0])
+            out.add(mob)
+        x += advance * k
+    if not out.submobjects:
+        out.add(VectorizedPoint())
+    out.set_fill(color, 1).set_stroke(width=0)
+    return out
+
+
+def _anchored_number(text: str, font_size: float, color: ManimColor = WHITE, weight: str = NORMAL) -> list:
+    """The parts of a number written at the origin, the first a point where its baseline starts."""
+    return [VectorizedPoint(ORIGIN), *_number_text(text, font_size, color, weight).submobjects]
+
+
+def _digit_height(font_size: float) -> float:
+    g = _glyph("8")
+    if g is None:
+        return 0.4 * font_size / 48 * 0.7
+    return g[0].get_height() * float(font_size) / _BASE_FONT_SIZE
+
+
+def _collect_number_glyphs(number_format: Any, samples: Sequence[float] = ()) -> None:
+    """In a dry run, notes the glyphs any number of this format may need."""
+    if _COLLECTING.get() is None:
+        return
+    chars = set(_NUMBER_CHARS) | {" "}
+    for v in (0, -1234567.891, 0.5, *samples):
+        try:
+            chars |= set(format_number(v, number_format))
+        except Exception:
+            pass
+    for c in sorted(chars):
+        _glyph(c)
+
+
 def _is_reactive(data: Any) -> bool:
     return isinstance(data, (State, Computed))
+
+
+# ---------------------------------------------------------------------------
+# Data between two moments
+# ---------------------------------------------------------------------------
+
+def interpolate_data(a: Any, b: Any, alpha: float) -> Any:
+    """
+    Data part way from `a` to `b`: numbers blended, text taken from the nearer end. Works on
+    numbers, dicts (keys missing from one side count as 0), lists, and tables (lists of dicts,
+    dicts of lists, DataFrames) of the same rows.
+    """
+    alpha = float(alpha)
+    if hasattr(a, "columns") or hasattr(b, "columns"):
+        a = load_table(a).rows if hasattr(a, "columns") else a
+        b = load_table(b).rows if hasattr(b, "columns") else b
+    na, nb = _plain_number(a), _plain_number(b)
+    if na is not None or nb is not None:
+        if na is not None and nb is not None:
+            return na + (nb - na) * alpha
+        if a is None or b is None:
+            return (na or 0.0) + ((nb or 0.0) - (na or 0.0)) * alpha
+        return a if alpha < 0.5 else b
+    if isinstance(a, dict) and isinstance(b, dict):
+        keys = list(dict.fromkeys([*a.keys(), *b.keys()]))
+        out = {}
+        for k in keys:
+            va, vb = a.get(k), b.get(k)
+            if va is None and _plain_number(vb) is not None:
+                va = 0.0
+            if vb is None and _plain_number(va) is not None:
+                vb = 0.0
+            out[k] = interpolate_data(va, vb, alpha)
+        return out
+    if (
+        isinstance(a, (list, tuple)) and isinstance(b, (list, tuple))
+        or hasattr(a, "tolist") and hasattr(b, "tolist")
+    ):
+        la = list(a.tolist() if hasattr(a, "tolist") else a)
+        lb = list(b.tolist() if hasattr(b, "tolist") else b)
+        n = max(len(la), len(lb))
+        return [
+            interpolate_data(la[i] if i < len(la) else None, lb[i] if i < len(lb) else None, alpha)
+            for i in range(n)
+        ]
+    return a if alpha < 0.5 else b
+
+
+def _plain_number(v: Any) -> float | None:
+    if isinstance(v, bool) or v is None or isinstance(v, str):
+        return None
+    if isinstance(v, (int, float, np.integer, np.floating)):
+        f = float(v)
+        return f if math.isfinite(f) else None
+    return None
+
+
+def _data_from_value(data: Any) -> Callable[[Any], Any] | None:
+    """What makes data from a followed value: `data` itself if a function, or a blend of keyframes."""
+    if data is None:
+        return None
+    if callable(data):
+        return data
+    if isinstance(data, dict):
+        keys = list(data.keys())
+        if not keys or not all(_plain_number(k) is not None for k in keys):
+            raise TypeError("follow's data dict must have numbers as keys (years, say)")
+        frames = sorted(((float(k), data[k]) for k in keys), key=lambda kv: kv[0])
+    elif isinstance(data, (list, tuple)):
+        if not data:
+            raise ValueError("follow's data list is empty")
+        frames = [(float(i), d) for i, d in enumerate(data)]
+    else:
+        raise TypeError(f"follow cannot make data from a {type(data).__name__}")
+
+    positions = [p for p, _ in frames]
+
+    def at(value: Any) -> Any:
+        v = float(np.real(value)) if np.ndim(value) == 0 else float(np.real(np.ravel(value)[0]))
+        if v <= positions[0]:
+            return frames[0][1]
+        if v >= positions[-1]:
+            return frames[-1][1]
+        i = int(np.searchsorted(positions, v, side="right")) - 1
+        (p0, d0), (p1, d1) = frames[i], frames[i + 1]
+        if math.isclose(v, p0):
+            return d0
+        return interpolate_data(d0, d1, (v - p0) / (p1 - p0))
+
+    return at
 
 
 def _is_flat_numbers(data: Any) -> bool:
@@ -307,6 +489,73 @@ class ChartBase(VGroup, metaclass=ABCMeta):
             self._data_effect.dispose()
             self._data_effect = None
 
+    # -- following a value ----------------------------------------------------
+
+    @editor_method(category="Data", animatable=False)
+    def follow(
+        self,
+        source: Annotated[Any, Widget("code"), Example("ValueTracker(0)")],
+        data: Annotated[Any, Widget("code")] = None,
+    ) -> Self:
+        """
+        Redraws the chart whenever `source` changes: a ValueTracker (checked every frame), a
+        State or Computed, or a function of no arguments reading States. `data` makes the
+        chart's data from the source's value: a function of it, a dict of value -> data
+        (years, say) or a list of data, between whose entries the numbers are blended, so
+        animating a tracker from 2000 to 2020 moves the chart smoothly through the years.
+        Without `data`, the value itself is the chart's data.
+
+            year = ValueTracker(2000)
+            chart.follow(year, {2000: {"A": 3, "B": 5}, 2020: {"A": 8, "B": 4}})
+            self.play(year.animate.set_value(2020), run_time=4)
+        """
+        self.unfollow()
+        to_data = _data_from_value(data)
+        if hasattr(source, "get_value") and hasattr(source, "add_updater"):
+            tracker = source
+
+            def follow_tracker(chart: ChartBase) -> None:
+                value = tracker.get_value()
+                last = getattr(chart, "followed_value", None)
+                # Kept as a public attribute, which the timeline puts back with the chart
+                if last is not None and np.shape(last) == np.shape(value) and np.array_equal(last, value):
+                    return
+                chart.followed_value = value.copy() if isinstance(value, np.ndarray) else float(np.real(value))
+                with untrack():
+                    chart._show_followed(to_data(value) if to_data else value, to_data is None)
+
+            self.followed_value = float("nan")
+            self._follow_updater = follow_tracker
+            self.add_updater(follow_tracker)
+            follow_tracker(self)
+            return self
+        if _is_reactive(source) or callable(source):
+            def sync() -> None:
+                value = source.get() if _is_reactive(source) else source()
+                with untrack():
+                    self._show_followed(to_data(value) if to_data else value, to_data is None)
+
+            self._data_source = source
+            self._data_effect = Effect(sync, name=f"{type(self).__name__}.follow")
+            return self
+        raise TypeError(
+            f"{type(self).__name__}.follow takes a ValueTracker, a State or Computed, or a "
+            f"function, not a {type(source).__name__}"
+        )
+
+    def unfollow(self) -> Self:
+        """Stops following what follow, or a State given as data, made the chart follow."""
+        updater = getattr(self, "_follow_updater", None)
+        if updater is not None:
+            self.remove_updater(updater)
+            self._follow_updater = None
+        self.dispose()
+        return self
+
+    def _show_followed(self, value: Any, raw: bool) -> None:
+        """What following does with each new value: here, takes it as the chart's data."""
+        self.update_data(value)
+
     # -- building -----------------------------------------------------------
 
     @abstractmethod
@@ -345,6 +594,19 @@ class ChartBase(VGroup, metaclass=ABCMeta):
 
     def _creation_animations(self) -> list:
         return [FadeIn(self)]
+
+    def _placement(self) -> tuple[np.ndarray, float]:
+        """Where the chart's own origin is now, and how much it is scaled."""
+        anchors = getattr(self, "anchor_points", None)
+        if anchors is None or self._local_ref is None or not any(sm is anchors for sm in self.submobjects):
+            return np.zeros(3), 1.0
+        p0 = anchors[0].get_center()
+        ref_len = float(np.linalg.norm(self._local_ref))
+        scale = float(np.linalg.norm(anchors[1].get_center() - p0)) / ref_len if ref_len > 0 else 1.0
+        return p0, scale
+
+    def _scale(self) -> float:
+        return self._placement()[1]
 
     # -- construction from data, and in the browser ---------------------------
 
@@ -900,6 +1162,8 @@ class LineChart(CartesianChart):
 
     def _build(self):
         W, H, xpos, x_ticks, series, ys, start, end, ticks = self._layout()
+        # In the browser, the glyphs GrowLineChart writes the value at a line's tip with
+        _collect_number_glyphs(self.number_format, [v for vals in ys for v in vals if v is not None][:50])
 
         def v2l(v: float) -> float:
             return (float(np.clip(v, start, end)) - start) / (end - start) * H
@@ -1740,6 +2004,428 @@ class Table(ChartBase):
 
 
 # ---------------------------------------------------------------------------
+# Data over time: a bar chart race
+# ---------------------------------------------------------------------------
+
+def _race_frames(raw: Any, time: Any, category: Any, value: Any) -> tuple[list, list[str], np.ndarray]:
+    """(periods, categories, values[period, category]) of long or wide data over time."""
+    if raw is None:
+        return [], [], np.zeros((0, 0))
+    if isinstance(raw, dict) and raw and all(isinstance(v, dict) for v in raw.values()):
+        # {period: {category: value}}
+        periods = list(raw.keys())
+        cats = list(dict.fromkeys(_category_text(c) for v in raw.values() for c in v))
+        cells = {(p, _category_text(c)): to_number(x) for p, v in raw.items() for c, x in v.items()}
+    else:
+        table = load_table(raw)
+        if not table.columns:
+            return [], [], np.zeros((0, 0))
+        tcol = time if time is not None else table.columns[0]
+        if tcol not in table.columns:
+            raise ValueError(f"No time column {tcol!r} in {table.columns!r}")
+        others = [c for c in table.columns if c != tcol]
+        numeric = set(table.numeric_columns())
+        long = category is not None or value is not None or not all(c in numeric for c in others)
+        periods = list(dict.fromkeys(table.column(tcol)))
+        cells: dict = {}
+        if long:
+            ccol = category if category is not None else next((c for c in others if c not in numeric), None)
+            vcol = value if value is not None else next(
+                (c for c in others if c in numeric and c != ccol), None)
+            if ccol is None or vcol is None:
+                raise ValueError(
+                    f"Cannot tell the category and value columns of {table.columns!r}: "
+                    "give category= and value="
+                )
+            for col in (ccol, vcol):
+                if col not in table.columns:
+                    raise ValueError(f"No column {col!r} in {table.columns!r}")
+            cats = list(dict.fromkeys(_category_text(c) for c in table.column(ccol)))
+            for row in table.rows:
+                key = (row.get(tcol), _category_text(row.get(ccol)))
+                v = to_number(row.get(vcol))
+                if v is not None:
+                    cells[key] = (cells.get(key) or 0.0) + v
+        else:
+            cats = [str(c) for c in others]
+            for row in table.rows:
+                for c in others:
+                    v = to_number(row.get(c))
+                    if v is not None:
+                        cells[(row.get(tcol), str(c))] = v
+    if periods and all(_plain_number(to_number(p)) is not None and not isinstance(p, str) for p in periods):
+        periods = sorted(periods, key=lambda p: float(to_number(p)))
+    values = np.full((len(periods), len(cats)), np.nan)
+    for i, p in enumerate(periods):
+        for j, c in enumerate(cats):
+            v = cells.get((p, c))
+            if v is not None:
+                values[i, j] = float(v)
+    # A value missing at some period holds the one before it, or 0 before the first
+    for j in range(len(cats)):
+        last = 0.0
+        for i in range(len(periods)):
+            if np.isnan(values[i, j]):
+                values[i, j] = last
+            else:
+                last = values[i, j]
+    return periods, cats, values
+
+
+@init_redirect("BarChartRace.from_data", label="From data")
+@init_redirect("BarChartRace.from_csv", label="From a CSV file", arg_map={"data": "path"})
+class BarChartRace(ChartBase):
+    """
+    Horizontal bars that race through time: each period's values (years, months...), the
+    bars growing, shrinking and changing places as their ranks change, only the top
+    `max_bars` shown, values counting and the period written large in a corner. The data
+    is long (a row per period and category: `time`, `category` and `value` columns) or wide
+    (a row per period, a column per category), or a dict of period -> {category: value}.
+
+        race = BarChartRace.from_csv("population.csv", time="year", category="country",
+                                     value="people", max_bars=8)
+        self.play(DrawChart(race))
+        self.play(race.race(time_per_period=0.5))
+
+    `set_progress(t)` shows any moment, t counting periods from 0 and blending between them;
+    `set_period(2005)` shows the moment of a period's value; `follow(tracker)` follows a
+    ValueTracker holding the period.
+    """
+
+    def __init__(
+        self,
+        data: Annotated[ChartData, Example('{2000: {"A": 3, "B": 5, "C": 2}, 2010: {"A": 8, "B": 6, "C": 7}}')],
+        time: ColumnName = None,
+        category: ColumnName = None,
+        value: ColumnName = None,
+        max_bars: PositiveInt = 8,
+        progress: UnsignedFloat = 0.0,
+        width: Length = 7,
+        height: Length = 4.5,
+        colors: Annotated[Any, Widget("code")] = None,
+        bar_width_ratio: Proportion = 0.8,
+        bar_fill_opacity: Opacity = 0.9,
+        number_format: NumberFormat = "integer",
+        show_values: bool = True,
+        show_period: bool = True,
+        period_font_size: Optional[FontSize] = None,
+        fixed_scale: bool = False,
+        title: Optional[PlainText] = None,
+        font_size: FontSize = 20,
+        axis_color: ManimColor = GREY_B,
+        text_color: ManimColor = WHITE,
+        **kwargs
+    ):
+        options = _options(locals(), "data")
+        super().__init__(**kwargs)
+        self._frames_key = None
+        self._init_chart(data, options)
+
+    @classmethod
+    def from_data(
+        cls,
+        data: Annotated[Any, Widget("code"), Example('[{"year": 2000, "name": "A", "value": 3}, {"year": 2010, "name": "A", "value": 8}]')],
+        time: ColumnName = None,
+        category: ColumnName = None,
+        value: ColumnName = None,
+        **kwargs,
+    ):
+        """A race of `data`: `time`, `category` and `value` name its columns (long data), or
+        `time` alone with a column per category (wide data)."""
+        return cls(data, time=time, category=category, value=value, **kwargs)
+
+    @classmethod
+    def from_csv(
+        cls,
+        path: Annotated[ChartFile, Example('"data.csv"')],
+        time: ColumnName = None,
+        category: ColumnName = None,
+        value: ColumnName = None,
+        **kwargs,
+    ):
+        """A race of a CSV, TSV or JSON file's columns."""
+        return cls.from_data(path, time=time, category=category, value=value, **kwargs)
+
+    @classmethod
+    async def from_data_async(cls, data, time=None, category=None, value=None, **kwargs):
+        chart = cls.create(data, time=time, category=category, value=value, **kwargs)
+        return await chart if inspect.isawaitable(chart) else chart
+
+    @classmethod
+    async def from_csv_async(cls, path, time=None, category=None, value=None, **kwargs):
+        return await cls.from_data_async(path, time=time, category=category, value=value, **kwargs)
+
+    # -- the data, by period -------------------------------------------------
+
+    def _frames(self) -> tuple[list, list[str], np.ndarray, np.ndarray]:
+        """(periods, categories, values, ranks), worked out again only when the data changes."""
+        key = (id(self._raw), self.time, self.category, self.value)
+        if self._frames_key != key:
+            periods, cats, values = _race_frames(self._raw, self.time, self.category, self.value)
+            ranks = np.zeros(values.shape)
+            for i in range(len(periods)):
+                order = sorted(range(len(cats)), key=lambda j: (-values[i, j], j))
+                for r, j in enumerate(order):
+                    ranks[i, j] = r
+            self._frames_cache = (periods, cats, values, ranks)
+            self._frames_key = key
+        return self._frames_cache
+
+    def get_periods(self) -> list:
+        """The periods of the data, in order."""
+        return list(self._frames()[0])
+
+    def get_categories(self) -> list[str]:
+        """Every category of the data, in the order they first appear."""
+        return list(self._frames()[1])
+
+    def get_progress(self) -> float:
+        """The moment shown, in periods from the first (1.5 is half way from the second to the third)."""
+        return float(self.progress)
+
+    def _numeric_periods(self) -> list[float] | None:
+        periods = self._frames()[0]
+        if periods and all(not isinstance(p, str) and to_number(p) is not None for p in periods):
+            return [float(to_number(p)) for p in periods]
+        return None
+
+    def progress_of(self, period: Any) -> float:
+        """The progress at which `period` is shown: its index, blended between numeric periods."""
+        periods = self._frames()[0]
+        nums = self._numeric_periods()
+        if nums is not None and _plain_number(to_number(period)) is not None and not isinstance(period, str):
+            return float(np.interp(float(to_number(period)), nums, np.arange(len(nums))))
+        if period in periods:
+            return float(periods.index(period))
+        texts = [_category_text(p) for p in periods]
+        if str(period) in texts:
+            return float(texts.index(str(period)))
+        raise ValueError(f"No period {period!r} in {periods!r}")
+
+    def get_period(self) -> Any:
+        """The period shown now (the last one passed)."""
+        periods = self._frames()[0]
+        if not periods:
+            return None
+        return periods[int(np.clip(math.floor(self.progress + 1e-9), 0, len(periods) - 1))]
+
+    def values_at(self, progress: float) -> dict[str, float]:
+        """Every category's value at a moment, blended between periods."""
+        vals, _ = self._state_at(progress)
+        return dict(zip(self._frames()[1], (float(v) for v in vals)))
+
+    def _state_at(self, progress: float) -> tuple[np.ndarray, np.ndarray]:
+        """(values, ranks) at a moment, each blended between the periods either side of it."""
+        periods, cats, values, ranks = self._frames()
+        n = len(periods)
+        if n == 0:
+            return np.zeros(len(cats)), np.zeros(len(cats))
+        t = float(np.clip(progress, 0, n - 1))
+        i = min(int(math.floor(t)), n - 1)
+        f = t - i
+        if i + 1 >= n or f < 1e-9:
+            return values[i].copy(), ranks[i].copy()
+        return (
+            values[i] + (values[i + 1] - values[i]) * f,
+            ranks[i] + (ranks[i + 1] - ranks[i]) * f,
+        )
+
+    def _colors(self, cats: list[str]) -> list:
+        given = self.colors
+        if isinstance(given, dict):
+            fallback = _color_list(None, len(cats))
+            named = {str(k): c for k, c in given.items()}
+            return [named.get(c, fallback[i]) for i, c in enumerate(cats)]
+        return _color_list(given, len(cats))
+
+    def _period_text(self, progress: float) -> tuple[str, bool]:
+        """(the period as written, whether it is a number to set from glyphs)"""
+        periods = self._frames()[0]
+        if not periods:
+            return "", True
+        nums = self._numeric_periods()
+        if nums is not None and all(float(x).is_integer() for x in nums):
+            # Whole numbers (years) count through those between them
+            v = float(np.interp(self.progress, np.arange(len(nums)), nums))
+            return str(int(math.floor(v + 1e-6))), True
+        k = int(np.clip(math.floor(self.progress + 0.5), 0, len(periods) - 1))
+        return _category_text(periods[k]), False
+
+    # -- building, and showing a moment ---------------------------------------
+
+    def _build(self):
+        W, H = float(self.width), float(self.height)
+        self._frames_key = None   # Rebuilt: the data may have been changed in place
+        periods, cats, values, _ = self._frames()
+        fs = float(self.font_size)
+        colors = self._colors(cats)
+        collecting = _COLLECTING.get() is not None
+        if collecting:
+            # Everything the race will write, made before in the browser
+            _collect_number_glyphs(self.number_format, [float(v) for v in values.ravel()[:50]])
+            for p in periods:
+                _label(_category_text(p), self._period_size(), self.text_color, BOLD)
+            for c in "0123456789-.":
+                _glyph(c, BOLD)
+
+        axis = Line(_pt(0, 0), _pt(0, H)).set_stroke(self.axis_color, width=2)
+        bars = VGroup()
+        names = VGroup()
+        numbers = VGroup()
+        for j, cat in enumerate(cats):
+            bar = Rectangle(width=1, height=1)
+            bar.set_fill(colors[j], float(self.bar_fill_opacity)).set_stroke(width=0)
+            bars.add(bar)
+            names.add(_label(cat, fs, self.text_color))
+            numbers.add(VGroup(VectorizedPoint()))
+        period = VGroup(VectorizedPoint())
+        title = _label(self.title, fs * 1.4, self.text_color, BOLD) if self.title else VGroup()
+        if self.title:
+            title.move_to(_pt(W / 2, H + 0.25), aligned_edge=DOWN)
+
+        self.axis = axis
+        self.bars = bars
+        self.bar_labels = names
+        self.value_labels = numbers
+        self.period_label = period
+        self.title_label = title
+        self.shown_period = ""
+        self.shown_values = ()
+        self._place_parts(identity=True)
+        # The period first, so the bars go over it
+        return [period, axis, bars, names, numbers, title], (W, H)
+
+    def _period_size(self) -> float:
+        return float(self.period_font_size) if self.period_font_size else 3.2 * float(self.font_size)
+
+    @editor_method(category="Data", animatable=False)
+    def set_progress(self, progress: Annotated[UnsignedFloat, Example("1.5")]) -> Self:
+        """Shows the moment `progress` periods after the first, blended between periods."""
+        self.progress = float(progress)
+        self._place_parts()
+        return self
+
+    @editor_method(category="Data", animatable=False)
+    def set_period(self, period: Annotated[Any, Widget("code"), Example("2005")]) -> Self:
+        """Shows the moment of a period: one of the data's, or a number between two numeric ones."""
+        return self.set_progress(self.progress_of(period))
+
+    def race(
+        self,
+        start: Any = None,
+        end: Any = None,
+        time_per_period: float = 1.0,
+        run_time: Optional[float] = None,
+        **kwargs
+    ) -> "Race":
+        """The race played from period `start` to `end` (the first and last when not given)."""
+        return Race(self, start=start, end=end, time_per_period=time_per_period, run_time=run_time, **kwargs)
+
+    def _show_followed(self, value: Any, raw: bool) -> None:
+        if raw:
+            self.set_period(value)
+        else:
+            self.update_data(value)
+
+    def _place_parts(self, identity: bool = False) -> None:
+        """Puts every bar, name and number where the moment `self.progress` has them."""
+        periods, cats, _, _ = self._frames()
+        if not hasattr(self, "bars") or len(self.bars) != len(cats):
+            return
+        origin, k = (np.zeros(3), 1.0) if identity else self._placement()
+
+        def world(x: float, y: float) -> np.ndarray:
+            return origin + k * _pt(x, y)
+
+        W, H = float(self.width), float(self.height)
+        fs = float(self.font_size)
+        n_slots = max(min(int(self.max_bars), len(cats)), 1)
+        slot = H / n_slots
+        thickness = slot * float(self.bar_width_ratio)
+        vals, ranks = self._state_at(self.progress)
+        if self.fixed_scale:
+            top = float(np.max(self._frames()[2])) if len(cats) else 1.0
+        else:
+            top = float(np.max(vals)) if len(vals) else 1.0
+        top = top if top > 0 else 1.0
+        # Room for the leader's number after its bar
+        length = W * (0.84 if self.show_values else 0.98)
+        digit_h = _digit_height(fs)
+        texts = []
+        for j in range(len(cats)):
+            v = float(vals[j])
+            r = float(ranks[j])
+            # Seen in full within the top max_bars, fading out on the way past the last of them
+            seen = float(np.clip(n_slots - r, 0.0, 1.0))
+            # Those out of the top wait just below the last place, to slide in from there
+            y = H - (min(r, n_slots) + 0.5) * slot
+            x1 = max(v, 0.0) / top * length
+            x1 = max(x1, 1e-4)
+            bar = self.bars[j]
+            corners = [(x1, y + thickness / 2), (0, y + thickness / 2), (0, y - thickness / 2),
+                       (x1, y - thickness / 2), (x1, y + thickness / 2)]
+            bar.set_points_as_corners([world(*c) for c in corners])
+            bar.set_fill(opacity=float(self.bar_fill_opacity) * seen)
+
+            name = self.bar_labels[j]
+            name.move_to(world(-0.15, y), aligned_edge=RIGHT)
+            name.set_opacity(seen)
+
+            text = format_number(v, self.number_format) if self.show_values else ""
+            texts.append(text)
+            number = self.value_labels[j]
+            old = self.shown_values[j] if j < len(self.shown_values) else None
+            if text != old:
+                number.set_submobjects(_anchored_number(text, 0.9 * fs * k, self.text_color))
+            # Its first part marks where its baseline starts
+            target = world(x1 + 0.12, y) - np.array([0.0, k * 0.9 * digit_h / 2, 0.0])
+            number.shift(target - number[0].get_center())
+            number.set_opacity(seen)
+        self.shown_values = tuple(texts)
+
+        if self.show_period and periods:
+            text, numeric = self._period_text(self.progress)
+            if text != self.shown_period:
+                size = self._period_size() * k
+                if numeric:
+                    parts = _anchored_number(text, size, self.text_color, BOLD)
+                else:
+                    parts = [VectorizedPoint(), _label(text, size, self.text_color, BOLD)]
+                    parts[0].move_to(parts[1].get_corner(DOWN + LEFT))
+                self.period_label.set_submobjects(parts)
+                self.shown_period = text
+            # By where its baseline starts, so a number counting does not jiggle
+            label = self.period_label
+            width = label.get_right()[0] - label[0].get_center()[0]
+            label.shift(world(W, 0.06 * H) - np.array([width, 0.0, 0.0]) - label[0].get_center())
+            label.set_opacity(0.55)
+        else:
+            self.period_label.set_submobjects([VectorizedPoint(world(W, 0)), VectorizedPoint(world(W, 0))])
+            self.shown_period = ""
+
+    def _creation_animations(self) -> list:
+        grows = [
+            GrowFromPoint(bar, np.array([self.axis.get_x(), bar.get_y(), 0.0]))
+            for bar in self.bars
+        ]
+        return [
+            AnimationGroup(ShowCreation(self.axis), FadeIn(self.title_label)),
+            _lagged(grows, 0.05),
+            FadeIn(VGroup(self.bar_labels, self.value_labels, self.period_label)),
+        ]
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M4 3V20" fill="none" stroke="#BBBBBB" stroke-width="1.3" stroke-linecap="round"/>'
+        '<rect x="4.6" y="4" width="15" height="3.2" fill="#83C167"/>'
+        '<rect x="4.6" y="9" width="11" height="3.2" fill="#F0AC5F"/>'
+        '<rect x="4.6" y="14" width="6.5" height="3.2" fill="#58C4DD"/>'
+        '<path d="M14 19.5H21" fill="none" stroke="#FFFFFF" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round"/>'
+        '</svg>'
+    )
+
+
+# ---------------------------------------------------------------------------
 # Animations
 # ---------------------------------------------------------------------------
 
@@ -1873,3 +2559,199 @@ class ChartTransition(AnimationGroup):
         '<rect x="15.5" y="10" width="3" height="10" fill="#58C4DD"/>'
         '</svg>'
     )
+
+
+class Race(Animation):
+    """
+    Plays a BarChartRace through its periods: bars growing and changing places, values
+    counting, the period counting in its corner. From `start` to `end` (periods of the
+    data, the first and last when not given), `time_per_period` seconds each unless
+    `run_time` says otherwise. What `race.race(...)` plays.
+    """
+
+    def __init__(
+        self,
+        chart: BarChartRace,
+        start: Annotated[Any, Widget("code")] = None,
+        end: Annotated[Any, Widget("code")] = None,
+        time_per_period: Duration = 1.0,
+        run_time: Optional[Duration] = None,
+        rate_func: Callable[[float], float] = linear,
+        **kwargs
+    ):
+        self.chart = chart
+        periods = chart.get_periods()
+        self.start_progress = chart.progress_of(start) if start is not None else 0.0
+        self.end_progress = chart.progress_of(end) if end is not None else float(max(len(periods) - 1, 0))
+        if run_time is None:
+            run_time = max(abs(self.end_progress - self.start_progress) * float(time_per_period), 1e-3)
+        super().__init__(chart, run_time=run_time, rate_func=rate_func, **kwargs)
+
+    def create_starting_mobject(self):
+        # Every frame is worked out from the data: nothing to blend from
+        return self.mobject
+
+    def interpolate_mobject(self, alpha: float) -> None:
+        a = self.rate_func(self.time_spanned_alpha(alpha))
+        self.chart.set_progress(self.start_progress + (self.end_progress - self.start_progress) * a)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M4 3V21" fill="none" stroke="#BBBBBB" stroke-width="1.3" stroke-linecap="round"/>'
+        '<rect x="4.6" y="5" width="9" height="4" fill="#F0AC5F"/>'
+        '<rect x="4.6" y="14" width="14" height="4" fill="#83C167"/>'
+        '<path d="M19 12.5V5.5M17 7.5L19 5.5L21 7.5" fill="none" stroke="#FFFFFF" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M15.5 10.5V13M14.3 11.8L15.5 13L16.7 11.8" fill="none" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>'
+        '</svg>'
+    )
+
+
+class GrowLineChart(AnimationGroup):
+    """
+    Draws a LineChart (or AreaChart) from left to right, as time goes by: its axes first,
+    then each line traced to the right with a dot at its tip and the value there written
+    beside it, counting. The dots of the points it passes pop in on the way.
+    """
+
+    def __init__(
+        self,
+        chart: LineChart,
+        run_time: Duration = 4.0,
+        draw_frame: bool = True,
+        show_tip: bool = True,
+        show_value: bool = True,
+        keep_tip: bool = True,
+        tip_radius: Length = 0.08,
+        rate_func: Callable[[float], float] = linear,
+        **kwargs
+    ):
+        trace = _TraceLines(chart, show_tip=show_tip, show_value=show_value, keep_tip=keep_tip,
+                            tip_radius=tip_radius, rate_func=rate_func)
+        animations = [trace]
+        if draw_frame:
+            frame = chart._frame_animation()
+            frame.run_time = 0.2
+            trace.run_time = 0.8
+            animations = [frame, trace]
+        else:
+            trace.run_time = 1.0
+        super().__init__(*animations, lag_ratio=1.0, run_time=run_time, group=chart, **kwargs)
+
+    editor_thumbnail = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M3 3V21H21" fill="none" stroke="#BBBBBB" stroke-width="1.3" stroke-linecap="round"/>'
+        '<path d="M5 17L9 12L13 14" fill="none" stroke="#58C4DD" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>'
+        '<path d="M13 14L19 6" fill="none" stroke="#58C4DD" stroke-opacity="0.35" stroke-width="1.4" stroke-dasharray="1.5 1.5" stroke-linecap="round"/>'
+        '<circle cx="13" cy="14" r="1.8" fill="#58C4DD"/>'
+        '<path d="M15.5 11.5H19.5" fill="none" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round"/>'
+        '</svg>'
+    )
+
+
+class _TraceLines(Animation):
+    """The lines of a LineChart drawn up to a moving x, a dot and a number at each tip."""
+
+    def __init__(self, chart: LineChart, show_tip: bool, show_value: bool, keep_tip: bool,
+                 tip_radius: float, rate_func: Callable[[float], float], **kwargs):
+        self.chart = chart
+        self.show_tip = show_tip
+        self.show_value = show_value
+        self.keep_tip = keep_tip
+        self.tip_radius = tip_radius
+        super().__init__(chart, rate_func=rate_func, **kwargs)
+
+    def create_starting_mobject(self):
+        return self.mobject
+
+    def begin(self) -> None:
+        chart = self.chart
+        self.full_lines = [line.copy() for line in chart.lines]
+        self.areas = [area.copy() for area in chart.areas]
+        ends = [(line.get_start()[0], line.get_end()[0]) for line in self.full_lines if line.get_num_curves() > 0]
+        self.x_range = (min(a for a, _ in ends), max(b for _, b in ends)) if ends else (0.0, 1.0)
+        colors = _color_list(chart.colors, len(self.full_lines))
+        k = chart._scale()
+        tips = VGroup()
+        if self.show_tip or self.show_value:
+            for line, color in zip(self.full_lines, colors):
+                dot = Dot(radius=float(self.tip_radius) * k, fill_color=color)
+                if not self.show_tip:
+                    dot.set_opacity(0)
+                number = VGroup(VectorizedPoint())
+                number.shown_text = ""
+                tips.add(VGroup(dot, number))
+        self.tips = tips
+        self.number_color = colors
+        chart.tips = tips
+        chart.add(tips)
+        super().begin()
+
+    def _cut(self, line: VMobject, x: float) -> tuple[float, np.ndarray] | None:
+        """How much of a line, in proportion of its curves, lies left of x, and the point there."""
+        n = line.get_num_curves()
+        if n == 0:
+            return None
+        if x <= line.get_start()[0]:
+            return None
+        for i in range(n):
+            pts = line.get_nth_curve_points(i)
+            if pts[-1][0] >= x - 1e-12 or i == n - 1:
+                lo, hi = 0.0, 1.0
+                for _ in range(30):
+                    mid = (lo + hi) / 2
+                    if bezier(pts)(mid)[0] < x:
+                        lo = mid
+                    else:
+                        hi = mid
+                t = float(np.clip((lo + hi) / 2, 0, 1))
+                return (i + t) / n, bezier(pts)(t)
+        return None
+
+    def interpolate_mobject(self, alpha: float) -> None:
+        chart = self.chart
+        a = self.rate_func(self.time_spanned_alpha(alpha))
+        x0, x1 = self.x_range
+        x = x0 + (x1 - x0) * a
+        origin, k = chart._placement()
+        start, end = chart.value_range
+        H = float(chart.height)
+        fs = float(chart.font_size)
+        for j, (line, full) in enumerate(zip(chart.lines, self.full_lines)):
+            cut = self._cut(full, x) if a > 0 else None
+            if a >= 1:
+                line.set_points(full.get_points())
+                tip_point = full.get_end()
+            elif cut is None:
+                line.pointwise_become_partial(full, 0, 0)
+                tip_point = None
+            else:
+                line.pointwise_become_partial(full, 0, cut[0])
+                tip_point = cut[1]
+            if j < len(chart.dots):
+                for d in chart.dots[j]:
+                    d.set_opacity(1.0 if a > 0 and d.get_center()[0] <= x + 1e-6 else 0.0)
+            if j < len(self.tips):
+                dot, number = self.tips[j]
+                if tip_point is None:
+                    dot.set_opacity(0)
+                    number.set_opacity(0)
+                    continue
+                dot.move_to(tip_point)
+                dot.set_opacity(1.0 if self.show_tip else 0.0)
+                if self.show_value:
+                    y_local = (tip_point[1] - origin[1]) / k if k else 0.0
+                    value = start + y_local / H * (end - start)
+                    text = format_number(value, chart.number_format)
+                    if text != number.shown_text:
+                        number.set_submobjects(_anchored_number(text, 0.9 * fs * k, self.number_color[j]))
+                        number.shown_text = text
+                    target = tip_point + np.array([0.15 * k, -_digit_height(0.9 * fs * k) / 2, 0.0])
+                    number.shift(target - number[0].get_center())
+                    number.set_opacity(1.0)
+        for area, full in zip(chart.areas, self.areas):
+            area.set_fill(opacity=full.get_fill_opacity() * a)
+
+    def finish(self) -> None:
+        super().finish()
+        if not self.keep_tip:
+            self.chart.remove(self.tips)

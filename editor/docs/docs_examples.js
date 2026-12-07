@@ -1461,6 +1461,69 @@ class BarRace(Scene):
       },
     ],
   },
+
+  "example:charts-over-time": {
+    id: "example:charts-over-time",
+    title: "Example: Charts over time (BarChartRace, GrowLineChart, follow)",
+    activeFile: "main.py",
+    files: [
+      {
+        path: "main.py",
+        content: `from datacut import *
+
+# Long data: one row per year and country (a CSV with these columns works the same)
+GDP = {
+    "Chile":     [75, 99, 123, 172, 218, 243, 278, 251, 282, 301],
+    "Peru":      [51, 61, 88, 121, 169, 201, 189, 204, 226, 268],
+    "Colombia":  [100, 98, 146, 206, 287, 380, 293, 311, 323, 344],
+    "Argentina": [284, 98, 199, 332, 424, 552, 594, 520, 385, 631],
+    "Uruguay":   [23, 12, 17, 30, 40, 57, 53, 64, 62, 71],
+    "Ecuador":   [18, 28, 41, 52, 69, 95, 99, 104, 99, 118],
+    "Bolivia":   [8, 8, 9, 13, 19, 30, 34, 38, 37, 45],
+}
+YEARS = [2000 + 2 * i for i in range(10)]
+ROWS = [
+    {"year": y, "country": c, "gdp": values[i]}
+    for c, values in GDP.items() for i, y in enumerate(YEARS)
+]
+
+class ChartsOverTime(Scene):
+    def construct(self):
+        # A bar chart race: bars re-rank, values count, the year counts in the corner
+        race = BarChartRace.from_data(
+            ROWS, time="year", category="country", value="gdp",
+            max_bars=5, title="GDP (US$ billions)", width=7, height=4.2,
+        )
+        self.play(DrawChart(race), name="Race")
+        self.play(race.race(time_per_period=0.6))
+        self.wait(0.5)
+        self.play(FadeOut(race))
+
+        # A line drawn as time goes by, its value written at the tip
+        chile = LineChart.from_data(
+            [r for r in ROWS if r["country"] == "Chile"], x="year", y="gdp",
+            title="Chile", width=6, height=3.6,
+        )
+        self.play(GrowLineChart(chile, run_time=4), name="Line")
+        self.wait(0.5)
+        self.play(FadeOut(chile))
+
+        # Any chart following a tracker: the data blended between the years given
+        year = ValueTracker(2000)
+        bars = BarChart({"Chile": 75}, title="Following a ValueTracker")
+        bars.follow(year, {
+            y: {c: GDP[c][i] for c in ("Chile", "Peru", "Uruguay")}
+            for i, y in enumerate(YEARS)
+        })
+        label = Integer(2000, group_with_commas=False, font_size=36).to_corner(UR)
+        label.add_updater(lambda m: m.set_value(year.get_value()))
+        self.add(bars, label)
+        self.play(year.animate.set_value(2018), run_time=5, rate_func=linear, name="Follow")
+        self.wait(1)
+`,
+      },
+    ],
+  },
   "example:code-diff": {
     id: "example:code-diff",
     title: "Example: Animating a code change",

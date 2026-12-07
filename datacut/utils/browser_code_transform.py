@@ -14,7 +14,7 @@ ASYNC_CREATE_MOBJECTS = {
     'Slider', 'Textbox', 'ControlPanel',
     'Button', 'Badge', 'Toast', 'Avatar',
     'LineChart', 'AreaChart', 'ScatterPlot', 'Histogram', 'PieChart', 'DonutChart',
-    'Heatmap', 'Table',
+    'Heatmap', 'Table', 'BarChartRace',
     'BrandTitleCard', 'BrandIntro', 'BrandOutro',
     'Caption',
 }

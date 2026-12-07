@@ -13,9 +13,10 @@ import pytest
 
 from datacut.constants import RIGHT, UP
 from datacut.mobject.charts import (
-    AreaChart, BarChart, ChartTransition, DonutChart, DrawChart, Heatmap, Histogram,
-    LineChart, PieChart, ScatterPlot, Table,
+    AreaChart, BarChart, BarChartRace, ChartTransition, DonutChart, DrawChart, GrowLineChart,
+    Heatmap, Histogram, LineChart, PieChart, Race, ScatterPlot, Table, interpolate_data,
 )
+from datacut.mobject.value_tracker import ValueTracker
 from datacut.reactive import State
 from datacut.utils.color import color_to_rgb
 from datacut.utils.data_source import format_number, load_table, nice_range, to_number
@@ -311,3 +312,224 @@ def test_update_data_of_another_shape_finds_its_columns_again():
     bars = BarChart.from_data(rows, x="m", y="a")
     bars.update_data([{"m": "Apr", "a": 1}], )          # same columns: kept
     assert bars.x == "m" and bars.y == "a"
+
+
+# ---------------------------------------------------------------------------
+# Data over time: races, lines drawn as time goes by, following a value
+# ---------------------------------------------------------------------------
+
+RACE = {
+    2000: {"A": 3, "B": 5, "C": 2},
+    2010: {"A": 8, "B": 6, "C": 7},
+    2020: {"A": 4, "B": 9, "C": 12},
+}
+
+
+def _order(race):
+    """The categories shown, top to bottom"""
+    cats = race.get_categories()
+    seen = [j for j in range(len(cats)) if race.bars[j].get_fill_opacity() > 0.5]
+    return [cats[j] for j in sorted(seen, key=lambda j: -race.bars[j].get_y())]
+
+
+def test_race_reads_long_wide_and_nested_data(tmp_path):
+    nested = BarChartRace(RACE)
+    long_rows = [{"year": y, "name": c, "v": v} for y, d in RACE.items() for c, v in d.items()]
+    long = BarChartRace.from_data(long_rows[::-1], time="year", category="name", value="v")
+    wide = BarChartRace.from_data([{"year": y, **d} for y, d in RACE.items()], time="year")
+    path = tmp_path / "race.csv"
+    path.write_text("year,name,v\n" + "\n".join(f"{r['year']},{r['name']},{r['v']}" for r in long_rows))
+    from_csv = BarChartRace.from_csv(str(path), time="year", category="name", value="v")
+    for race in (nested, long, wide, from_csv):
+        assert race.get_periods() == [2000, 2010, 2020]     # numbers sorted, whatever the order
+        assert sorted(race.get_categories()) == ["A", "B", "C"]
+        assert race.values_at(1) == {"A": 8, "B": 6, "C": 7}
+    # Columns guessed: time first, the text column the category, the number the value
+    guessed = BarChartRace.from_data(long_rows)
+    assert guessed.values_at(2)["C"] == 12
+    # A category missing from a period keeps its value from the one before
+    gaps = BarChartRace({1: {"A": 4, "B": 1}, 2: {"B": 2}, 3: {"A": 6}})
+    assert gaps.values_at(1) == {"A": 4, "B": 2} and gaps.values_at(2) == {"A": 6, "B": 2}
+
+
+def test_race_blends_values_and_places_between_periods():
+    race = BarChartRace(RACE, max_bars=2)
+    assert race.values_at(0.5) == {"A": 5.5, "B": 5.5, "C": 4.5}
+    race.set_period(2000)
+    assert _order(race) == ["B", "A"]                       # C is third: hidden by max_bars
+    assert race.bars[2].get_fill_opacity() == pytest.approx(0)
+    race.set_period(2020)
+    assert _order(race) == ["C", "B"]
+    assert race.get_period() == 2020
+    race.set_period(2015)
+    assert race.get_progress() == pytest.approx(1.5)
+    assert race.get_period() == 2010
+    # The leader's bar is the longest, the others in proportion
+    race.set_progress(2)
+    lengths = [b.get_width() for b in race.bars]
+    assert lengths[2] > lengths[1] > lengths[0]
+    assert lengths[1] / lengths[2] == pytest.approx(9 / 12, rel=1e-3)
+
+
+def test_race_values_count_and_the_period_counts():
+    race = BarChartRace(RACE, number_format="integer")
+    race.set_progress(0.5)
+    assert race.shown_values == ("6", "6", "4")              # 5.5, 5.5, 4.5 rounded
+    assert race.shown_period == "2005"
+    race.set_progress(2)
+    assert race.shown_values == ("4", "9", "12")
+    assert race.shown_period == "2020"
+    # A number is made of glyphs, after a point marking where it starts
+    assert len(race.value_labels[2].submobjects) == 3
+    text = BarChartRace({"Q1": {"A": 1}, "Q2": {"A": 2}})
+    text.set_progress(1)
+    assert text.shown_period == "Q2"
+
+
+def test_race_keeps_each_categorys_color():
+    race = BarChartRace(RACE, colors={"C": "#FF0000"})
+    before = [b.get_fill_color() for b in race.bars]
+    race.set_progress(2)
+    assert [b.get_fill_color() for b in race.bars] == before
+    assert race.bars[2].get_fill_color().lower() == "#ff0000"
+
+
+def test_race_moves_with_the_chart():
+    race = BarChartRace(RACE)
+    race.set_progress(0)
+    race.scale(0.5).shift(2 * RIGHT + UP)
+    before = race.bars[1].get_center()
+    race.set_progress(2)
+    race.set_progress(0)
+    assert race.bars[1].get_center() == pytest.approx(before, abs=1e-6)
+    assert race.axis.get_height() == pytest.approx(0.5 * race.height, rel=1e-3)
+
+
+def test_race_animation():
+    race = BarChartRace(RACE)
+    anim = race.race(time_per_period=1.5)
+    assert isinstance(anim, Race) and anim.run_time == pytest.approx(3)
+    anim.begin()
+    anim.interpolate(0.5)
+    assert race.get_progress() == pytest.approx(1)
+    anim.finish()
+    assert race.get_progress() == pytest.approx(2)
+    part = Race(race, start=2010, end=2020, run_time=2)
+    assert (part.start_progress, part.end_progress, part.run_time) == (1, 2, 2)
+    _run(DrawChart(race))
+    race.update_data({2000: {"X": 1, "Y": 2}, 2001: {"X": 3, "Y": 1}})
+    assert race.get_categories() == ["X", "Y"] and len(race.bars) == 2
+
+
+def test_grow_line_chart_draws_left_to_right():
+    chart = LineChart([0, 10, 0, 10, 0])
+    full = chart.lines[0].copy()
+    anim = GrowLineChart(chart, run_time=2, draw_frame=False)
+    anim.begin()
+    anim.interpolate(0)
+    assert chart.lines[0].get_end()[0] == pytest.approx(chart.lines[0].get_start()[0])
+    anim.interpolate(0.375)                                   # 1.5 points in: half way down to 0
+    x0, x1 = full.get_start()[0], full.get_end()[0]
+    assert chart.lines[0].get_end()[0] == pytest.approx(x0 + 0.375 * (x1 - x0), abs=1e-4)
+    dot, number = chart.tips[0]
+    assert dot.get_center() == pytest.approx(chart.lines[0].get_end(), abs=1e-6)
+    assert number.shown_text == "5"
+    assert [d.get_fill_opacity() for d in chart.dots[0]] == [1, 1, 0, 0, 0]
+    anim.finish()
+    assert np.allclose(chart.lines[0].get_points(), full.get_points())
+    assert chart.tips[0][1].shown_text == "0"
+    # Its axes drawn first, and the tip gone at the end when asked
+    chart = AreaChart([1, 3, 2])
+    _run(GrowLineChart(chart, keep_tip=False))
+    assert chart.tips not in chart.submobjects
+
+
+def test_interpolate_data():
+    assert interpolate_data({"A": 0, "B": 10}, {"A": 10, "C": 4}, 0.5) == {"A": 5, "B": 5, "C": 2}
+    assert interpolate_data([1, 2], [3, 6], 0.25) == [1.5, 3]
+    rows_a = [{"m": "Jan", "v": 0}, {"m": "Feb", "v": 4}]
+    rows_b = [{"m": "Jan", "v": 10}, {"m": "Feb", "v": 0}]
+    assert interpolate_data(rows_a, rows_b, 0.5) == [{"m": "Jan", "v": 5}, {"m": "Feb", "v": 2}]
+
+
+def test_charts_follow_a_tracker():
+    year = ValueTracker(2000)
+    bars = BarChart({"A": 1})
+    bars.follow(year, {2000: {"A": 2, "B": 4}, 2010: {"A": 6, "B": 0}})
+    assert bars.get_data() == {"A": 2, "B": 4}
+    year.set_value(2005)
+    bars.update(0)
+    assert bars.get_data() == {"A": 4, "B": 2}
+    year.set_value(3000)
+    bars.update(0)
+    assert bars.get_data() == {"A": 6, "B": 0}
+    bars.unfollow()
+    year.set_value(2000)
+    bars.update(0)
+    assert bars.get_data() == {"A": 6, "B": 0}
+    # A function of the value
+    line = LineChart([1, 2])
+    n = ValueTracker(3)
+    line.follow(n, lambda v: list(range(int(v))))
+    assert line.get_data() == [0, 1, 2]
+    # A race follows the period itself
+    race = BarChartRace(RACE)
+    race.follow(year)
+    year.set_value(2015)
+    race.update(0)
+    assert race.get_progress() == pytest.approx(1.5)
+
+
+def test_charts_follow_a_state_through_a_function():
+    month = State(0)
+    chart = BarChart([1])
+    chart.follow(month, [{"A": 0}, {"A": 10}])
+    month.set(0.5)
+    assert chart.get_data() == {"A": 5}
+    chart.follow(month, lambda m: [m, m * 2])
+    month.set(2)
+    assert chart.get_data() == [2, 4]
+    chart.unfollow()
+    month.set(3)
+    assert chart.get_data() == [2, 4]
+    with pytest.raises(TypeError):
+        chart.follow(42)
+    # A race follows a State holding the period
+    period = State(2000)
+    race = BarChartRace(RACE)
+    race.follow(period)
+    period.set(2020)
+    assert race.get_progress() == pytest.approx(2)
+
+
+def test_race_in_the_browser_preloads_its_labels_and_glyphs(monkeypatch):
+    from datacut.mobject import charts
+
+    monkeypatch.setattr(charts, "Text", _NoSyncText)
+    _NoSyncText.made = []
+    charts._LABEL_CACHE.clear()
+    charts._GLYPHS.clear()
+    data = {"Q1": {"Norte": 1500, "Sur": 20}, "Q2": {"Norte": 30, "Sur": 4000}}
+    race = asyncio.run(BarChartRace._create_browser(data, title="Ventas"))
+    assert {"Norte", "Sur", "Ventas", "Q1", "Q2", "80", "81", "8,"} <= set(_NoSyncText.made)
+    # Every frame after is made from what was loaded: _NoSyncText fails if a Text is made
+    for t in np.linspace(0, 1, 7):
+        race.set_progress(t)
+    assert race.shown_values[1] == "4,000"
+    from datacut.utils.browser_code_transform import ASYNC_CREATE_MOBJECTS
+    assert "BarChartRace" in ASYNC_CREATE_MOBJECTS
+
+
+class _NoSyncText:
+    """Text as it is in the browser: made only by awaiting create"""
+
+    def __init__(self, *args, **kwargs):
+        raise AssertionError(f"Text{args} made without awaiting it")
+
+    @staticmethod
+    async def create(text, **kwargs):
+        from datacut.mobject.svg.text_mobject import Text
+        _NoSyncText.made.append(text)
+        return Text(text, **kwargs)
+
+    made: list = []
