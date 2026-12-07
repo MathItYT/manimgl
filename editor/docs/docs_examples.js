@@ -1420,4 +1420,53 @@ class CodeDiff(Scene):
       },
     ],
   },
+  "example:code-steps": {
+    id: "example:code-steps",
+    title: "Example: Writing code step by step",
+    activeFile: "main.py",
+    files: [
+      {
+        path: "main.py",
+        content: `from datacut import *
+
+STEPS = [
+    '''def fib(n):
+    pass
+''',
+    '''def fib(n):
+    if n < 2:
+        return n
+''',
+    '''def fib(n):
+    if n < 2:
+        return n
+    return fib(n - 1) + fib(n - 2)
+''',
+    '''from functools import cache
+
+@cache
+def fib(n):
+    if n < 2:
+        return n
+    return fib(n - 1) + fib(n - 2)
+''',
+]
+
+
+class CodeTutorial(Scene):
+    def construct(self):
+        versions = [Code(src, font_size=30, line_numbers=True) for src in STEPS]
+        self.play(FadeIn(versions[0]), name="Start")
+
+        # Every version in one call, with the changes flashed and the rest dimmed
+        self.play(CodeSteps(*versions, highlight=True, focus=True, step_time=2, pause=0.6), name="Write fib")
+        self.wait()
+
+        # Bring the dimmed lines back
+        self.play(versions[-1].animate.unfocus())
+        self.wait()
+`,
+      },
+    ],
+  },
 };
