@@ -3,7 +3,8 @@ name: Publish to PyPI
 # Publishing a GitHub release tagged vX.Y.Z (matching `version` in setup.cfg) builds DataCut
 # and its Rust core, datacut-native, and uploads both to PyPI. Run it by hand to upload to
 # TestPyPI instead. Files already on the index are skipped, so datacut-native is uploaded
-# again only when its version (native/pyproject.toml) changes.
+# again only when its version (native/pyproject.toml) changes: a version already on the
+# index is skipped, since Rust builds do not come out byte-for-byte the same.
 #
 # Authentication is PyPI's trusted publishing (no tokens or secrets). PyPI wants a different
 # configuration per project, so each one has its own environment. On pypi.org add, with owner
@@ -145,12 +146,28 @@ jobs:
       - name: Set up uv
         uses: astral-sh/setup-uv@v6
 
+      # Rust builds are not byte-for-byte reproducible, so a version already on the index
+      # is never uploaded again: its files there would not match these and the upload
+      # would fail. A release that leaves native/ alone keeps the datacut-native it has.
+      - name: Check whether this datacut-native version is already on the index
+        id: index
+        env:
+          INDEX: ${{ github.event_name == 'release' && 'https://pypi.org' || 'https://test.pypi.org' }}
+        run: |
+          VERSION="$(ls dist/ | head -n 1 | cut -d- -f2)"
+          if curl -sf "$INDEX/pypi/datacut-native/$VERSION/json" > /dev/null; then
+            echo "datacut-native $VERSION is already on $INDEX: not uploaded again"
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Publish to PyPI
-        if: github.event_name == 'release'
+        if: github.event_name == 'release' && steps.index.outputs.published != 'true'
         run: uv publish --trusted-publishing always --check-url https://pypi.org/simple/
 
       - name: Publish to TestPyPI
-        if: github.event_name != 'release'
+        if: github.event_name != 'release' && steps.index.outputs.published != 'true'
         run: >-
           uv publish --trusted-publishing always
           --publish-url https://test.pypi.org/legacy/
