@@ -54,6 +54,7 @@ export const QUICKSTART_STEPS = [
     body: `
       <p>Click the project name in the top bar to switch projects or create a new one.</p>
       <p>All your files, folders and dependencies are saved automatically in the browser (IndexedDB), isolated per project.</p>
+      <p>Start one from a <strong>template</strong> (the button next to <strong>New</strong>), give it a look in the <strong>Brand kit</strong> view, and send it to someone with <strong>Share</strong>: the code travels inside the link itself.</p>
     `,
   },
   {
@@ -65,7 +66,8 @@ export const QUICKSTART_STEPS = [
       <ul>
         <li><strong>Full autocompletion:</strong> supports <code>from ... import *</code> from any library or local module.</li>
         <li><strong>Explicit and inferred typing:</strong> completes attributes and methods whether you annotate types (<code>x: StringMobject</code>) or they are inferred (<code>x = my_function()</code>).</li>
-        <li><strong>Hover and Signature Help:</strong> hover over any symbol to see its signature and docstring, and see the current parameter highlighted as you type calls.</li>
+        <li><strong>Hover and Signature Help:</strong> hover over any symbol to see its signature and docstring, and see the current parameter highlighted as you type calls. DataCut's parameters show their range, example value and label too.</li>
+        <li><strong>Errors at the line:</strong> when a run fails, the line that raised gets a red marker, with a hint for common mistakes.</li>
         <li>Use <strong>Lint</strong> and <strong>Format</strong> in the top bar to check your code and format it with Black.</li>
       </ul>
     `,
@@ -244,12 +246,33 @@ pip install -e .</code></pre>
         <li>Installed packages are not part of the <code>.zip</code>: they are shared by all projects in your browser, so install them again from the <strong>Packages</strong> panel if needed.</li>
       </ul>
 
+      <h3>Sharing by link</h3>
+      <ul>
+        <li><strong>Share</strong> (top bar, or the share button in the <strong>Projects</strong> panel) puts the project's code into a link and copies it to the clipboard. The project's text files (code, CSS, JSON, CSV, under 64&nbsp;KB each) and the selected scene are compressed into the part of the link after <code>#p=</code>. That part never leaves the browser: nothing is uploaded to any server.</li>
+        <li>Images, video, audio, fonts and other binary files are not included; the dialog lists what was left out. Send those separately, or export a <code>.zip</code>.</li>
+        <li>Links over about 8,000 characters get a warning, because some chat apps and sites cut long links.</li>
+        <li><strong>Opening a link:</strong> a banner offers to open the shared project as a <strong>new</strong> project named "… (shared)". Your current project is not changed: it is saved first, with a <em>Before import</em> snapshot in its <strong>History</strong>. <strong>Dismiss</strong> removes the link's project from the address bar without opening it.</li>
+      </ul>
+
+      <h3>New from a template</h3>
+      <p>The template button next to <strong>New</strong> in the <strong>Projects</strong> panel creates a project from the templates of <code>datacut new</code>: <code>basic</code> (a title and a shape), <code>explainer</code> (named chapters), <code>data</code> (a bar chart) and <code>shorts</code> (9:16 with safe zones, which also switches the preview to 9:16). The editor reads the templates from DataCut itself, so they always match the command line. The project gets <code>main.py</code> (the scene), <code>brand.py</code> (the brand kit, see below) and <code>brand.css</code>.</p>
+
+      <h3>Brand kit</h3>
+      <p>The <strong>Brand kit</strong> view (palette icon in the left bar) edits the project's colors (primary, secondary, accent, background, text), heading and body fonts, logo (an image of the project) and the titles of the intro and outro cards, with a live preview. <strong>Apply to project</strong> writes them to <code>brand.py</code> and adds <code>from brand import *</code> to the file that runs, after its imports, if it is missing. When the code runs, <code>brand.py</code> makes the kit the run's brand: <code>self.brand</code>, <code>self.play_intro()</code>, <code>self.play_outro()</code>, <code>BrandTitleCard</code>, <code>BrandIntro</code> and <code>BrandOutro</code> use it, and the background, <code>Text</code>'s font and the default color follow it.</p>
+      <ul>
+        <li><code>brand.py</code> holds one <code>Brand({...})</code> call with a plain dict, the same settings as a desktop <code>brand.yml</code>. You can edit it by hand: the panel reads the dict back. If you change it so that the panel can no longer read it, the panel asks before replacing it.</li>
+        <li>With no <code>brand.py</code>, the panel starts from a <code>brand.yml</code> in the project (from a desktop project you imported), or from the defaults of <code>datacut new</code>.</li>
+        <li>Fonts must be available in the browser: the editor bundles Inter; load others from the <strong>Fonts</strong> view or upload them.</li>
+      </ul>
+
       <h2>2. Smart Assistance in Monaco</h2>
       <ul>
         <li><strong>Dynamic <code>import *</code> autocompletion:</strong> works with any library (DataCut, the stdlib, packages installed with <code>micropip</code> and your own <code>.py</code> files).</li>
         <li><strong>Completion from explicit and inferred types:</strong> if you write <code>x: StringMobject</code> or <code>x = make_formula()</code>, typing <code>x.</code> gives you every method and property of the actual type (including fluent chaining such as <code>Typst("x").set_color(RED).</code> and <code>.animate.</code>).</li>
         <li><strong>Hover and Signature Help:</strong> hover over any symbol to see its signature and docstring, and see the active parameter highlighted as you type arguments.</li>
+        <li><strong>Editor metadata in hover and completions:</strong> for DataCut classes and functions, the hover lists the parameters with what the Visual Editor knows about them: their label, slider range and limits, choices, example value and kind (color, font, file...). Signature help shows the same for the parameter you are typing, including keywords passed on through <code>**kwargs</code> (<code>Circle(fill_opacity=</code>). Inside a call, completions offer the keyword arguments first (<code>Circle(rad</code> → <code>radius=</code>).</li>
         <li><strong>Lint and Format:</strong> check for errors with <code>pyflakes</code> and format your code with <code>Black</code>.</li>
+        <li><strong>Runtime errors point at the line:</strong> when a run raises an error, the line of your code it came from gets a red marker with the message, and the editor goes to that line. The error panel starts with a summary and a <em>file, line</em> button that opens the file at that line, including errors raised in another module of the project (the line of the open file that led there is marked too). Line numbers are those of your code, not of the code transformed for the browser. Common mistakes get a hint: a misspelled name (<em>Did you mean <code>Circle</code>?</em>), a missing chart column (the table's columns), a missing file (the project's files, and the closest name), and a missing module.</li>
       </ul>
 
       <h2>3. Multiple Scenes in One File</h2>
@@ -878,6 +901,12 @@ outro: { title: Thanks for watching }</code></pre>
         <li><code>BrandIntro</code> fades a card in, holds it and fades it out. <code>BrandOutro</code> fades a card in and stays on it.</li>
         <li><code>self.play_intro()</code> / <code>self.play_outro()</code> play those as chapters named <code>Intro</code> / <code>Outro</code> and fade out whatever is on screen (<code>clear=False</code> keeps it).</li>
         <li>Arguments you pass override <code>brand.yml</code>. In the editor, build a brand with <code>Brand({...})</code> and pass it as <code>brand=</code>.</li>
+      </ul>
+
+      <h2>In the browser editor</h2>
+      <ul>
+        <li><strong>Templates:</strong> the template button next to <strong>New</strong> in the <strong>Projects</strong> panel creates a project from the same templates as <code>datacut new</code>.</li>
+        <li><strong>Brand kit:</strong> the <strong>Brand kit</strong> view (palette icon in the left bar) edits colors, fonts, logo and intro/outro titles and writes them to <code>brand.py</code>, a <code>Brand({...})</code> that the scene's file imports with <code>from brand import *</code>. It calls <code>Brand.set_current(BRAND)</code>, so <code>self.brand</code>, <code>self.play_intro()</code> and the brand cards use it with no <code>brand=</code>. See the <strong>Editor Guide</strong>.</li>
       </ul>
     `,
   },

@@ -37,7 +37,10 @@ The editor runs the full engine in the browser with **Pyodide** and **WebGPU**. 
 
 - **Plain Python, transformed for you.** Write ordinary synchronous scene code (`self.play(...)`, `self.wait(...)`). The editor reads the code's AST and turns it into browser-ready code when you press Run. The **Generated Web Code** panel shows the result.
 - **Projects with their own file system.** Each project keeps its files, folders and assets (images, video, audio, fonts, 3D models) in the browser. You can import your own `.py` modules, install packages with `micropip`, and share a project as a `.zip`.
-- **A Monaco code editor** with autocompletion for `import *` from any library, hover docs, signature help and linting.
+- **A Monaco code editor** with autocompletion for `import *` from any library, hover docs, signature help and linting. Hover, signature help and keyword-argument completions show what the Visual Editor knows about each DataCut parameter (label, range, example value).
+- **Errors at the line.** When a run raises, the line of your code it came from gets a marker with the message, with hints for common mistakes (a misspelled name, a missing chart column or asset file).
+- **Share by link.** **Share** puts the project's code into a link (compressed, after `#`, so nothing is uploaded); opening the link offers to open it as a new project.
+- **Templates and brand kit.** Start a project from the `datacut new` templates, and edit its colors, fonts, logo and intro/outro in the **Brand kit** panel, which writes a `brand.py`.
 - **Plain scripts.** A file with no `Scene` runs as an ordinary Python script, and its output appears in the Output panel.
 - **Visual Mode.** A lossless, AST-backed visual editor that edits your code as you work:
   - a drag-and-drop shelf of objects, animations and VFX with thumbnails; you drop an animation or effect onto the object it applies to;
