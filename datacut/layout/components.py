@@ -81,13 +81,13 @@ def _is_browser() -> bool:
 
 def _make_text(text: str, font_size: float, color: str, weight: str = "NORMAL") -> Mobject:
     from datacut.mobject.svg.text_mobject import Text
-    return Text(text, font_size=font_size, weight=weight).set_fill(color, 1.0).set_stroke(width=0)
+    return Text(text, font_size=font_size, weight=weight, _linear_font_size=True).set_fill(color, 1.0).set_stroke(width=0)
 
 
 async def _make_text_async(text: str, font_size: float, color: str, weight: str = "NORMAL") -> Mobject:
     import inspect
     from datacut.mobject.svg.text_mobject import Text
-    mob = Text.create(text, font_size=font_size, weight=weight)
+    mob = Text.create(text, font_size=font_size, weight=weight, _linear_font_size=True)
     if inspect.isawaitable(mob):
         mob = await mob
     return mob.set_fill(color, 1.0).set_stroke(width=0)

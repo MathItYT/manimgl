@@ -5,6 +5,7 @@ import colour
 import importlib
 import inspect
 import os
+import shlex
 import sys
 import yaml
 from pathlib import Path
@@ -20,7 +21,7 @@ if TYPE_CHECKING:
     from typing import Optional
 
 
-def initialize_manim_config() -> Dict:
+def initialize_manim_config(argv: list[str] | None = None) -> Dict:
     """
     Return default configuration for various classes in manim, such as
     Scene, Window, Camera, and SceneFileWriter, as well as configuration
@@ -28,9 +29,11 @@ def initialize_manim_config() -> Dict:
 
     The result is initially on the contents of default_config.yml in the datacut directory,
     which can be further updated by a custom configuration file custom_config.yml.
-    It is further updated based on command line argument.
+    It is further updated based on command line arguments: argv, the arguments after the
+    program name, or the process's own (sys.argv) only when it is the datacut command, see
+    invoked_as_cli. Importing datacut from anything else, pytest or a script, never reads them.
     """
-    args = parse_cli()
+    args = parse_cli(argv)
     global_defaults_file = os.path.join(get_manim_dir(), "datacut", "default_config.yml")
     config = Dict(merge_dicts_recursively(
         load_yaml(global_defaults_file),
@@ -83,7 +86,35 @@ def running_a_subcommand(argv: list[str] | None = None) -> str | None:
     return argv[1]
 
 
-def parse_cli():
+def invoked_as_cli() -> bool:
+    """
+    Whether this process is the datacut command line: the `datacut` console script, or
+    `python -m datacut`. Only then are the process's arguments DataCut's to parse; when
+    datacut is imported by pytest, a script or the browser, they belong to someone else.
+    """
+    if sys.platform == "emscripten":
+        return False
+    argv = getattr(sys, "orig_argv", None) or []
+    for flag, module in zip(argv, argv[1:]):
+        if flag == "-m":
+            return module in ("datacut", "datacut.__main__")
+    if not sys.argv:
+        return False
+    name = os.path.basename(sys.argv[0]).lower()
+    for ending in (".exe", "-script.pyw", "-script.py"):
+        if name.endswith(ending):
+            name = name[:-len(ending)]
+    return name == "datacut"
+
+
+def parse_cli(argv: list[str] | None = None):
+    """
+    The command line arguments: argv (without the program name) when given, otherwise the
+    process's own when it is the datacut command (see invoked_as_cli), otherwise those in
+    the DATACUT_ARGS environment variable, if any, so a script importing datacut can still
+    give it flags (DATACUT_ARGS="-w --hd"), otherwise none, so every default.
+    """
+    global parsed_process_argv
     try:
         parser = argparse.ArgumentParser()
         module_location = parser.add_mutually_exclusive_group()
@@ -213,6 +244,14 @@ def parse_cli():
                  "since the movie was last written, taking the rest from then",
         )
         parser.add_argument(
+            "--cache_sections", "--cache-sections",
+            dest="cache_sections",
+            action="store_true",
+            help="Draw again only from the first chapter, play or wait, whose code or inputs " +
+                 "changed since the movie was last written, joining the ones before from " +
+                 "then; stricter than --incremental, see datacut.scene.section_cache",
+        )
+        parser.add_argument(
             "--chapters",
             action="store_true",
             help="Mark every play and wait as a chapter of the movie, and write each as a " +
@@ -324,11 +363,18 @@ def parse_cli():
             help="Automatically reload Python modules to pick up code changes " +
                  "across different files",
         )
-        if _running_a_tool():
-            # Run as python -m datacut.transcribe, say, whose arguments are not these
+        if argv is not None:
+            args = parser.parse_args(argv)
+        elif _running_a_tool():
+            # Run as `datacut new ...` or python -m datacut.transcribe, whose arguments are
+            # not these
             args = parser.parse_args([])
+        elif not invoked_as_cli():
+            # Imported by pytest, a script or the browser: their arguments are their own
+            args = parser.parse_args(shlex.split(os.environ.get("DATACUT_ARGS", "")))
         else:
             args = parser.parse_args()
+            parsed_process_argv = True
         args.write_file = any([args.write_file, args.open, args.finder])
         return args
     except argparse.ArgumentError as err:
@@ -401,6 +447,8 @@ def update_file_writer_config(config: Dict, args: Namespace):
         incremental=args.incremental,
         time_range=parse_time_range(args.time_range),
     )
+    if args.cache_sections:
+        file_writer_config.cache_sections = True
     if args.no_youtube_chapters:
         file_writer_config.youtube_chapters = False
     if args.thumbnail_resolution:
@@ -574,6 +622,22 @@ def get_output_directory(args: Namespace, config: Dict) -> str:
         out_dir = Path(out_dir, rel_path).with_suffix("")
     return out_dir
 
+
+def reload_manim_config(argv: list[str]) -> Dict:
+    """
+    manim_config made again, in place, from the command line arguments argv (without the
+    program name), for datacut.__main__.main called when importing datacut did not read
+    them. Values other modules took from it on import, the frame's size in
+    datacut.constants among them, stay as they were.
+    """
+    config = initialize_manim_config(argv)
+    manim_config.clear()
+    manim_config.update(config)
+    return manim_config
+
+
+# Whether manim_config was made from the process's own arguments, see parse_cli
+parsed_process_argv: bool = False
 
 # Create global configuration
 manim_config: Dict = initialize_manim_config()

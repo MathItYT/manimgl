@@ -203,6 +203,7 @@ pip install -e .</code></pre>
           <tr><td><code>datacut scene.py MyScene -w --quality youtube</code></td><td>Quality profiles: <code>preview</code>, <code>youtube</code>, <code>master</code>, <code>alpha</code>, <code>lossless</code></td></tr>
           <tr><td><code>datacut scene.py MyScene -w --encoder gpu</code></td><td>Uses the GPU's hardware video encoder (<code>auto</code>, <code>gpu</code>, <code>cpu</code>)</td></tr>
           <tr><td><code>datacut scene.py MyScene -w --incremental</code></td><td>Incremental rendering: reuses unchanged segments</td></tr>
+          <tr><td><code>datacut scene.py MyScene -w --cache_sections</code></td><td>Section cache for long scenes: redraws only from the first chapter (play or wait) whose code or inputs changed and joins the earlier ones from the last render without re-encoding. Stricter than <code>--incremental</code>: nothing after a change is reused, and any edit above the current line of <code>construct</code>, to a global or helper, or to a file in the scene's folder or asset folders redraws everything after it. Pieces live in <code>.sections/&lt;Scene&gt;/</code> beside the movie (delete it to start over); also <code>cache_sections: True</code> under <code>file_writer:</code> in <code>custom_config.yml</code>. Not seen: files read from other folders, the network, or the wall clock read by an updater, so render those scenes whole</td></tr>
           <tr><td><code>datacut scene.py MyScene --autoreload</code></td><td>Automatically reloads the scene when you save changes</td></tr>
           <tr><td><code>datacut scene.py MyScene --presenter_mode</code></td><td>Interactive slide-by-slide presentation mode</td></tr>
           <tr><td><code>datacut scene.py MyScene -t -w</code></td><td>Exports video with a transparent background (alpha channel)</td></tr>
@@ -216,6 +217,7 @@ pip install -e .</code></pre>
           <tr><td><code>datacut scene.py MyScene --brand kits/brand.yml</code></td><td>Uses that brand kit (<code>--brand none</code> for none); by default <code>brand.yml</code> beside <code>custom_config.yml</code></td></tr>
         </tbody>
       </table>
+      <p>Only the <code>datacut</code> command (or <code>python -m datacut</code>) reads these flags. Importing <code>datacut</code> from pytest or your own script never parses that process's arguments, so <code>python -m pytest -x</code> works; to give an imported <code>datacut</code> flags, set the <code>DATACUT_ARGS</code> environment variable, e.g. <code>DATACUT_ARGS="-w --hd" python render.py</code>.</p>
     `,
   },
   {
@@ -488,6 +490,7 @@ marks = VGroup(Checkmark(height=0.6), Exmark(height=0.6)).arrange(RIGHT)</code><
       <ul>
         <li><code>Text("Hello", font="Inter", font_size=48, t2c={"Hello": YELLOW}, t2w={"Hello": BOLD})</code>: supports static fonts from the catalog or <code>.ttf/.otf/.woff2</code> fonts uploaded in <strong>Files</strong>.</li>
         <li><code>font_size</code> is proportional: <code>font_size=24</code> is half as tall as 48 and <code>96</code> twice as tall, as with <code>TypstText</code>. (Earlier versions grew with its square, so text below 48 was too small and text above it too large; scenes written with sizes other than 48 now look the way those sizes promise.) <code>Code</code> defaults to 24.</li>
+        <li><strong>Migration note (0.2.0 &rarr; 0.3.0):</strong> to render a scene written before 0.2.0 at its old text sizes, turn on the legacy sizing: <code>legacy_font_scaling: True</code> under <code>text:</code> in <code>custom_config.yml</code>, or <code>set_legacy_font_scaling(True)</code> at the top of the scene file (in the browser editor too). <code>Text</code>, <code>MarkupText</code> and <code>Code</code> then grow with the square of <code>font_size</code> again (<code>font_size=24</code> a quarter as tall as 48); DataCut's own labels (buttons, badges, subtitles, timeline) keep their look. It logs a deprecation warning and will be removed: the lasting fix is to change the sizes, an old size <code>s</code> being <code>s * s / 48</code> now (24 &rarr; 12, 36 &rarr; 27, 72 &rarr; 108).</li>
         <li><code>MarkupText</code>: allows Pango tags such as <code>&lt;b&gt;</code>, <code>&lt;i&gt;</code>, <code>&lt;u&gt;</code> and <code>&lt;span color='...'&gt;</code>.</li>
       </ul>
       <div class="doc-callout">
@@ -723,6 +726,7 @@ self.play(year.animate.set_value(2020), run_time=4, rate_func=linear)</code></pr
         <li><strong>SFX library:</strong> register effects by name with <code>register_sfx("pop", sound)</code> or whole folders with <code>add_sfx_directory("sfx")</code>, and trigger them with <code>self.add_sfx("pop", time_offset=0, gain=0)</code>.</li>
         <li><code>SoundClip</code> represents clips on the timeline with support for transcription and per-word sync (<code>wait_for_word</code>).</li>
         <li><code>Transcript</code> + <code>wait_for_word("word")</code> (with <code>faster-whisper</code> on the desktop, Whisper on WebGPU in the editor) and <code>Subtitles</code> sync animations and subtitles word by word with your narration. See <a href="#" data-doc-link="narration">Narration, Subtitles and Captions</a>.</li>
+        <li><code>self.enable_subtitles()</code> writes subtitle files of every <code>voice=True</code> sound beside the exported movie: an <code>.srt</code> by default, a WebVTT <code>.vtt</code> (for an HTML <code>&lt;track&gt;</code>) with <code>format="vtt"</code>, or both with <code>format=("srt", "vtt")</code>; <code>max_chars</code>, <code>max_duration</code> and <code>max_gap</code> group the words into cues. <code>Transcript.to_srt()</code> / <code>to_vtt()</code> give the same text.</li>
       </ul>
       <div class="doc-example" data-example-id="example:audio-sfx"></div>
 

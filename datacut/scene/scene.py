@@ -1532,7 +1532,8 @@ class Scene(object):
         if register:
             self._end_chapter()
             self._note_chapter(name or self._wait_label(duration, stop_condition, note), name)
-            self.file_writer.begin_chapter([])
+            # How long it is goes in its fingerprint, a wait otherwise looking like any other
+            self.file_writer.begin_chapter([], extra=("wait", duration, stop_condition))
             self.timeline.record(
                 "wait", name or self._wait_label(duration, stop_condition, note),
                 source=caller_source() if self.timeline.enabled else None,
@@ -1650,7 +1651,8 @@ class Scene(object):
         if register:
             self._end_chapter()
             self._note_chapter(name or self._wait_label(duration, stop_condition, note), name)
-            self.file_writer.begin_chapter([])
+            # How long it is goes in its fingerprint, a wait otherwise looking like any other
+            self.file_writer.begin_chapter([], extra=("wait", duration, stop_condition))
             self.timeline.record(
                 "wait", name or self._wait_label(duration, stop_condition, note),
                 source=caller_source() if self.timeline.enabled else None,
@@ -2055,12 +2057,15 @@ class Scene(object):
         """
         self.transcription_options = dict(options)
 
-    def enable_subtitles(self, **cue_options) -> None:
+    def enable_subtitles(self, format: str | Iterable[str] = "srt", **cue_options) -> None:
         """
         Writes subtitles of what every sound added with voice=True says beside the movie, as an
-        .srt of the same name, see Transcript.cues for `cue_options`: max_chars, max_duration
+        .srt of the same name, a WebVTT .vtt with format="vtt", or both with
+        format=("srt", "vtt"); see Transcript.cues for `cue_options`: max_chars, max_duration
         and max_gap. Each voice is transcribed once and kept, see datacut.scene.transcript.
         """
+        from datacut.scene.transcript import parse_subtitle_formats
+        self.file_writer.subtitle_formats = parse_subtitle_formats(format)
         self.file_writer.subtitle_options = dict(cue_options)
 
     def add_subtitles(self, *clips: SoundClip, **kwargs):

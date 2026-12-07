@@ -67,7 +67,7 @@ The editor runs the full engine in the browser with **Pyodide** and **WebGPU**. 
 | **Typography** | Native **Typst** (`Typst`, `TypstText`), LaTeX, Pango text (`Text`, `MarkupText`), a fast SVG parser and path caching |
 | **3D** | `Mesh3D`, `PBRMaterial`, lights, shadow maps, environment maps, and direct loading of `.glb/.gltf/.obj/.ply/.stl` (`load_model`) |
 | **Cinematography** | `look_at`, `follow`/`stop_following`, `CameraPath`, `KeyframePath`, `DepthOfField`, `Haze`, `RotationalBlur` |
-| **Audio** | `Sound` (synthesis and DSP), `SoundClip`, an SFX library (`register_sfx`/`add_sfx`), live mixing, transcription with `faster-whisper` (`Transcript`, `wait_for_word`, `voice.at("word")`), `Subtitles` that light up the word being said (bold Inter with a soft outline, optional rounded box, dimmed upcoming or spoken words) and `Caption` / `self.caption(...)` for lines of your own |
+| **Audio** | `Sound` (synthesis and DSP), `SoundClip`, an SFX library (`register_sfx`/`add_sfx`), live mixing, transcription with `faster-whisper` (`Transcript`, `wait_for_word`, `voice.at("word")`), `Subtitles` that light up the word being said (bold Inter with a soft outline, optional rounded box, dimmed upcoming or spoken words), `Caption` / `self.caption(...)` for lines of your own, and `.srt` / WebVTT `.vtt` subtitle files beside the movie (`self.enable_subtitles(format=("srt", "vtt"))`) |
 | **Physics and reactivity** | Spring physics (`SpringTracker`, `SpringAnimation`, `CameraShake`) and reactive state (`State`, `Computed`, `Effect`, `ReactiveStore`) |
 | **Layouts and DataCut CSS** | Declarative layouts (`HStack`, `VStack`, `ZStack`, `FlexBox`, `Grid`, `Card`) styled with CSS: selectors, `var()`, `calc()`, `@media`, the box model, transforms and filters |
 | **UI motion** | CSS transitions and `@keyframes`, 40 motion presets, FLIP `LayoutTransition`, text animators by character, word or line, UI components, and GPU `ShaderFill` gradients |
@@ -135,6 +135,7 @@ opens the scene in an interactive WebGPU window. Common flags:
 | `datacut scene.py MyScene -w --quality youtube` | Quality profiles: `preview`, `youtube`, `master`, `alpha`, `lossless` |
 | `datacut scene.py MyScene -w --encoder gpu` | Use the GPU's hardware encoder (`auto`, `gpu`, `cpu`) |
 | `datacut scene.py MyScene -w --incremental` | Re-render only the segments that changed |
+| `datacut scene.py MyScene -w --cache_sections` | Section cache for long scenes: redraw only from the first chapter (play or wait) whose code or inputs changed, joining the earlier ones from the last render; stricter than `--incremental` (nothing after a change is reused; edits above the current line, to globals or helpers, or to files in the scene's and asset folders redraw what follows). Kept in `.sections/<Scene>/` beside the movie; `cache_sections: True` under `file_writer:` in `custom_config.yml` does the same |
 | `datacut scene.py MyScene --autoreload` | Reload the scene when you save |
 | `datacut scene.py MyScene --presenter_mode` | Present the scene slide by slide |
 | `datacut scene.py MyScene -t -w` | Export with a transparent background |
@@ -149,6 +150,19 @@ opens the scene in an interactive WebGPU window. Common flags:
 | `datacut scene.py MyScene -n 3` | Skip ahead to the third animation |
 
 Defaults such as output folders, asset paths, style and video quality live in `datacut/default_config.yml`. To override them, put a `custom_config.yml` in the directory you run DataCut from.
+
+Only the `datacut` command (or `python -m datacut`) reads these flags. Importing `datacut` from pytest or your own script never parses that process's arguments, so `python -m pytest -x` works; to give an imported `datacut` flags, set `DATACUT_ARGS`, e.g. `DATACUT_ARGS="-w --hd" python render.py`.
+
+### Migration note: text sizes (0.2.0 → 0.3.0)
+
+Since 0.2.0, `Text`'s `font_size` is proportional (`font_size=24` is half as tall as 48); before, height grew with its square. To render a scene written before 0.2.0 at its old sizes, put
+
+```yaml
+text:
+  legacy_font_scaling: True
+```
+
+in `custom_config.yml`, or call `set_legacy_font_scaling(True)` at the top of the scene file. `Text`, `MarkupText` and `Code` then size as they did; DataCut's own labels (buttons, badges, subtitles, timeline) keep their look. The switch logs a deprecation warning and will be removed: the lasting fix is to change the sizes, an old size `s` being `s * s / 48` now (24 → 12, 36 → 27, 72 → 108).
 
 ## Repository layout
 

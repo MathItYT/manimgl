@@ -1,10 +1,5 @@
 """CSS engine for UI animations: easings, values, transforms, transitions, keyframes,
 text animators, components and the Visual Editor's CSS operations."""
-import sys
-
-if not any(a in sys.argv for a in ("-w", "--write_file")):
-    sys.argv = [sys.argv[0], "-w"]
-
 import numpy as np
 import pytest
 

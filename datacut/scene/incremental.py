@@ -211,10 +211,15 @@ class Fingerprint(object):
             self.add(recording.to_json())
 
 
-def chapter_key(scene: Scene, animations: list, settings: tuple) -> str:
-    """The fingerprint of a chapter about to be played, see the module's docstring"""
+def chapter_key(scene: Scene, animations: list, settings: tuple, extra=None) -> str:
+    """
+    The fingerprint of a chapter about to be played, see the module's docstring; `extra` is
+    what else its frames depend on, a wait's duration and stop condition say
+    """
     fp = Fingerprint()
     fp.add("v1", settings, round(scene.time, 9), scene.num_plays)
+    if extra is not None:
+        fp.value(extra)
     state = random.getstate()
     fp.add(state[0], state[2])
     fp.array(np.asarray(state[1]))

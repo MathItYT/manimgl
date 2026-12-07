@@ -6,6 +6,8 @@ What is said in a sound, word by word, with when each word is said, worked out b
     self.play(Write(title))
 
     self.enable_subtitles()                              # an .srt beside the movie
+    self.enable_subtitles(format="vtt")                  # a WebVTT .vtt instead, or both:
+    self.enable_subtitles(format=("srt", "vtt"))
 
 A transcript is worked out once for each sound, model and language and kept in manim's cache,
 so that rendering again takes no time and gives the same timings: what the scene waits for does
@@ -226,6 +228,10 @@ class Transcript(object):
         """As a SubRip (.srt) file, see cues for the options"""
         return cues_to_srt(self.cues(**cue_options))
 
+    def to_vtt(self, **cue_options) -> str:
+        """As a WebVTT (.vtt) file, for <track> in a web page, see cues for the options"""
+        return cues_to_vtt(self.cues(**cue_options))
+
     # Kept
 
     def to_json(self) -> dict:
@@ -294,6 +300,50 @@ def cues_to_srt(cues: Iterable[tuple[float, float, str]]) -> str:
         for i, (start, end, text) in enumerate(cues, 1)
     ]
     return "\n".join(blocks)
+
+
+def _vtt_time(t: float) -> str:
+    return _srt_time(t).replace(",", ".")
+
+
+def _vtt_text(text: str) -> str:
+    """A cue's text as WebVTT has it: &, < and > escaped, and no blank line, which ends a cue"""
+    text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return "\n".join(line for line in text.splitlines() if line.strip()) or " "
+
+
+def cues_to_vtt(cues: Iterable[tuple[float, float, str]]) -> str:
+    """Subtitles, (start, end, text), as a WebVTT (.vtt) file"""
+    blocks = [
+        f"{i}\n{_vtt_time(start)} --> {_vtt_time(end)}\n{_vtt_text(text)}\n"
+        for i, (start, end, text) in enumerate(cues, 1)
+    ]
+    return "\n".join(["WEBVTT\n", *blocks])
+
+
+# The subtitle files Scene.enable_subtitles can write, by extension
+SUBTITLE_FORMATS = {"srt": cues_to_srt, "vtt": cues_to_vtt}
+
+
+def parse_subtitle_formats(formats: str | Iterable[str]) -> tuple[str, ...]:
+    """
+    "srt", "vtt", "srt,vtt" or ("srt", "vtt") as a tuple of the formats, each once, in the
+    order given; ValueError for one there is none of
+    """
+    if isinstance(formats, str):
+        formats = formats.split(",")
+    result: list[str] = []
+    for name in formats:
+        name = str(name).strip().lower().lstrip(".")
+        if name not in SUBTITLE_FORMATS:
+            raise ValueError(
+                f"No subtitle format {name!r}: " + ", ".join(repr(f) for f in SUBTITLE_FORMATS)
+            )
+        if name not in result:
+            result.append(name)
+    if not result:
+        raise ValueError("enable_subtitles needs a format: 'srt', 'vtt' or both")
+    return tuple(result)
 
 
 # Working it out

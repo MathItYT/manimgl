@@ -12,7 +12,7 @@ import pytest
 
 from datacut.scene.sound import Sound
 from datacut.scene.sound_clip import SoundClip
-from datacut.scene.transcript import Transcript, Word, cues_to_srt
+from datacut.scene.transcript import Transcript, Word, cues_to_srt, cues_to_vtt, parse_subtitle_formats
 
 
 def make(*spec) -> Transcript:
@@ -93,6 +93,35 @@ def test_srt():
         "1\n00:00:00,000 --> 00:00:01,500\nHola\n\n"
         "2\n00:01:01,250 --> 01:02:03,004\nmundo\n"
     )
+
+
+def test_vtt():
+    vtt = cues_to_vtt([(0.0, 1.5, "Hola"), (61.25, 3723.004, "mundo")])
+    assert vtt == (
+        "WEBVTT\n\n"
+        "1\n00:00:00.000 --> 00:00:01.500\nHola\n\n"
+        "2\n00:01:01.250 --> 01:02:03.004\nmundo\n"
+    )
+    assert SAID.to_vtt().startswith("WEBVTT\n\n1\n00:00:00.000 --> ")
+    assert SAID.to_vtt().count("-->") == SAID.to_srt().count("-->")
+
+
+def test_vtt_escapes_what_webvtt_reads_as_markup():
+    vtt = cues_to_vtt([(0.0, 1.0, "a < b & c > d --> e"), (1.0, 2.0, "one\n\ntwo")])
+    assert "a &lt; b &amp; c &gt; d --&gt; e" in vtt
+    # A blank line would end the cue
+    assert "one\ntwo\n" in vtt
+
+
+def test_subtitle_formats():
+    assert parse_subtitle_formats("srt") == ("srt",)
+    assert parse_subtitle_formats("VTT") == ("vtt",)
+    assert parse_subtitle_formats(("srt", "vtt", "srt")) == ("srt", "vtt")
+    assert parse_subtitle_formats("srt,.vtt") == ("srt", "vtt")
+    with pytest.raises(ValueError):
+        parse_subtitle_formats("ass")
+    with pytest.raises(ValueError):
+        parse_subtitle_formats(())
 
 
 def test_json_round_trip():
@@ -186,6 +215,39 @@ def test_subtitles_from_voices(tmp_path, monkeypatch):
     assert " ".join(c[2] for c in cues) == SAID.text
     fw.output_time = 4.0
     assert all(start < 4.0 and end <= 4.0 for start, end, _ in fw.get_subtitle_cues())
+
+
+@pytest.mark.parametrize("formats, written", [
+    ("srt", {"srt"}), ("vtt", {"vtt"}), (("srt", "vtt"), {"srt", "vtt"}),
+])
+def test_subtitle_files_beside_the_movie(tmp_path, monkeypatch, formats, written):
+    from types import SimpleNamespace
+    from datacut.scene.scene import Scene
+    from datacut.scene.scene_file_writer import SceneFileWriter
+    cues = [(0.0, 1.5, "Hola"), (2.0, 3.0, "mundo")]
+    fw = object.__new__(SceneFileWriter)
+    fw.movie_file_path = str(tmp_path / "Main.mp4")
+    fw.quiet = True
+    monkeypatch.setattr(SceneFileWriter, "get_subtitle_cues", lambda self: cues)
+    # As the scene asks for them
+    Scene.enable_subtitles(SimpleNamespace(file_writer=fw), format=formats, max_chars=30)
+    assert fw.subtitle_options == {"max_chars": 30}
+    fw.write_subtitles()
+    assert {p.suffix[1:] for p in tmp_path.iterdir()} == written
+    if "srt" in written:
+        assert (tmp_path / "Main.srt").read_text(encoding="utf-8") == cues_to_srt(cues)
+    if "vtt" in written:
+        assert (tmp_path / "Main.vtt").read_text(encoding="utf-8") == cues_to_vtt(cues)
+
+
+def test_enable_subtitles_defaults_to_srt_and_refuses_unknown_formats():
+    from types import SimpleNamespace
+    from datacut.scene.scene import Scene
+    scene = SimpleNamespace(file_writer=SimpleNamespace())
+    Scene.enable_subtitles(scene)
+    assert scene.file_writer.subtitle_formats == ("srt",)
+    with pytest.raises(ValueError):
+        Scene.enable_subtitles(scene, format="ass")
 
 
 # Whisper itself

@@ -134,6 +134,10 @@ def chapter_file_name(name: str, limit: int = 60) -> str:
     return (name[:limit].rstrip() or "Chapter")
 
 
+class PieceMismatch(RuntimeError):
+    """A piece taken from before does not match its chapter played again, see check_pieces_taken"""
+
+
 class SceneFileWriter(object):
     def __init__(
         self,
@@ -172,6 +176,9 @@ class SceneFileWriter(object):
         chapters: bool = False,
         # Only chapters which could have changed drawn again, see datacut.scene.incremental
         incremental: bool = False,
+        # Only what follows the first chapter which could have changed drawn again, the rest
+        # taken from before, see datacut.scene.section_cache
+        cache_sections: bool = False,
         # Only this stretch of the scene, (start, end) in seconds, end below zero for the end
         time_range: tuple[float, float] | None = None,
         # The chapters the scene names, as timestamps to paste in a YouTube description,
@@ -202,6 +209,11 @@ class SceneFileWriter(object):
         # Thumbnails saved, see Scene.thumbnail
         self.thumbnail_paths: list[str] = []
         self.incremental = incremental
+        self.cache_sections = cache_sections
+        # The chain of keys of the pieces, see datacut.scene.section_cache
+        self.section_cache = None
+        # Pieces kept, by file name, with their number of frames, see load_piece_manifest
+        self.piece_manifest: dict[str, int] | None = None
         # The pieces of the movie, see begin_chapter: (path, frames written, taken from before)
         self.pieces: list[list] = []
         self.piece_dry = False
@@ -248,6 +260,8 @@ class SceneFileWriter(object):
         self.master_audio = None
         # How subtitles are grouped, None for none to be written, see Scene.enable_subtitles
         self.subtitle_options: dict | None = None
+        # Which files they are written as, "srt" and/or "vtt"
+        self.subtitle_formats: tuple[str, ...] = ("srt",)
 
         self.init_output_directories()
         self.init_audio()
@@ -480,7 +494,7 @@ class SceneFileWriter(object):
 
     # Writers
     def writes_in_pieces(self) -> bool:
-        return self.incremental and self.write_to_movie and not self.subdivide_output
+        return (self.incremental or self.cache_sections) and self.write_to_movie and not self.subdivide_output
 
     def begin(self) -> None:
         if self.writes_in_pieces():
@@ -495,7 +509,7 @@ class SceneFileWriter(object):
 
     def pieces_dir(self) -> Path:
         movie = Path(self.get_movie_file_path())
-        folder = Path(movie.parent, ".incremental", movie.stem)
+        folder = Path(movie.parent, ".sections" if self.cache_sections else ".incremental", movie.stem)
         guarantee_existence(folder)
         return folder
 
@@ -514,11 +528,38 @@ class SceneFileWriter(object):
         self.piece_dry = False
         self.scene.dry_run = False
 
-    def begin_chapter(self, animations: list) -> None:
+    def load_piece_manifest(self) -> dict[str, int]:
+        """The pieces kept, by file name, with how many frames each has"""
+        if self.piece_manifest is None:
+            import json
+            try:
+                with open(Path(self.pieces_dir(), "manifest.json"), encoding="utf-8") as file:
+                    data = json.load(file)
+                self.piece_manifest = {str(k): int(v) for k, v in data.get("pieces", {}).items()}
+            except (OSError, ValueError, AttributeError, TypeError):
+                self.piece_manifest = {}
+        return self.piece_manifest
+
+    def save_piece_manifest(self) -> None:
+        import json
+        folder = self.pieces_dir()
+        manifest = {
+            name: frames for name, frames in self.load_piece_manifest().items()
+            if os.path.exists(Path(folder, name))
+        }
+        for path, frames, _ in self.pieces:
+            if frames > 0 and os.path.exists(path):
+                manifest[os.path.basename(path)] = frames
+        self.piece_manifest = manifest
+        with open(Path(folder, "manifest.json"), "w", encoding="utf-8") as file:
+            json.dump({"pieces": manifest}, file, indent=0, sort_keys=True)
+
+    def begin_chapter(self, animations: list, extra=None) -> None:
         """
         A chapter is about to be played: written as a piece of its own, or, if a piece with
         the same fingerprint was written before, played without being drawn and that piece
-        used, see datacut.scene.incremental
+        used, see datacut.scene.incremental and datacut.scene.section_cache. `extra` is what
+        else its frames depend on, a wait's duration say.
         """
         if not self.writes_in_pieces():
             return
@@ -526,9 +567,20 @@ class SceneFileWriter(object):
         if self.scene.skip_animations:
             return
         from datacut.scene.incremental import chapter_key
-        key = chapter_key(self.scene, animations, self.piece_settings())
+        key = chapter_key(self.scene, animations, self.piece_settings(), extra)
+        if self.cache_sections:
+            if self.section_cache is None:
+                from datacut.scene.section_cache import SectionCache
+                self.section_cache = SectionCache(self)
+            key = self.section_cache.next_key(key, sys._getframe(1))
         path = str(Path(self.pieces_dir(), key[:32] + self.movie_file_extension))
         cached = os.path.exists(path)
+        if self.cache_sections:
+            # Only a piece listed, with its frames, and none if the inputs cannot be vouched for
+            cached = (
+                cached and self.section_cache.usable
+                and os.path.basename(path) in self.load_piece_manifest()
+            )
         self.pieces.append([path, 0, cached])
         if cached:
             self.piece_dry = True
@@ -542,6 +594,7 @@ class SceneFileWriter(object):
         used = [p for p in self.pieces if p[1] > 0]
         movie = self.get_movie_file_path()
         folder = self.pieces_dir()
+        self.check_pieces_taken()
         if not used:
             return
         list_path = Path(folder, "pieces.txt")
@@ -564,11 +617,40 @@ class SceneFileWriter(object):
                 full = os.path.normcase(os.path.abspath(os.path.join(folder, name)))
                 if name.endswith(self.movie_file_extension) and full not in keep:
                     os.remove(full)
+        self.save_piece_manifest()
         if not self.quiet:
             reused = sum(1 for p in used if p[2])
             log.info(
-                f"Incremental: {len(used) - reused} of {len(used)} chapters drawn, "
+                f"{'Cached sections' if self.cache_sections else 'Incremental'}: "
+                f"{len(used) - reused} of {len(used)} chapters drawn, "
                 f"{reused} taken from before"
+            )
+
+    def check_pieces_taken(self) -> None:
+        """
+        Every piece taken from before has as many frames as playing its chapter again came
+        to, as the manifest has them. One which has not, and those after it, are deleted, and
+        no movie is written, rather than a wrong one: writing again draws them.
+        """
+        manifest = self.load_piece_manifest()
+        for index, (path, frames, cached) in enumerate(self.pieces):
+            name = os.path.basename(path)
+            if not cached or name not in manifest or manifest[name] == frames:
+                continue
+            expected = manifest[name]
+            for later_path, _, later_cached in self.pieces[index:]:
+                if later_cached and os.path.exists(later_path):
+                    os.remove(later_path)
+                manifest.pop(os.path.basename(later_path), None)
+            self.save_piece_manifest()
+            movie = self.get_movie_file_path()
+            if os.path.exists(movie):
+                os.remove(movie)
+            raise PieceMismatch(
+                f"A chapter taken from before has {expected} frames, but playing it again came "
+                f"to {frames}: the scene does not play the same "
+                "way twice from the same state. Those pieces were deleted and no movie was "
+                "written; write it again to draw them."
             )
 
     def open_pending_movie_pipe(self) -> None:
@@ -767,18 +849,23 @@ class SceneFileWriter(object):
         return sorted((a, min(b, end), text) for a, b, text in cues if a < end)
 
     def write_subtitles(self) -> None:
-        """Writes the subtitles beside the movie, as an .srt of the same name"""
+        """
+        Writes the subtitles beside the movie, as an .srt and/or a .vtt of the same name, see
+        subtitle_formats
+        """
         if self.subtitle_options is None:
             return
-        from datacut.scene.transcript import cues_to_srt
+        from datacut.scene.transcript import SUBTITLE_FORMATS
         cues = self.get_subtitle_cues()
         if not cues:
             log.warning("Subtitles were asked for, but nothing marked voice=True says anything")
             return
-        path = os.path.splitext(self.get_movie_file_path())[0] + ".srt"
-        with open(path, "w", encoding="utf-8") as file:
-            file.write(cues_to_srt(cues))
-        self.print_file_ready_message(path)
+        stem = os.path.splitext(self.get_movie_file_path())[0]
+        for name in getattr(self, "subtitle_formats", ("srt",)):
+            path = f"{stem}.{name}"
+            with open(path, "w", encoding="utf-8") as file:
+                file.write(SUBTITLE_FORMATS[name](cues))
+            self.print_file_ready_message(path)
 
     def apply_master_audio(self) -> None:
         """
@@ -1011,7 +1098,8 @@ class SceneFileWriter(object):
 
     def save_thumbnail(self, image: Image, name: str | None = None,
                        resolution: tuple[int, int] | str | None = None) -> str:
-        """image covering esolution, saved as <scene>_thumbnail[_name].png beside the movie"""
+        """image covering 
+esolution, saved as <scene>_thumbnail[_name].png beside the movie"""
         from datacut.scene.publishing import cover_resize, parse_resolution, thumbnail_file_suffix
         resolution = parse_resolution(resolution or self.thumbnail_resolution)
         root = self.get_output_file_rootname()
