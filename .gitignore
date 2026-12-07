@@ -198,6 +198,7 @@ live_stream.py
 *.json
 !editor/docs/api_reference.json
 !editor/docs/mobject_thumbnails.json
+!editor/docs/changelog.json
 !editor/fonts/fonts.json
 !editor/browser_wasm/dist/wheels/wheels.json
 *.glb

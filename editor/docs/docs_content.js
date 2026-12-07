@@ -13,7 +13,7 @@ export const QUICKSTART_STEPS = [
     body: `
       <p>This environment lets you write and run <strong>DataCut</strong> animations directly in the browser with <strong>WebGPU</strong> acceleration, with nothing to install.</p>
       <p>Write <strong>pure native DataCut code</strong>: the editor automatically transforms it for the browser when you run it.</p>
-      <p>This quick tour walks you through every part of the editor. You can <strong>skip it at any step</strong> and reopen it whenever you like with the <strong>Quickstart</strong> button.</p>
+      <p>This quick tour walks you through every part of the editor. You can <strong>skip it at any step</strong> and reopen it whenever you like with the <strong>Quickstart</strong> button. <strong>What's New</strong>, next to it, shows what each DataCut release brought.</p>
     `,
   },
   {
@@ -272,7 +272,11 @@ print(f"mean = {data.mean():.3f}, std = {data.std():.3f}")</code></pre>
         <li><strong>PNG &amp; Video Export:</strong> click <strong>PNG</strong> to render and snapshot the current WebGPU frame at full export resolution (1080p–4K matching the active aspect ratio), or <strong>Video</strong> to record either the full scene from <code>t=0</code> or a manual interactive session at 720p/1080p/1440p/4K, 30/60 FPS, and high bitrates (25–120 Mbps) as <code>.mp4</code> / <code>.webm</code>.</li>
       </ul>
 
-      <h2>5. Keyboard Shortcuts</h2>
+      <h2>5. What's New</h2>
+      <p>When the editor opens on a new version of DataCut, a <strong>What's New</strong> window shows the changelog of every release since the last one you saw: what was added, what changed in behavior and what was fixed. Close it with <strong>Got it</strong>, <code>Esc</code> or a click outside, and it won't open again until the next release. The <strong>What's New</strong> button in the top bar shows the full changelog at any time; a green dot on it means there is a release you haven't seen yet. On your very first visit the Quickstart greets you instead, and the changelog waits for the next release.</p>
+      <p>The changelog is the release notes published on <a href="https://github.com/MathItYT/datacut/releases" target="_blank" rel="noopener noreferrer">GitHub</a>, so the editor and GitHub always say the same thing.</p>
+
+      <h2>6. Keyboard Shortcuts</h2>
       <table>
         <thead><tr><th>Shortcut</th><th>Context</th><th>Action</th></tr></thead>
         <tbody>

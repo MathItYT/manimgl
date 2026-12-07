@@ -50,6 +50,7 @@ The editor runs the full engine in the browser with **Pyodide** and **WebGPU**. 
 - **Export** to video or PNG directly from the browser, and a **Render Queue** that runs several exports in a row (whole scenes, chapters, custom ranges or PNG frames) and downloads them one by one or as a `.zip`.
 - **Version history.** Snapshots of a project's code are taken on every Run, while you edit, and on demand with a label. You can diff any of them against the current code side by side and restore a file or the whole project (a restore can itself be undone).
 - **Charts from data files.** Drop a `.csv`, `.tsv` or `.json` file onto the Visual Mode canvas, pick a chart and its columns, and the editor writes `LineChart.from_data(...)` for you.
+- **What's New.** When a new DataCut version is released, the editor shows its changelog (the GitHub release notes) the next time you open it; the **What's New** button shows every release.
 - **Built-in documentation** with a quick tour, a guide to every editor feature, interactive examples you can add as a project in one click, and a full **API Reference**.
 
 ## Features
@@ -175,6 +176,8 @@ uv pip install dist/datacut_native-*.whl
 ```
 
 On every push to `main` that touches `datacut/` or `native/`, a GitHub Actions workflow rebuilds the browser wheels, regenerates the API Reference and the Visual Mode thumbnails, and deploys the editor to GitHub Pages.
+
+The editor's changelog (**What's New**) is generated from the GitHub releases by `editor/scripts/generate_changelog.py` (Python-Markdown, sanitized with nh3) on every Pages deployment, which also runs when a release is published or edited; locally, `pip install markdown nh3` and run the script to refresh `editor/docs/changelog.json`.
 
 Publishing a GitHub release tagged `vX.Y.Z` (the version in `setup.cfg`) builds `datacut` and the `datacut-native` wheels for every platform and uploads them to PyPI.
 

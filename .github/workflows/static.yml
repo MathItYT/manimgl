@@ -12,6 +12,10 @@ on:
     paths-ignore:
       - datacut/**
 
+  # A release published or edited changes the changelog the editor shows
+  release:
+    types: [published, edited]
+
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
@@ -49,6 +53,13 @@ jobs:
       # committed JSON was not regenerated
       - name: Export Visual Editor thumbnails
         run: python editor/scripts/export_thumbnails.py
+      # The editor's "What's New", from the repository's releases (their notes as safe HTML)
+      - name: Generate the changelog
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          pip install markdown nh3
+          python editor/scripts/generate_changelog.py
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
