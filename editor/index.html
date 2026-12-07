@@ -3088,6 +3088,10 @@
     </div>
 
     <div class="tb-right">
+      <button id="mic-record" class="ghost" title="Record narration from the microphone (noise gate, compressor…), transcribe it and add it to the scene">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="1.8" width="5" height="8" rx="2.5"/><path d="M3.2 7.6a4.8 4.8 0 0 0 9.6 0"/><line x1="8" y1="12.4" x2="8" y2="14.4"/></svg>
+        <span>Record</span>
+      </button>
       <button id="lint-code" class="ghost" title="Check Python code for errors and warnings">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><polyline points="5.5,8.2 7.2,10 10.7,6.2"/></svg>
         <span>Lint</span>
@@ -3545,6 +3549,7 @@
     import { initializeBrowserWasm } from "./browser_wasm/browser_wasm.js";
     import { QUICKSTART_STEPS, DOCS_SECTIONS, DOCS_EXAMPLES } from "./docs/docs_content.js";
     import { createVisualEditor } from "./visual_editor.js";
+    import { createNarration } from "./narration.js";
     import { createProjectHistory } from "./project_history.js";
     import { createRenderQueue } from "./render_queue.js";
     import { createChangelog } from "./changelog.js";
@@ -6744,6 +6749,16 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
             runScene();
           });
         }
+        if (narration.isAudioPath(targetPath)) {
+          addSep();
+          addItem("Record narration…", () => narration.record());
+          addItem(narration.hasTranscript(targetPath) ? "Transcribe again (Whisper)" : "Transcribe (Whisper)", () => {
+            narration.transcribe(targetPath).catch(err => setStatus("Whisper failed: " + (err?.message || err)));
+          });
+          addItem("Edit transcript…", () => narration.editTranscript(targetPath));
+          addItem("Add to the scene", () => addSoundToScene(targetPath));
+          addSep();
+        }
         addItem("Insert path in editor", () => {
           const pathToInsert = targetPath;
           if (isFilePreviewOpen && lastActivePyFile && projectFiles.has(lastActivePyFile)) {
@@ -7716,9 +7731,14 @@ _editor_mode`;
           }
         }
       } catch (error) {
-        showError(error);
-        if (outputLineCount) openOutputDrawer();
-        setStatus("Error running the code.");
+        // A sound with no transcript yet: the editor transcribes it (Whisper on WebGPU) and runs again
+        if (narration.handleRunError(error)) {
+          clearError();
+        } else {
+          showError(error);
+          if (outputLineCount) openOutputDrawer();
+          setStatus("Error running the code.");
+        }
       } finally {
         try {
           await syncPyodideFilesBackToProject();
@@ -8118,6 +8138,15 @@ _editor_mode`;
       activeDocSectionId = sec.id;
       renderDocsNav();
       docsArticleEl.innerHTML = sec.html;
+      docsArticleEl.scrollTop = 0;
+
+      // Links to another section of the docs: <a href="#" data-doc-link="section-id">
+      for (const link of docsArticleEl.querySelectorAll("a[data-doc-link]")) {
+        link.addEventListener("click", ev => {
+          ev.preventDefault();
+          renderDocsSection(link.getAttribute("data-doc-link"));
+        });
+      }
 
       // Hydrate interactive multi-file example cards with "Add as project"
       for (const slot of docsArticleEl.querySelectorAll(".doc-example[data-example-id]")) {
@@ -8808,7 +8837,71 @@ _editor_mode`;
 
     const modeCodeBtn = document.getElementById("mode-code-btn");
     const modeVisualBtn = document.getElementById("mode-visual-btn");
+    // ==================== NARRATION: MICROPHONE, WHISPER ON WEBGPU, TRANSCRIPTS ====================
+    // Writes a file into the project as an upload does, with no questions: its files, IndexedDB
+    // and Pyodide's file system
+    async function writeProjectFileBytes(relPath, bytes) {
+      const clean = normalizeRelPath(relPath);
+      if (!activeProject || !clean) throw new Error("No project is open.");
+      projectFiles.set(clean, { path: clean, kind: "file", bytes, updatedAt: Date.now() });
+      await putProjectFile(activeProject.id, clean, "file", bytes);
+      if (pyodide) {
+        const fsPath = fsPathForRel(clean);
+        ensurePyodideParentDirs(fsPath);
+        pyodide.FS.writeFile(fsPath, bytes);
+        removeAssetObjectUrl(fsPath);
+      }
+      refreshAssets();
+    }
+
+    // `voice = self.add_sound("narration.wav", voice=True)` at the start of the scene
+    async function addSoundToScene(relPath) {
+      if (!pyodide) return;
+      const source = editor ? editor.getValue() : getSavedSource();
+      const op = {
+        op: "add_audio", method: "self.add_sound", args: [JSON.stringify(relPath)],
+        kwargs: { voice: "True" }, assign_var: "voice", insert_at_time: 0,
+        scene_name: selectedSceneName || null,
+      };
+      const raw = await pyodide.runPythonAsync(
+        "import json\n" +
+        "from datacut.utils.visual_editor import apply_visual_operation\n" +
+        `json.dumps(apply_visual_operation(json.loads(${JSON.stringify(JSON.stringify(source))}), json.loads(${JSON.stringify(JSON.stringify(op))})))`
+      );
+      const res = JSON.parse(String(raw));
+      if (!res.ok) {
+        showToast("Could not add the sound: " + (res.error || "no scene found"), 4000);
+        return;
+      }
+      if (editor) editor.setValue(res.source);
+      saveSource(res.source);
+      await flushCurrentEditorFile();
+      if (typeof visualEditor !== "undefined") visualEditor?.refresh();
+      showToast(`Added ${relPath} to the scene as a voice.`, 2500);
+    }
+
+    const narration = createNarration({
+      readFile: async rel => {
+        const entry = projectFiles.get(normalizeRelPath(rel));
+        return entry && entry.kind === "file" && entry.bytes ? entry.bytes : null;
+      },
+      writeFile: writeProjectFileBytes,
+      hasFile: rel => projectFiles.get(normalizeRelPath(rel))?.kind === "file",
+      relFromFsPath: fsPath => {
+        const prefix = ASSET_DIR + "/";
+        return String(fsPath || "").startsWith(prefix) ? normalizeRelPath(fsPath.slice(prefix.length)) : null;
+      },
+      addSoundToScene,
+      runScene: () => runScene({ queue: true }),
+      setStatus,
+      showToast,
+      confirm: (title, message, opts) => uiConfirm(title, message, opts),
+      onFilesChanged: () => { if (typeof visualEditor !== "undefined") visualEditor?.refresh(); },
+    });
+    document.getElementById("mic-record")?.addEventListener("click", () => narration.record());
+
     const visualEditor = createVisualEditor({
+      narration,
       leftDockEl: document.getElementById("ve-dock-left"),
       rightDockEl: document.getElementById("ve-dock-right"),
       bottomDockEl: document.getElementById("ve-dock-bottom"),

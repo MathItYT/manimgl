@@ -16,6 +16,7 @@ ASYNC_CREATE_MOBJECTS = {
     'LineChart', 'AreaChart', 'ScatterPlot', 'Histogram', 'PieChart', 'DonutChart',
     'Heatmap', 'Table',
     'BrandTitleCard', 'BrandIntro', 'BrandOutro',
+    'Caption',
 }
 
 DIRECT_ASYNC_METHODS = {
@@ -1076,7 +1077,7 @@ def char_to_mob(self, char: str):
 
         if not self.in_await and isinstance(node.func, ast.Attribute):
             attr = node.func.attr
-            if attr in ('play', 'wait', 'wait_until', 'wait_for_word', 'play_intro', 'play_outro'):
+            if attr in ('play', 'wait', 'wait_until', 'wait_for_word', 'play_intro', 'play_outro', 'caption'):
                 node.func.attr = f'{attr}_async'
                 self.changed = True
                 if self.in_lambda:

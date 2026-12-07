@@ -217,3 +217,27 @@ def test_default_model():
     import inspect
     assert DEFAULT_MODEL == "large-v3-turbo"
     assert inspect.signature(transcribe).parameters["model"].default == "large-v3-turbo"
+
+
+def test_browser_asks_the_editor_to_transcribe(tmp_path, monkeypatch):
+    """In the browser a sound without a transcript raises TranscriptionNeeded, which names it"""
+    import json as _json
+    import sys as _sys
+    from datacut.scene import transcript as tr
+    import wave
+    path = tmp_path / "voice.wav"
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
+        w.writeframes(bytes(16000))
+    monkeypatch.setattr(_sys, "platform", "emscripten")
+    try:
+        tr.transcribe(str(path), language="es", model="small")
+    except tr.TranscriptionNeeded as error:
+        line = str(error).splitlines()[-1]
+        assert line.startswith(tr.TranscriptionNeeded.MARKER)
+        info = _json.loads(line[len(tr.TranscriptionNeeded.MARKER):])
+        assert info["path"].endswith("voice.wav")
+        assert info["language"] == "es" and info["model"] == "small"
+        assert isinstance(error, RuntimeError)
+    else:
+        raise AssertionError("TranscriptionNeeded was not raised")

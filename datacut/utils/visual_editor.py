@@ -327,6 +327,137 @@ def _call_args_dict(call: ast.Call) -> tuple[list[str], dict[str, str]]:
     return pos, kw
 
 
+def _string_literal(node: ast.AST | None) -> str | None:
+    """A string constant's value, None for anything else"""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    return None
+
+
+def _kwarg_node(call: ast.Call, name: str) -> ast.AST | None:
+    for kw in call.keywords:
+        if kw.arg == name:
+            return kw.value
+    return None
+
+
+def _word_at_call(node: ast.AST) -> dict[str, Any] | None:
+    """`voice.at("phrase", occurrence=2, end=True)`: which sound, phrase and options, or None"""
+    if not (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "at"
+        and isinstance(node.func.value, ast.Name)
+    ):
+        return None
+    phrase = _string_literal(node.args[0] if node.args else _kwarg_node(node, "phrase"))
+    if phrase is None:
+        return None
+    occ_node = node.args[1] if len(node.args) > 1 else _kwarg_node(node, "occurrence")
+    end_node = node.args[2] if len(node.args) > 2 else _kwarg_node(node, "end")
+    occurrence = occ_node.value if isinstance(occ_node, ast.Constant) and isinstance(occ_node.value, int) else 1
+    end = bool(end_node.value) if isinstance(end_node, ast.Constant) else False
+    return {"sound_var": node.func.value.id, "phrase": phrase, "occurrence": occurrence, "end": end}
+
+
+def _parse_word_sync(call: ast.Call, full: str) -> dict[str, Any] | None:
+    """
+    A step waiting for a word of the narration, `self.wait_until(voice.at("phrase"))` or
+    `self.wait_for_word("phrase", clip=voice)`: {sound_var, phrase, occurrence, end, form}
+    """
+    if full in ("self.wait_until", "self.wait_until_async"):
+        arg = call.args[0] if call.args else _kwarg_node(call, "time")
+        info = _word_at_call(arg) if arg is not None else None
+        if info is not None:
+            return {**info, "form": "wait_until"}
+        return None
+    if full in ("self.wait_for_word", "self.wait_for_word_async"):
+        phrase = _string_literal(call.args[0] if call.args else _kwarg_node(call, "phrase"))
+        if phrase is None:
+            return None
+        clip = call.args[1] if len(call.args) > 1 else _kwarg_node(call, "clip")
+        occ = call.args[2] if len(call.args) > 2 else _kwarg_node(call, "occurrence")
+        end = call.args[3] if len(call.args) > 3 else _kwarg_node(call, "end")
+        return {
+            "sound_var": clip.id if isinstance(clip, ast.Name) else None,
+            "phrase": phrase,
+            "occurrence": occ.value if isinstance(occ, ast.Constant) and isinstance(occ.value, int) else None,
+            "end": bool(end.value) if isinstance(end, ast.Constant) else False,
+            "form": "wait_for_word",
+        }
+    return None
+
+
+# Transcripts read for the timeline, kept while their file is unchanged: path -> (mtime, data)
+_TRANSCRIPT_CACHE: dict[str, tuple[float, Any]] = {}
+
+
+def _sound_info(path: str | None) -> dict[str, Any]:
+    """
+    What the timeline shows of a sound file: where its transcript is, its words and duration
+    (from the transcript, else from a WAV's header), all None where it cannot be read
+    """
+    info: dict[str, Any] = {"transcript_path": None, "has_transcript": False, "words": None,
+                            "duration": None, "language": None, "audio_path": None}
+    if not path:
+        return info
+    import os
+    try:
+        from datacut.scene.transcript import Transcript, transcript_file_for, _full_sound_path
+        full = _full_sound_path(path)
+        info["audio_path"] = full
+        tpath = transcript_file_for(path)
+    except Exception:
+        return info
+    info["transcript_path"] = tpath
+    if tpath and os.path.exists(tpath):
+        try:
+            mtime = os.path.getmtime(tpath)
+            cached = _TRANSCRIPT_CACHE.get(tpath)
+            if cached is None or cached[0] != mtime:
+                cached = (mtime, Transcript.load(tpath))
+                _TRANSCRIPT_CACHE[tpath] = cached
+            transcript = cached[1]
+            info["has_transcript"] = True
+            info["words"] = [[w.text, w.start, w.end] for w in transcript.words]
+            info["duration"] = transcript.duration or (transcript.words[-1].end if transcript.words else None)
+            info["language"] = transcript.language
+        except Exception:
+            pass
+    if info["duration"] is None and full and full.lower().endswith(".wav"):
+        try:
+            import wave
+            with wave.open(full, "rb") as w:
+                info["duration"] = w.getnframes() / float(w.getframerate())
+        except Exception:
+            pass
+    return info
+
+
+def _transcript_time(words: list | None, phrase: str, occurrence: int | None, end: bool, after: float = 0.0) -> float | None:
+    """When `phrase` is said in `words` (seconds into the sound), as Transcript.at finds it"""
+    if not words:
+        return None
+    try:
+        from datacut.scene.transcript import Transcript, Word
+        transcript = Transcript([Word(t, s, e) for t, s, e in words])
+        return float(transcript.at(phrase, occurrence or 1, end, after=max(after, 0.0)))
+    except Exception:
+        return None
+
+
+def _string_literal_text(expr: str | None) -> str | None:
+    """'"Intro"' (the source of a string literal) -> 'Intro'; anything else as it is"""
+    if expr is None:
+        return None
+    try:
+        node = ast.parse(expr, mode="eval").body
+    except SyntaxError:
+        return expr
+    value = _string_literal(node)
+    return value if value is not None else expr
+
+
 def _get_source_slice(lines: list[str], lineno: int, end_lineno: int) -> str:
     lo = max(0, lineno - 1)
     hi = min(len(lines), end_lineno)
@@ -637,6 +768,22 @@ def parse_scene_visual_model(source: str, scene_name: str | None = None) -> dict
                             "source": src_text,
                         })
                         continue
+                    # voice = self.add_sound("narration.wav", voice=True)
+                    if full_val in ("self.add_sound", "self.add_sfx"):
+                        steps.append({
+                            "id": step_id,
+                            "kind": "audio",
+                            "label": f"{'SFX' if full_val.endswith('sfx') else 'Sound'} ({var}): {pos_v[0] if pos_v else ''}",
+                            "method": full_val,
+                            "args": pos_v,
+                            "kwargs": kw_v,
+                            "sound_var": var,
+                            "assign_var": var,
+                            "lineno": lineno,
+                            "end_lineno": end_lineno,
+                            "source": src_text,
+                        })
+                        continue
                     if full_val == "self.schedule":
                         at_expr = pos_v[0] if pos_v else kw_v.get("time")
                         fn_expr = pos_v[1] if len(pos_v) > 1 else kw_v.get("function", "")
@@ -801,8 +948,87 @@ def parse_scene_visual_model(source: str, scene_name: str | None = None) -> dict
                 })
                 continue
 
-            # self.wait(...) / self.wait_until(...)
-            if full in ("self.wait", "self.wait_async", "self.wait_until", "self.wait_until_async"):
+            # self.mark_chapter("Title"): a chapter of the movie, see datacut/scene/publishing.py
+            if full == "self.mark_chapter":
+                title_expr = pos[0] if pos else kw.get("name", "")
+                title = _string_literal(call.args[0] if call.args else _kwarg_node(call, "name"))
+                steps.append({
+                    "id": step_id,
+                    "kind": "chapter",
+                    "label": f"Chapter: {title if title is not None else title_expr}",
+                    "title": title if title is not None else title_expr,
+                    "title_is_literal": title is not None,
+                    "lineno": lineno,
+                    "end_lineno": end_lineno,
+                    "source": src_text,
+                })
+                continue
+
+            # self.caption("text", duration=2): a subtitle of your own, in the background
+            if full in ("self.caption", "self.caption_async"):
+                text = _string_literal(call.args[0] if call.args else _kwarg_node(call, "text"))
+                steps.append({
+                    "id": step_id,
+                    "kind": "caption",
+                    "label": f"Caption: {text if text is not None else (pos[0] if pos else '')}",
+                    "text": text,
+                    "args": pos,
+                    "kwargs": kw,
+                    "at": kw.get("at"),
+                    "is_background": True,
+                    "lineno": lineno,
+                    "end_lineno": end_lineno,
+                    "source": src_text,
+                })
+                continue
+
+            # self.enable_subtitles(...) / self.add_subtitles(...)
+            if full in ("self.enable_subtitles", "self.add_subtitles"):
+                steps.append({
+                    "id": step_id,
+                    "kind": "subtitles",
+                    "label": "Subtitles (.srt)" if full == "self.enable_subtitles" else "Subtitles on screen",
+                    "method": full,
+                    "args": pos,
+                    "kwargs": kw,
+                    "lineno": lineno,
+                    "end_lineno": end_lineno,
+                    "source": src_text,
+                })
+                continue
+
+            # Waiting for a word of the narration: self.wait_until(voice.at("phrase")) or
+            # self.wait_for_word("phrase")
+            word_sync = _parse_word_sync(call, full)
+            if word_sync is not None:
+                steps.append({
+                    "id": step_id,
+                    "kind": "word_sync",
+                    "label": f"Wait for “{word_sync['phrase']}”",
+                    **word_sync,
+                    "lineno": lineno,
+                    "end_lineno": end_lineno,
+                    "source": src_text,
+                })
+                continue
+
+            # self.wait_until(t): until the scene's clock reads t
+            if full in ("self.wait_until", "self.wait_until_async"):
+                until = pos[0] if pos else kw.get("time", "0")
+                steps.append({
+                    "id": step_id,
+                    "kind": "wait",
+                    "label": f"Wait until {until}",
+                    "until": until,
+                    "name": kw.get("name"),
+                    "lineno": lineno,
+                    "end_lineno": end_lineno,
+                    "source": src_text,
+                })
+                continue
+
+            # self.wait(...)
+            if full in ("self.wait", "self.wait_async"):
                 dur = pos[0] if pos else kw.get("duration", "1.0")
                 steps.append({
                     "id": step_id,
@@ -1201,6 +1427,10 @@ def parse_scene_visual_model(source: str, scene_name: str | None = None) -> dict
             "source": src_text,
         })
 
+    # The sounds added so far, var -> {"start", "words", ...}: `voice.at("phrase")` is when the
+    # transcript beside the sound has it said, from when the sound starts
+    sounds_by_var: dict[str, dict[str, Any]] = {}
+
     # Helper to evaluate symbolic timing expressions like `self.get_time() + 1.2`, `t_event`, `at=2.5`
     def _eval_time_expr(expr_str: Any, current_t: float, env: dict[str, float]) -> float | None:
         if expr_str is None:
@@ -1221,6 +1451,11 @@ def parse_scene_visual_model(source: str, scene_name: str | None = None) -> dict
                 return float(n.value)
             if isinstance(n, ast.Name) and n.id in env:
                 return env[n.id]
+            word = _word_at_call(n) if isinstance(n, ast.Call) else None
+            if word is not None and word["sound_var"] in sounds_by_var:
+                snd = sounds_by_var[word["sound_var"]]
+                at = _transcript_time(snd.get("words"), word["phrase"], word["occurrence"], word["end"])
+                return None if at is None else snd["start"] + at
             if isinstance(n, ast.Call) and _call_name(n) == "self.get_time":
                 return current_t
             if isinstance(n, ast.Attribute) and _unparse(n) == "self.time":
@@ -1245,6 +1480,9 @@ def parse_scene_visual_model(source: str, scene_name: str | None = None) -> dict
             return None
 
         return _ev(node)
+
+    sound_entries: list[dict[str, Any]] = []
+    chapter_entries: list[dict[str, Any]] = []
 
     # Compute cumulative timeline timing for horizontal multi-track display
     cur_t = 0.0
@@ -1277,6 +1515,18 @@ def parse_scene_visual_model(source: str, scene_name: str | None = None) -> dict
             max_end = max(max_end, s_t + dur)
             continue
 
+        if st["kind"] == "caption":
+            ev_at = _eval_time_expr(st.get("at"), cur_t, time_vars)
+            s_t = max(cur_t, ev_at) if ev_at is not None else cur_t
+            pos_c = st.get("args") or []
+            ev_dur = _eval_time_expr((st.get("kwargs") or {}).get("duration", pos_c[1] if len(pos_c) > 1 else 2.0), cur_t, time_vars)
+            dur = max(0.05, ev_dur if ev_dur is not None else 2.0)
+            st["start_time"] = round(s_t, 3)
+            st["duration"] = round(dur, 3)
+            st["end_time"] = round(s_t + dur, 3)
+            max_end = max(max_end, s_t + dur)
+            continue
+
         if st["kind"] in ("add", "remove") and st.get("at") is not None:
             ev_at = _eval_time_expr(st.get("at"), cur_t, time_vars)
             s_t = max(cur_t, ev_at) if ev_at is not None else cur_t
@@ -1297,8 +1547,101 @@ def parse_scene_visual_model(source: str, scene_name: str | None = None) -> dict
             max_end = max(max_end, s_t)
             continue
 
+        if st["kind"] == "audio":
+            # A sound plays on its own from here (or from at=/time_offset): the scene's clock
+            # does not wait for it
+            kw_a = st.get("kwargs") or {}
+            ev_at = _eval_time_expr(kw_a.get("at"), cur_t, time_vars)
+            offset = _eval_time_expr(kw_a.get("time_offset"), cur_t, time_vars) or 0.0
+            s_t = (ev_at if ev_at is not None else cur_t) + offset
+            path_node = None
+            try:
+                call_node = ast.parse(st["source"].strip()).body[0].value
+                path_node = call_node.args[0] if call_node.args else _kwarg_node(call_node, "sound_file")
+            except Exception:
+                pass
+            path = _string_literal(path_node)
+            info = _sound_info(path) if st.get("method") == "self.add_sound" else _sound_info(None)
+            voice_expr = str(kw_a.get("voice", "False"))
+            dur = float(info.get("duration") or 0.0)
+            st.update({
+                "start_time": round(s_t, 3),
+                "duration": round(dur, 3),
+                "end_time": round(s_t + dur, 3),
+                "is_background": True,
+                "path": path,
+                "voice": voice_expr == "True",
+            })
+            sounds_by_var[st.get("sound_var") or f"__sound_{st['lineno']}"] = {
+                "start": s_t, "voice": voice_expr == "True", **info,
+            }
+            sound_entries.append({
+                "var": st.get("sound_var"),
+                "step_id": st["id"],
+                "path": path,
+                "voice": voice_expr == "True",
+                "start_time": round(s_t, 3),
+                "lineno": st["lineno"],
+                "end_lineno": st["end_lineno"],
+                **info,
+            })
+            continue
+
+        if st["kind"] == "chapter":
+            st["start_time"] = st["end_time"] = round(cur_t, 3)
+            st["duration"] = 0.0
+            chapter_entries.append({
+                "title": st.get("title"), "time": round(cur_t, 3), "step_id": st["id"],
+                "lineno": st["lineno"], "end_lineno": st["end_lineno"], "form": "mark",
+                "editable": bool(st.get("title_is_literal")),
+            })
+            continue
+
+        if st["kind"] == "subtitles":
+            st["start_time"] = st["end_time"] = round(cur_t, 3)
+            st["duration"] = 0.0
+            continue
+
         st["start_time"] = round(cur_t, 3)
         dur = 0.0
+        if st.get("name") and st["kind"] in ("play", "wait"):
+            chapter_entries.append({
+                "title": _string_literal_text(st["name"]), "time": round(cur_t, 3), "step_id": st["id"],
+                "lineno": st["lineno"], "end_lineno": st["end_lineno"], "form": "name", "editable": False,
+            })
+        if st["kind"] == "word_sync":
+            # Until the word is said: in the named sound, or for wait_for_word in the first voice
+            # that says it from now on
+            candidates = [st["sound_var"]] if st.get("sound_var") else [
+                v for v, snd in sounds_by_var.items() if snd.get("words") and snd.get("voice")
+            ]
+            target_t = None
+            for v in candidates:
+                snd = sounds_by_var.get(v)
+                if not snd:
+                    continue
+                after = 0.0 if st.get("form") == "wait_until" else max(cur_t - snd["start"], 0.0)
+                at = _transcript_time(snd.get("words"), st["phrase"], st.get("occurrence"), st.get("end"), after)
+                if at is not None:
+                    target_t = snd["start"] + at
+                    st["resolved_sound_var"] = v
+                    break
+            st["resolved_time"] = None if target_t is None else round(target_t, 3)
+            st["unresolved"] = target_t is None
+            dur = max(0.0, target_t - cur_t) if target_t is not None else 0.0
+            st["duration"] = round(dur, 3)
+            cur_t += dur
+            st["end_time"] = round(cur_t, 3)
+            max_end = max(max_end, cur_t)
+            continue
+        if st["kind"] == "wait" and st.get("until") is not None:
+            ev_until = _eval_time_expr(st.get("until"), cur_t, time_vars)
+            dur = max(0.0, ev_until - cur_t) if ev_until is not None else 0.0
+            st["duration"] = round(dur, 3)
+            cur_t += dur
+            st["end_time"] = round(cur_t, 3)
+            max_end = max(max_end, cur_t)
+            continue
         if st["kind"] == "play":
             raw_rt = st.get("run_time")
             if raw_rt is None:
@@ -1368,6 +1711,8 @@ def parse_scene_visual_model(source: str, scene_name: str | None = None) -> dict
         "custom_rate_funcs": custom_rate_funcs,
         "line_count": len(lines),
         "total_duration": round(max(cur_t, max_end, 1.0), 3),
+        "sounds": sound_entries,
+        "chapters": chapter_entries,
     }
 
 
@@ -1471,6 +1816,198 @@ def _replace_node_text(lines: list[str], lineno: int, end_lineno: int, node: ast
     b = offset(node.end_lineno or node.lineno, node.end_col_offset or 0)
     joined = joined[:a] + text + joined[b:]
     return lines[:lineno - 1] + joined.split("\n") + lines[end_lineno:]
+
+
+def _statement_at(construct_fn: Any, lineno: int) -> ast.stmt | None:
+    """The statement of construct() that starts on `lineno`"""
+    for stmt in (construct_fn.body if construct_fn is not None else []):
+        if stmt.lineno == lineno:
+            return stmt
+    return None
+
+
+# The options of add_subtitles the Visual Editor offers, and how each is written
+_SUBTITLE_OPTIONS = (
+    "highlight_color", "edge", "background_opacity", "background_color", "upcoming_opacity", "outline_width",
+    "spoken_opacity", "max_chars", "buff",
+)
+
+
+def _set_subtitles(lines: list[str], construct_fn: Any, indent: str, op: dict[str, Any]) -> list[str] | str:
+    """
+    Turns the scene's subtitles on or off: op["srt"] for self.enable_subtitles() (an .srt beside
+    the movie), op["on_screen"] for self.add_subtitles(...) (drawn in the video, the word being
+    said lit up), with op["options"], {name: python source}, for add_subtitles; font_size goes
+    into its text_config. A call there already is rewritten in place, keeping options it has
+    that are not offered here; a new one goes right after the last voice added, else first.
+    """
+    body = list(construct_fn.body)
+    found: dict[str, ast.stmt] = {}
+    last_voice_end = None
+    for stmt in body:
+        call = stmt.value if isinstance(stmt, (ast.Expr, ast.Assign)) and isinstance(getattr(stmt, "value", None), ast.Call) else None
+        if call is None:
+            continue
+        name = _call_name(call)
+        if name in ("self.enable_subtitles", "self.add_subtitles") and isinstance(stmt, ast.Expr):
+            found.setdefault(name, stmt)
+        if name == "self.add_sound":
+            voice = _kwarg_node(call, "voice")
+            if isinstance(voice, ast.Constant) and voice.value is True:
+                last_voice_end = stmt.end_lineno or stmt.lineno
+
+    def add_subtitles_call(existing: ast.Call | None) -> str:
+        options = {k: v for k, v in (op.get("options") or {}).items() if v not in (None, "")}
+        parts: list[str] = []
+        kept: dict[str, str] = {}
+        if existing is not None:
+            for kw in existing.keywords:
+                if kw.arg and kw.arg not in _SUBTITLE_OPTIONS and kw.arg not in ("text_config", "font_size"):
+                    kept[kw.arg] = _unparse(kw.value)
+            parts += [_unparse(a) for a in existing.args]
+        font_size = options.pop("font_size", None)
+        text_config = None
+        if existing is not None and _kwarg_node(existing, "text_config") is not None:
+            text_config = _unparse(_kwarg_node(existing, "text_config"))
+        if font_size is not None:
+            text_config = f"dict(font_size={font_size})"
+        for key in _SUBTITLE_OPTIONS:
+            if key in options:
+                parts.append(f"{key}={options[key]}")
+        if text_config:
+            parts.append(f"text_config={text_config}")
+        parts += [f"{k}={v}" for k, v in kept.items()]
+        return f"self.add_subtitles({', '.join(parts)})"
+
+    # Edits from the bottom up, so earlier line numbers stay right
+    edits: list[tuple[int, int, list[str]]] = []
+    inserts: list[str] = []
+    for name, want in (("self.enable_subtitles", bool(op.get("srt"))), ("self.add_subtitles", bool(op.get("on_screen")))):
+        stmt = found.get(name)
+        if stmt is not None and not want:
+            edits.append((stmt.lineno, stmt.end_lineno or stmt.lineno, []))
+        elif stmt is not None and want and name == "self.add_subtitles":
+            ind = _get_indent(lines, stmt.lineno)
+            edits.append((stmt.lineno, stmt.end_lineno or stmt.lineno, [ind + add_subtitles_call(stmt.value)]))
+        elif stmt is None and want:
+            inserts.append("self.enable_subtitles()" if name == "self.enable_subtitles" else add_subtitles_call(None))
+    out = list(lines)
+    for lo, hi, repl in sorted(edits, reverse=True):
+        out = out[:lo - 1] + repl + out[hi:]
+    if inserts:
+        at = last_voice_end if last_voice_end is not None else construct_fn.lineno
+        # Lines removed above the insertion point move it up
+        at -= sum((hi - lo + 1) - len(repl) for lo, hi, repl in edits if hi <= at)
+        out = out[:at] + [(indent or "        ") + code for code in inserts] + out[at:]
+    try:
+        ast.parse("\n".join(out))
+    except SyntaxError:
+        # construct() left with nothing in it
+        out.insert(construct_fn.lineno, (indent or "        ") + "pass")
+    return out
+
+
+def _sync_to_word(lines: list[str], construct_fn: Any, existing_vars: set[str], op: dict[str, Any]) -> list[str] | str:
+    """
+    Makes the step on op["lineno"] start when the narration says op["phrase"]:
+
+    - a step that waits for a word already waits for this one instead;
+    - a step that starts at a time of its own (play_background, add, remove with at=, or
+      schedule) gets `at=voice.at("phrase")`;
+    - any other step is preceded by `self.wait_until(voice.at("phrase"))`, which replaces a
+      wait for a word right before it.
+
+    The sound is op["sound_var"], or the one added on op["sound_lineno"], which is given a
+    name (and voice=True) where it has none. Hands back the new lines, or why it cannot.
+    """
+    phrase = str(op.get("phrase") or "").strip()
+    if not phrase:
+        return "Choose the words to wait for."
+    occurrence = int(op.get("occurrence") or 1)
+    end = bool(op.get("end"))
+    stmt = _statement_at(construct_fn, int(op["lineno"]))
+    if stmt is None:
+        return "No step starts on that line."
+
+    sound_var = str(op.get("sound_var") or "").strip()
+    sound_stmt = _statement_at(construct_fn, int(op["sound_lineno"])) if op.get("sound_lineno") else None
+    if sound_stmt is not None and sound_stmt.lineno >= stmt.lineno:
+        return "That step comes before the sound is added: move the sound up first."
+    out = list(lines)
+    if not sound_var:
+        if sound_stmt is None:
+            return "Which sound? Add the narration with self.add_sound(..., voice=True) first."
+        if isinstance(sound_stmt, ast.Assign) and isinstance(sound_stmt.targets[0], ast.Name):
+            sound_var = sound_stmt.targets[0].id
+        elif isinstance(sound_stmt, ast.Expr) and isinstance(sound_stmt.value, ast.Call):
+            # self.add_sound("x.wav") -> voice = self.add_sound("x.wav", voice=True), in place
+            sound_var = _unique_var_name("voice", existing_vars)
+            call = sound_stmt.value
+            if _kwarg_node(call, "voice") is None and _call_name(call) == "self.add_sound":
+                end_ln = (call.end_lineno or call.lineno) - 1
+                end_col = _char_col(out[end_ln], call.end_col_offset or 0) - 1  # the closing paren
+                sep = ", " if call.args or call.keywords else ""
+                out[end_ln] = out[end_ln][:end_col] + sep + "voice=True" + out[end_ln][end_col:]
+            start_ln = sound_stmt.lineno - 1
+            start_col = _char_col(out[start_ln], sound_stmt.col_offset)
+            out[start_ln] = out[start_ln][:start_col] + f"{sound_var} = " + out[start_ln][start_col:]
+        else:
+            return "That line does not add a sound."
+
+    args = [json.dumps(phrase, ensure_ascii=False)]
+    if occurrence != 1:
+        args.append(f"occurrence={occurrence}")
+    if end:
+        args.append("end=True")
+    at_expr = f"{sound_var}.at({', '.join(args)})"
+
+    call = stmt.value if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call) else (
+        stmt.value if isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.Call) else None
+    )
+    lo, hi = stmt.lineno, stmt.end_lineno or stmt.lineno
+
+    def replace(node: ast.AST, text: str) -> list[str]:
+        return _replace_node_text(out, lo, hi, node, text)
+
+    if call is not None:
+        name = _call_name(call)
+        word = _parse_word_sync(call, name)
+        if word is not None:
+            if word["form"] == "wait_until":
+                arg = call.args[0] if call.args else _kwarg_node(call, "time")
+                return replace(arg, at_expr)
+            return replace(call, f"self.wait_until({at_expr})")
+        if name == "self.schedule":
+            node = call.args[0] if call.args else _kwarg_node(call, "time")
+            if node is not None:
+                return replace(node, at_expr)
+        if name in ("self.play_background", "self.add", "self.remove", "self.add_sound", "self.add_sfx"):
+            node = _kwarg_node(call, "at")
+            if node is not None:
+                return replace(node, at_expr)
+            if name == "self.play_background":
+                end_ln = (call.end_lineno or call.lineno) - 1
+                end_col = _char_col(out[end_ln], call.end_col_offset or 0) - 1
+                sep = ", " if call.args or call.keywords else ""
+                out[end_ln] = out[end_ln][:end_col] + sep + f"at={at_expr}" + out[end_ln][end_col:]
+                return out
+
+    # Anything else waits for the word first, replacing a wait for a word just before it
+    indent = _get_indent(out, lo)
+    body = construct_fn.body
+    prev = None
+    for i, s in enumerate(body):
+        if s is stmt and i > 0:
+            prev = body[i - 1]
+    if (
+        prev is not None
+        and isinstance(prev, ast.Expr)
+        and isinstance(prev.value, ast.Call)
+        and _parse_word_sync(prev.value, _call_name(prev.value)) is not None
+        and (prev.end_lineno or prev.lineno) == lo - 1
+    ):
+        return _replace_node_text(out, prev.lineno, prev.end_lineno or prev.lineno, prev.value, f"self.wait_until({at_expr})")
+    return out[:lo - 1] + [f"{indent}self.wait_until({at_expr})"] + out[lo - 1:]
 
 
 def _definition_end(construct_fn: Any, var: str) -> int | None:
@@ -3000,7 +3537,49 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
         method = op.get("method", "self.add_sound")
         pos_args = list(op.get("args") or [])
         kw_args = dict(op.get("kwargs") or {})
-        new_lines = commit_insert([_format_call(method, pos_args, kw_args)])
+        call_text = _format_call(method, pos_args, kw_args)
+        assign_var = str(op.get("assign_var") or "").strip()
+        if assign_var:
+            if not re.fullmatch(r"[A-Za-z_]\w*", assign_var):
+                return {"ok": False, "error": f"Not a variable name: {assign_var!r}"}
+            assign_var = _unique_var_name(assign_var, existing_vars)
+            call_text = f"{assign_var} = {call_text}"
+        new_lines = commit_insert([call_text])
+
+    elif kind == "add_chapter":
+        title = str(op.get("title") or "").strip()
+        if not title:
+            return {"ok": False, "error": "A chapter needs a title."}
+        new_lines = commit_insert([f"self.mark_chapter({json.dumps(title, ensure_ascii=False)})"])
+
+    elif kind == "rename_chapter":
+        title = str(op.get("title") or "").strip()
+        if not title:
+            return {"ok": False, "error": "A chapter needs a title."}
+        stmt = _statement_at(construct_fn, int(op["lineno"]))
+        call = stmt.value if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call) else None
+        if call is None:
+            return {"ok": False, "error": "No chapter on that line."}
+        literal = json.dumps(title, ensure_ascii=False)
+        if _call_name(call) == "self.mark_chapter" and call.args:
+            node = call.args[0]
+        else:
+            node = _kwarg_node(call, "name")
+        if node is None:
+            return {"ok": False, "error": "No chapter on that line."}
+        new_lines = _replace_node_text(lines, stmt.lineno, stmt.end_lineno or stmt.lineno, node, literal)
+
+    elif kind == "set_subtitles":
+        result = _set_subtitles(lines, construct_fn, indent, op)
+        if isinstance(result, str):
+            return {"ok": False, "error": result}
+        new_lines = result
+
+    elif kind == "sync_to_word":
+        result = _sync_to_word(lines, construct_fn, existing_vars, op)
+        if isinstance(result, str):
+            return {"ok": False, "error": result}
+        new_lines = result
 
     elif kind == "insert_custom_code":
         code = op.get("code", "").rstrip()
@@ -3217,11 +3796,14 @@ def live_scene_is_moving(scene: Any, timeline: Any = None) -> bool:
     if getattr(scene, "paused", False):
         return False
     try:
-        if scene.should_update_mobjects():
+        # A mobject which follows the clock but has nothing more to show, the subtitles once
+        # the narration is over say, does not keep the scene moving, see Scene.live_scene_moves
+        if scene.live_scene_moves():
             return True
     except Exception:
         pass
     return any(not getattr(task, "done", False) for task in getattr(scene, "tasks", None) or [])
+
 
 
 def _live_layout_signature(scene: Any) -> str:

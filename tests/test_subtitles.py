@@ -160,3 +160,85 @@ def test_word_glyphs_by_count_and_by_position():
     assert sum(len(g) for g in groups) == 6
     xs = [g.get_center()[0] for group in groups for g in group]
     assert xs == sorted(xs)
+
+
+# Caption: a line of your own, shown as a subtitle
+
+def test_caption_sits_at_the_bottom_outlined_with_no_box():
+    from datacut.constants import FRAME_HEIGHT
+    from datacut.mobject.subtitles import Caption
+    cap = Caption("Hello, world!")
+    assert cap.box is None and cap.text.get_width() > 0
+    glyph = cap.text.family_members_with_points()[0]
+    assert glyph.get_stroke_width() > 0 and glyph.stroke_behind
+    assert cap.get_bottom()[1] == pytest.approx(-FRAME_HEIGHT / 2 + 0.5, abs=1e-3)
+    assert cap.is_fixed_in_frame()
+    top = Caption("Arriba", edge=np.array([0, 1, 0]), background_opacity=0.5)
+    assert top.box is not None and top.get_top()[1] > 0
+    # A rounded box, wider than the text on each side
+    assert top.box.get_width() > top.text.get_width()
+
+
+def test_highlighting_a_word_keeps_its_outline_dark(narration):
+    clock, clip = narration
+    subs = Subtitles(clock, [clip], highlight_color=YELLOW)
+    clock.time = 10.5
+    subs.follow()
+    lit = subs._glyphs[1][0]
+    assert tuple(np.round(color_to_rgb(lit.get_fill_color()), 3)) == tuple(np.round(color_to_rgb(YELLOW), 3))
+    assert tuple(np.round(color_to_rgb(lit.get_stroke_color()), 3)) == (0.0, 0.0, 0.0)
+    assert lit.get_stroke_width() > 0 and lit.stroke_behind
+
+
+def test_a_long_caption_is_shrunk_to_fit():
+    from datacut.mobject.subtitles import Caption
+    cap = Caption("word " * 60, max_width=6)
+    assert cap.text.get_width() <= 6 + 1e-6
+
+
+def test_scene_caption_shows_for_its_duration():
+    from tests.test_timeline import make_scene
+    scene = make_scene()
+    cap = scene.caption("Hola", duration=1.0, fade=0.2)
+    assert cap.task is not None
+    shown = lambda: any(cap in m.get_family() for m in scene.mobjects)
+    scene.wait(0.5)
+    assert shown() and max(m.get_fill_opacity() for m in cap.text.family_members_with_points()) > 0.5
+    scene.wait(1.0)
+    assert not shown()
+
+
+def test_words_not_said_yet_and_said_can_be_dimmed(narration):
+    clock, clip = narration
+    subs = Subtitles(clock, [clip], highlight_color=None, upcoming_opacity=0.3, spoken_opacity=0.6)
+    clock.time = 10.5
+    subs.follow()
+    opacity = lambda word: {round(g.get_fill_opacity(), 2) for g in subs._glyphs[word]}
+    assert opacity(0) == {0.6}      # "la", said
+    assert opacity(1) == {1.0}      # "matemática", being said
+    assert opacity(2) == {0.3} and opacity(3) == {0.3}
+    clock.time = 10.85
+    subs.follow()
+    assert opacity(1) == {0.6} and opacity(2) == {1.0} and opacity(3) == {0.3}
+
+
+def test_a_caption_sits_above_the_subtitles_at_the_same_edge(narration):
+    from tests.test_timeline import make_scene
+    scene = make_scene()
+    plain = scene.caption("Sola", duration=1)
+    scene.add_subtitles()
+    above = scene.caption("Encima", duration=1)
+    assert above.get_bottom()[1] > plain.get_bottom()[1] + 0.4
+    top = scene.caption("Arriba", duration=1, edge=np.array([0.0, 1.0, 0.0]))
+    assert top.get_top()[1] == pytest.approx(4.0 - 0.5, abs=1e-3)
+
+
+def test_subtitles_are_idle_once_the_narration_is_over(narration):
+    clock, clip = narration
+    subs = Subtitles(clock, [clip])
+    clock.time = 10.5
+    subs.follow()
+    assert not subs.is_idle()
+    clock.time = 60.0
+    subs.follow()
+    assert subs.is_idle()

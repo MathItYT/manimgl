@@ -13,12 +13,14 @@ not shift between renders.
 
 A transcript can also go with the sound, as a file beside it named after it, overview1.wav's
 being overview1.transcript.json, which is then used instead of whisper wherever it is found.
-Whisper does not run in the browser, where this is how a scene knows what its narration says:
-write one on the desktop and bring it along with the sound, into the editor's assets say,
+faster-whisper does not run in the browser. There the web editor transcribes the sound itself,
+with Whisper on WebGPU (or WebAssembly), and writes that file beside it: a scene that needs a
+transcript raises TranscriptionNeeded, and the editor offers to transcribe the sound and runs the
+scene again. One can also be written on the desktop and brought along with the sound,
 
     python -m datacut.transcribe overview1.wav --language es
 
-or hand one to add_sound(..., transcript="narration.json") under any name. One written of
+or handed to add_sound(..., transcript="narration.json") under any name. One written of
 other audio than the sound's, the sound having been edited since say, is said to be so; on the
 desktop whisper then works the sound out anew.
 
@@ -58,7 +60,10 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from typing import Iterable
 
-__all__ = ["Word", "Transcript", "transcribe", "transcript_file_for", "write_transcript_file"]
+__all__ = [
+    "Word", "Transcript", "TranscriptionNeeded", "transcribe", "transcript_file_for",
+    "write_transcript_file",
+]
 
 # Bumped whenever what is cached changes meaning, so that old entries are worked out again
 CACHE_VERSION = 1
@@ -340,6 +345,52 @@ def write_transcript_file(source: str, **options) -> str:
     return transcript.save(path, source_sha256=source_key)
 
 
+class TranscriptionNeeded(RuntimeError):
+    """
+    Raised in the browser, where faster-whisper cannot run, for a sound with no transcript beside
+    it. The web editor catches it: it transcribes the sound with Whisper on WebGPU (see
+    editor/transcription.js), writes NAME.transcript.json beside it, and runs the scene again.
+    Elsewhere, transcribe the sound on the desktop with `python -m datacut.transcribe`.
+
+    Its message ends in a line the editor reads, `[datacut:transcribe] {...}`, with the sound's
+    path and the options it was asked for.
+    """
+
+    MARKER = "[datacut:transcribe]"
+
+    def __init__(self, source, language: str | None = None, model: str | None = None,
+                 prompt: str | None = None):
+        self.source = source
+        self.language = language
+        self.model = model
+        self.prompt = prompt
+        if isinstance(source, Sound):
+            self.path = None
+            name = "this Sound"
+            how = "hand add_sound(..., transcript=...) a transcript of it"
+        else:
+            self.path = _full_sound_path(source)
+            name = os.path.basename(os.fspath(source))
+            stem = os.path.splitext(name)[0]
+            how = (
+                f"transcribe it in the editor (Whisper on WebGPU), or on the desktop with\n"
+                f"    python -m datacut.transcribe {name}" + (f" --language {language}" if language else "")
+                + f"\nand import {stem}.transcript.json beside it"
+            )
+        info = json.dumps({
+            "path": self.path, "language": language, "model": model, "prompt": prompt,
+        }, ensure_ascii=False)
+        super().__init__(f"{name} has no transcript yet: {how}.\n{self.MARKER} {info}")
+
+
+def _full_sound_path(source) -> str | None:
+    from datacut.utils.sounds import get_full_sound_file_path
+    try:
+        return os.path.abspath(os.fspath(get_full_sound_file_path(os.fspath(source))))
+    except OSError:
+        return None
+
+
 def _from_file_beside(source, source_key: str) -> Transcript | None:
     """The transcript going with `source`, where there is one of the same audio, see the docstring"""
     path = transcript_file_for(source)
@@ -456,14 +507,7 @@ def transcribe(
         if beside is not None:
             return beside
     if sys.platform == "emscripten":
-        name = os.path.basename(os.fspath(source)) if not isinstance(source, Sound) else "it"
-        stem = os.path.splitext(name)[0]
-        raise RuntimeError(
-            f"Whisper does not run in the browser. Transcribe {name} on the desktop with\n"
-            f"    python -m datacut.transcribe {name} --language es\n"
-            f"and import {stem}.transcript.json beside it, or hand add_sound a transcript, "
-            "see datacut.scene.transcript"
-        )
+        raise TranscriptionNeeded(source, language=language, model=model, prompt=prompt)
     key = hashlib.sha256(json.dumps(
         [CACHE_VERSION, source_key, model, language, prompt], ensure_ascii=False,
     ).encode()).hexdigest()[:32]

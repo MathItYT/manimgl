@@ -724,6 +724,93 @@ class AudioProcedural(Scene):
     ],
   },
 
+  "example:narration-subtitles": {
+    id: "example:narration-subtitles",
+    title: "Example: Narration with subtitles, word sync, chapters and a caption",
+    activeFile: "main.py",
+    files: [
+      {
+        path: "main.py",
+        content: `from datacut import *
+
+
+class NarratedIntro(Scene):
+    def construct(self):
+        # A voice-over and what it says: here a silent stand-in with its transcript beside it.
+        # Record your own with the Record button, and Whisper writes NAME.transcript.json
+        voice = self.add_sound(Sound.silence(5.0), voice=True, transcript="voice.transcript.json")
+        self.add_subtitles(highlight_color=YELLOW, upcoming_opacity=0.35)
+
+        title = Text("Probability", font="Inter", weight=BOLD, font_size=72)
+        circle = Circle(radius=1.4, color=TEAL).set_fill(TEAL, 0.3).shift(DOWN * 0.4)
+
+        self.mark_chapter("Intro")
+        self.wait_until(voice.at("probability"))
+        self.play(Write(title.to_edge(UP)))
+        self.wait_until(voice.at("sample space"))
+        self.play(GrowFromCenter(circle), name="Sample space")
+        self.caption("Ω: every possible outcome", duration=2.0, edge=UP, buff=1.6,
+                     background_opacity=0.55)
+        self.wait(2.5)
+`,
+      },
+      {
+        path: "voice.transcript.json",
+        content: `{"language": "en", "duration": 5.0,
+ "words": [
+  [" Today", 0.2, 0.5, 1.0],
+  [" we", 0.5, 0.65, 1.0],
+  [" talk", 0.65, 0.9, 1.0],
+  [" about", 0.9, 1.15, 1.0],
+  [" probability.", 1.15, 1.9, 1.0],
+  [" It", 2.3, 2.45, 1.0],
+  [" starts", 2.45, 2.8, 1.0],
+  [" with", 2.8, 2.95, 1.0],
+  [" the", 2.95, 3.05, 1.0],
+  [" sample", 3.05, 3.4, 1.0],
+  [" space.", 3.4, 4.0, 1.0]
+ ]}
+`,
+      },
+    ],
+  },
+
+  "example:captions": {
+    id: "example:captions",
+    title: "Example: Captions (self.caption and Caption)",
+    activeFile: "main.py",
+    files: [
+      {
+        path: "main.py",
+        content: `from datacut import *
+
+
+class Captions(Scene):
+    def construct(self):
+        board = VGroup(*[
+            Square(1.2).set_fill(color, 1).set_stroke(width=0)
+            for color in [BLUE, WHITE, YELLOW, RED, GREEN, GREY]
+        ]).arrange(RIGHT, buff=0).set_width(FRAME_WIDTH).to_edge(DOWN, buff=0)
+        self.add(board)
+
+        # Bold Inter with a soft outline: legible on any background, no box
+        self.caption("Captions read on anything", duration=2.5)
+        self.wait(0.6)
+        # A box with rounded ends, at the top, in a color of your own
+        self.caption("¡Con caja redondeada!", duration=2.0, edge=UP, background_opacity=0.6,
+                     color=YELLOW)
+        self.wait(2.5)
+
+        # Caption is a mobject too, fixed in the frame
+        note = Caption("No outline, a blue box", outline_width=0, background_opacity=0.8,
+                       background_color=BLUE_E, edge=UP)
+        self.play(FadeIn(note, shift=DOWN * 0.2))
+        self.wait()
+`,
+      },
+    ],
+  },
+
   "example:interactivity-mouse-scroll": {
     id: "example:interactivity-mouse-scroll",
     title: "Example: Interactivity (Mouse, Scroll and Keyboard)",

@@ -242,6 +242,7 @@ class MarkupText(StringMobject):
         self.alignment = alignment or text_config.alignment
         self.line_width = line_width
         self.font = font or text_config.font
+        ensure_bundled_font(self.font)
         self.slant = slant
         self.weight = weight
 
@@ -720,6 +721,31 @@ class Code(MarkupText):
         '<path d="M17.0 9.4Q18.7 10.9 20.5 12.4Q18.7 13.8 17.0 15.3Q17.3 15.6 17.7 16.0Q19.8 14.2 22.0 12.3Q19.8 10.5 17.7 8.7Q17.3 9.1 17.0 9.4Z" fill="#FF4689" fill-opacity="1.00"  fill-rule="evenodd" stroke-linejoin="round"/>'
         '</svg>'
     )
+
+
+# Fonts shipped with DataCut (datacut/assets/fonts, under the SIL Open Font License), which
+# Text finds by family name whether or not the system has them. The browser editor loads its
+# own copies of them before any scene runs.
+BUNDLED_FONT_FAMILIES = {
+    "Inter": ("Inter-Regular.otf", "Inter-Bold.otf", "Inter-Italic.otf", "Inter-BoldItalic.otf"),
+}
+_bundled_fonts_registered: set[str] = set()
+
+
+def ensure_bundled_font(family: str | None) -> None:
+    """Hands Pango DataCut's own copy of font `family` once, where it is one of BUNDLED_FONT_FAMILIES"""
+    if not family or family in _bundled_fonts_registered or sys.platform == "emscripten":
+        return
+    files = BUNDLED_FONT_FAMILIES.get(family)
+    if not files:
+        return
+    _bundled_fonts_registered.add(family)
+    folder = Path(__file__).resolve().parents[2] / "assets" / "fonts"
+    for name in files:
+        try:
+            manimpango.register_font(str(folder / name))
+        except Exception as error:  # A missing font falls back to the system's, as any would
+            log.warning("Could not load the bundled font %s: %s", name, error)
 
 
 @contextmanager

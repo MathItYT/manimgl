@@ -6,6 +6,7 @@ import { createParamInspector } from "./visual_params.js";
 import { createPenTool } from "./visual_pen.js";
 import { createCssPanel } from "./visual_css.js";
 import { isDataFilePath, parseDataColumns, chooseChart, buildChartOperation } from "./data_drop.js";
+import { narrationTrackHtml, chapterFlagsHtml, bindNarration, refreshPanel, openPanel, isPanelOpen, closePanel } from "./visual_narration.js";
 
 function escHtml(str) {
   return String(str ?? "")
@@ -140,6 +141,8 @@ export function createVisualEditor({
   // (resolving to their project paths), and a project file's text is read for its columns
   importDataFiles = null,
   readProjectText = null,
+  // Narration: recording, Whisper transcripts, picking words (editor/narration.js)
+  narration = null,
 }) {
   let catalog = null;
   let customClasses = { mobjects: [], animations: [], vfx: [], tasks: [], modifiers: [], materials: [] };
@@ -2669,6 +2672,7 @@ export function createVisualEditor({
           <button type="button" class="vs-mini${insertMode === "playhead" && playheadTime <= 0.01 ? " primary" : ""}" id="vs-ins-start" title="Insert at 0.00s (beginning of scene)">0.0s</button>
           <button type="button" class="vs-mini${insertMode === "playhead" && playheadTime > 0.01 ? " primary" : ""}" id="vs-ins-playhead" title="Insert at current playhead time">Playhead</button>
           <button type="button" class="vs-mini${insertMode === "end" ? " primary" : ""}" id="vs-ins-end" title="Insert at end of scene">End</button>
+          <button type="button" class="vs-mini${isPanelOpen() ? " primary" : ""}" id="vs-narration-btn" title="Narration: record, transcribe (Whisper), sync steps to words, chapters, subtitles and captions">🎙 Narration</button>
         </div>
         <div class="vs-tl-controls">
           <span class="vs-hud-coords" id="vs-hud-coords">Drag shapes to canvas or timeline</span>
@@ -2688,11 +2692,12 @@ export function createVisualEditor({
           <div class="vs-ruler-corner">LAYERS</div>
           <div class="vs-ruler-lane" id="vs-ruler-lane" style="width:${laneWidth}px">
             ${rulerTicks}
+            ${chapterFlagsHtml(model, pxPerSec)}
             <div class="vs-playhead" id="vs-playhead" style="left:${Math.round(playheadTime * pxPerSec)}px"></div>
             <div class="vs-snap-guide" id="vs-snap-guide" hidden></div>
           </div>
         </div>
-        <div class="vs-tracks-body">${trackRowsHtml}</div>
+        <div class="vs-tracks-body">${narrationTrackHtml(model, pxPerSec, laneWidth, getSelectedStep())}${trackRowsHtml}</div>
       </div>
     `;
 
@@ -2703,6 +2708,30 @@ export function createVisualEditor({
         if (typeof nextPlaying === "boolean") setPlayingState(nextPlaying, Boolean(isSceneRunning?.()));
       }
     });
+    const narrationCtx = {
+      root: bottomDockEl,
+      model,
+      narration,
+      applyOp,
+      getSelectedStep,
+      playheadTime: () => playheadTime,
+      showToast,
+      seek: (t) => {
+        playheadTime = Math.max(0, t);
+        insertMode = "playhead";
+        insertAfterLineno = null;
+        if (typeof seekTimelineToTime === "function") seekTimelineToTime(playheadTime);
+        renderBottomDock();
+      },
+    };
+    bottomDockEl.querySelector("#vs-narration-btn")?.addEventListener("click", () => {
+      if (isPanelOpen()) closePanel();
+      else openPanel(narrationCtx);
+      const btn = bottomDockEl.querySelector("#vs-narration-btn");
+      btn?.classList.toggle("primary", isPanelOpen());
+    });
+    bindNarration(narrationCtx);
+    refreshPanel(narrationCtx);
     bottomDockEl.querySelector("#vs-add-mode")?.addEventListener("change", e => { defaultAddMode = e.target.value; });
     bottomDockEl.querySelector("#vs-bg-toggle")?.addEventListener("change", e => { continuousBg = e.target.checked; });
     bottomDockEl.querySelector("#vs-magnet-btn")?.addEventListener("click", () => {
@@ -3295,6 +3324,7 @@ export function createVisualEditor({
       canvasEl?.removeEventListener("wheel", onStudioWheel, { capture: true });
       canvasOverlayEl?.removeEventListener("wheel", onStudioWheel, { capture: true });
       if (canvasOverlayEl) canvasOverlayEl.innerHTML = "";
+      closePanel();
     },
     async refresh() {
       if (isActive) await refreshModel();

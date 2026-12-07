@@ -927,6 +927,27 @@ class Scene(object):
             mob.has_updaters() for mob in self.mobjects
         )
 
+    def live_scene_moves(self) -> bool:
+        """
+        Whether the scene left running after construct changes by itself: as
+        should_update_mobjects, but leaving out mobjects that follow the clock with nothing more
+        to show (is_idle), the subtitles once the narration is over say, so that the clock stops
+        and a scene with subtitles is still once it is done
+        """
+        if self.always_update_mobjects:
+            return True
+        for mob in self.mobjects:
+            if not mob.has_updaters():
+                continue
+            is_idle = getattr(mob, "is_idle", None)
+            try:
+                if callable(is_idle) and is_idle():
+                    continue
+            except Exception:
+                pass
+            return True
+        return False
+
     # Related to time
     def get_max_time(self) -> float:
         return self.max_time
@@ -2064,6 +2085,64 @@ class Scene(object):
         self.add(subtitles)
         return subtitles
 
+    def caption(
+        self,
+        text: str,
+        duration: float = 2.0,
+        at: float | None = None,
+        fade: float = 0.25,
+        **caption_options,
+    ):
+        """
+        Shows a line of text of your own as a subtitle, see datacut.mobject.subtitles.Caption
+        for the options (font_size, color, edge, background_opacity...): it fades in, stays
+        `duration` seconds and fades out, in the background, from now or from `at` on the
+        scene's clock, so the scene goes on meanwhile:
+
+            self.caption("First, the sample space", duration=3)
+            self.caption("¡Ojo!", at=voice.at("cuidado"), color=YELLOW)
+
+        Hands back the Caption; its `task` is the background animation, see play_background.
+        """
+        from datacut.mobject.subtitles import Caption
+        return self._show_caption(Caption(text, **caption_options), duration, at, fade)
+
+    async def caption_async(self, text: str, duration: float = 2.0, at: float | None = None,
+                            fade: float = 0.25, **caption_options):
+        """caption in the browser, which the editor's code transform calls, awaited"""
+        from datacut.mobject.subtitles import Caption
+        return self._show_caption(await Caption.create(text, **caption_options), duration, at, fade)
+
+    def _show_caption(self, caption, duration: float, at: float | None, fade: float):
+        from datacut.animation.animation import Animation
+        from datacut.animation.composition import Succession
+        from datacut.animation.fading import FadeIn, FadeOut
+        self._clear_subtitles(caption)
+        fade = max(0.0, min(float(fade), float(duration) / 2))
+        steps = []
+        if fade > 0:
+            steps.append(FadeIn(caption, run_time=fade))
+        steps.append(Animation(caption, run_time=max(float(duration) - 2 * fade, 1e-3), remover=False))
+        if fade > 0:
+            steps.append(FadeOut(caption, run_time=fade))
+        caption.task = self.play_background(Succession(*steps), at=at)
+        return caption
+
+    def _clear_subtitles(self, caption) -> None:
+        """
+        Moves a caption off the subtitles of the narration where both sit against the same edge,
+        so the two never draw over each other: a line further in
+        """
+        from datacut.mobject.subtitles import Subtitles
+        import numpy as np
+        edge = getattr(caption, "edge", None)
+        if edge is None:
+            return
+        for mob in self.mobjects:
+            if isinstance(mob, Subtitles) and np.allclose(np.array(mob.edge, dtype=float), edge):
+                caption.shift(-edge * (mob.line_height() + 0.3))
+                return
+
     def set_master_audio(self, process: Callable[[Sound], Sound] | None) -> None:
         """
         Puts the whole of the movie's audio through `process` before it is written, as the
@@ -2125,7 +2204,7 @@ class Scene(object):
             # requestAnimationFrame is the browser clock. Update animated scenes
             # as usual, and also draw every browser frame while recording so the
             # capture callback receives a continuous video timeline.
-            if self.should_update_mobjects() or recording_active or self.timeline.playing:
+            if self.live_scene_moves() or recording_active or self.timeline.playing:
                 await self.update_frame_async(dt=dt, force_draw=True)
             elif has_undrawn_event:
                 postprocess_settle_until = (

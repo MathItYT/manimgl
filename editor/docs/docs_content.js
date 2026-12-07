@@ -83,6 +83,7 @@ export const QUICKSTART_STEPS = [
         <li><strong>Pen tool (<code>P</code>):</strong> draw Bézier paths like in Illustrator, and get a <code>PenPath</code> back in your code.</li>
         <li><strong>Direct Canvas Manipulation:</strong> hover over mobjects to highlight and click <strong>children &amp; grandchildren</strong> (<code>eq[0][2]</code>) directly; drag the gizmo to move, <code>Shift+Wheel</code> to scale, drag the rotate handle or press <code>Alt+X/Y/Z+Wheel</code> for 3D rotation, <code>Delete</code> to destroy, and <code>Ctrl+Z/Y</code> to undo/redo.</li>
         <li><strong>Multi-Track Timeline:</strong> scrub or click <strong>Play / Pause</strong> (enabled once the initial render pass finishes), toggle the <strong>Magnet</strong> for grid/angle/clip snapping, and drag declarations (<code>mob = ...</code>), <code>self.add(..., at=t)</code>, <code>self.remove(..., at=t)</code>, or <code>self.play_background(..., at=t)</code> clips horizontally to retime them.</li>
+        <li><strong>Narration:</strong> the <strong>Narration</strong> track shows every word your voice-over says. Click a word to make the selected step start when it is said, and open the <strong>🎙 Narration</strong> panel to record, transcribe with Whisper on your GPU, edit the transcript, add chapters, subtitles and captions.</li>
         <li><strong>Pro Tools:</strong> live-validated <code>Text</code>/<code>MarkupText</code>/<code>Typst</code>/<code>Tex</code>/<code>Code</code> editor (with bundled <code>Consolas</code>), <strong>Axes &amp; NumberLine</strong> coordinate numbers &amp; custom labels (one row each: type <code>π</code>, <code>2π</code> or <code>1.5</code>), <strong>Typst → Typst Equation Morph</strong> (part-by-part mapping, <code>from_copy</code>, <code>path_arc</code>/<code>path_func</code>), <strong>Keyframe Animator</strong>, and an interactive <strong>Cubic-Bezier Spline Editor</strong> for custom <code>rate_func</code>s.</li>
       </ul>
     `,
@@ -356,6 +357,9 @@ print(f"mean = {data.mean():.3f}, std = {data.std():.3f}")</code></pre>
         <li><strong>Drag Clips &amp; Declarations in Time:</strong> drag any declaration (<code>mob = ...</code>), <code>self.add(..., at=t)</code>, <code>self.remove(..., at=t)</code>, <code>self.play(...)</code>, or <code>self.play_background(..., at=t)</code> clip horizontally to retime it, and drag the right edge of animation/wait clips to resize duration.</li>
         <li><strong>Embedded scenes follow the playhead:</strong> scrubbing back and forth also rewinds and replays every <code>VideoMobject.from_scene(...)</code>, so each one shows the frame of its own scene at that moment.</li>
       </ul>
+
+      <h3>Narration track, chapters, subtitles and captions</h3>
+      <p>A scene with a voice-over (<code>add_sound(..., voice=True)</code>) gets a <strong>Narration</strong> track showing its words: click one to make the selected step wait for it. The <strong>🎙 Narration</strong> button opens the panel to record, transcribe, edit the transcript, and add chapters, subtitles and captions. See <a href="#" data-doc-link="narration">Narration, Subtitles and Captions</a>.</p>
 
       <h2>5. Typography, Axes Numbers, Equation Morph, Keyframes &amp; Splines</h2>
       <ul>
@@ -684,7 +688,7 @@ marks = VGroup(Checkmark(height=0.6), Exmark(height=0.6)).arrange(RIGHT)</code><
         <li><code>Sound</code> lets you synthesize and process procedural audio in memory: <code>Sound.tone(freq, duration)</code> (accepts frequency sweeps like <code>(300, 680)</code>), <code>Sound.noise(duration, color="pink")</code>, <code>envelope</code>, <code>fade_in</code>/<code>fade_out</code>, <code>bandpass</code>/<code>lowpass</code>/<code>highpass</code>, <code>reverb</code>, <code>echo</code>, <code>pan</code>, <code>mix</code> and <code>then</code>.</li>
         <li><strong>SFX library:</strong> register effects by name with <code>register_sfx("pop", sound)</code> or whole folders with <code>add_sfx_directory("sfx")</code>, and trigger them with <code>self.add_sfx("pop", time_offset=0, gain=0)</code>.</li>
         <li><code>SoundClip</code> represents clips on the timeline with support for transcription and per-word sync (<code>wait_for_word</code>).</li>
-        <li><code>Transcript</code> + <code>wait_for_word("word")</code> (with <code>faster-whisper</code>) and <code>Subtitles</code> sync animations and subtitles word by word with your narration.</li>
+        <li><code>Transcript</code> + <code>wait_for_word("word")</code> (with <code>faster-whisper</code> on the desktop, Whisper on WebGPU in the editor) and <code>Subtitles</code> sync animations and subtitles word by word with your narration. See <a href="#" data-doc-link="narration">Narration, Subtitles and Captions</a>.</li>
       </ul>
       <div class="doc-example" data-example-id="example:audio-sfx"></div>
 
@@ -715,6 +719,72 @@ marks = VGroup(Checkmark(height=0.6), Exmark(height=0.6)).arrange(RIGHT)</code><
       </ul>
       <div class="doc-example" data-example-id="example:scene-task-background"></div>
       <div class="doc-example" data-example-id="example:scene-task-custom"></div>
+    `,
+  },
+  {
+    id: "narration",
+    title: "Narration, Subtitles and Captions",
+    html: `
+      <h1>Narration, Subtitles and Captions</h1>
+      <p>A voice-over is a sound added with <code>voice=True</code>. DataCut knows every word it says, with its time, from a transcript: <code>NAME.transcript.json</code> beside the sound. With it, animations start on a word, subtitles light up each word as it is said, and the timeline shows the words.</p>
+<pre><code>voice = self.add_sound("voz.wav", voice=True)
+self.add_subtitles()                              # on-screen subtitles
+self.enable_subtitles()                           # and an .srt beside the movie
+self.wait_until(voice.at("matemática más densa")) # until those words are said
+self.play(Write(title))
+self.caption("A line of your own", duration=2)  # fades in, stays, fades out</code></pre>
+      <div class="doc-example" data-example-id="example:narration-subtitles"></div>
+
+      <h2>1. Recording with the microphone</h2>
+      <p>The <strong>Record</strong> button in the top bar (or <strong>Record narration…</strong> in a sound's menu in Files, or <strong>Record</strong> in the Narration panel) opens the recorder. The browser asks once for the microphone; the sound never leaves it.</p>
+      <ul>
+        <li><strong>Input:</strong> pick the microphone, and turn the browser's own noise suppression, echo cancellation and automatic gain on or off.</li>
+        <li><strong>Filters</strong>, heard live with <em>Monitor</em>: a <strong>high-pass</strong> filter (removes rumble and hum), a <strong>noise gate</strong> (silences what is under its threshold, drawn as a line on the level meter; set how fast it closes and by how much), a <strong>compressor</strong> (evens out loud and quiet passages) and a <strong>gain</strong>, then a limiter so nothing clips.</li>
+        <li><strong>After recording:</strong> silence at the start and end is trimmed and the level is normalized to −1 dB (both optional). Listen back, then save it as a WAV in the project, optionally <strong>transcribed</strong> and <strong>added to the scene</strong> as <code>voice = self.add_sound("narration_1.wav", voice=True)</code>.</li>
+        <li><code>Space</code> starts and stops recording. Settings are remembered.</li>
+      </ul>
+
+      <h2>2. Transcribing in the browser: Whisper on WebGPU</h2>
+      <p>On the desktop, <code>python -m datacut.transcribe voice.wav</code> (or the first run of a scene that needs it) transcribes with <code>faster-whisper</code>. In the editor, Whisper runs <strong>on your GPU through WebGPU</strong> (on the CPU, more slowly, where the browser has no WebGPU) in a background worker, and writes the same <code>NAME.transcript.json</code>.</p>
+      <ul>
+        <li>When a scene needs the words of a sound with no transcript yet, the editor asks once, transcribes it, and runs the scene again. You can also transcribe from a sound's menu in Files (<strong>Transcribe</strong>) or from the Narration panel.</li>
+        <li><strong>Models:</strong> <em>Tiny</em> (~75 MB), <em>Base</em> (~150 MB), <em>Small</em> (~300 MB, the default with WebGPU) and <em>Large v3 Turbo</em> (~1 GB, the most accurate). A model is downloaded the first time only and kept by the browser.</li>
+        <li><strong>Language:</strong> always named, your browser's language unless you choose another in the transcript editor, or in code with <code>self.set_transcription(language="en")</code>. Whisper in the browser treats speech in an unnamed language as English and translates it, so there is no "detect".</li>
+        <li>The audio is never uploaded: only the model is downloaded.</li>
+      </ul>
+
+      <h2>3. Editing the transcript</h2>
+      <p><strong>Edit transcript…</strong> (in a sound's menu, or <strong>Edit</strong> in the Narration panel) opens the transcript over the waveform. Whisper can mishear a word or misplace it slightly; fix it here:</p>
+      <ul>
+        <li><strong>Words:</strong> double-click a word (or press <code>Enter</code>) to retype it. Words Whisper was unsure of are marked in yellow.</li>
+        <li><strong>Timestamps:</strong> drag a word to move it, drag its edges to change its start or end, or type the times in the side panel. <strong>Start/End ← playhead</strong> set them to the moment being played.</li>
+        <li><strong>Tools:</strong> split, merge, insert and delete words, shift every word by an offset, undo, zoom (<code>Ctrl+Wheel</code>) and play back with the word being said highlighted.</li>
+        <li><strong>Transcribe again</strong> with another model or language. <code>Ctrl+S</code> saves.</li>
+      </ul>
+
+      <h2>4. Narration in Visual Mode</h2>
+      <ul>
+        <li><strong>Narration track:</strong> above the layers, each word at its time. Words that something waits for are green.</li>
+        <li><strong>Sync to a word:</strong> select a step (a play, wait…), then click a word: <code>self.wait_until(voice.at("word"))</code> is written before it, so it starts when the word is said. Shift+click selects a phrase. <strong>Choose words…</strong> in the panel picks them from the transcript instead. Clicking a word with nothing selected moves the playhead there.</li>
+        <li><strong>Chapters:</strong> pink flags on the ruler. Add one at the playhead, rename or delete them in the panel; they are written as <code>self.mark_chapter("Intro")</code>, and also come from <code>name="..."</code> on a play or wait. Chapters can be exported one by one from the Render Queue.</li>
+        <li><strong>Subtitles:</strong> turn on the <code>.srt</code> and the on-screen subtitles, and set their highlight color, position, size, outline, box, how opaque the words not said yet and the words already said are, and how many characters a line holds. <strong>Apply</strong> writes <code>self.enable_subtitles()</code> / <code>self.add_subtitles(...)</code>.</li>
+        <li><strong>Captions:</strong> type a line and its duration, and <strong>Add at playhead</strong> writes <code>self.caption("...", duration=...)</code> at that moment.</li>
+        <li><strong>Play</strong> plays the scene back with its sound.</li>
+      </ul>
+
+      <h2>5. How subtitles look</h2>
+      <p>Subtitles and captions are drawn the way video subtitles are today: <strong>bold Inter</strong> with a soft dark outline behind the letters, legible on anything, with no box. Inter ships with DataCut, so it looks the same on the desktop and in the browser. Everything can be changed:</p>
+      <ul>
+        <li><code>highlight_color=YELLOW</code>: the color of the word being said (its fill only; the outline stays dark). <code>None</code> for no highlight.</li>
+        <li><code>upcoming_opacity=0.35</code>: words not said yet come up as they are said. <code>spoken_opacity=0.5</code>: words already said fade.</li>
+        <li><code>outline_width=6</code>, <code>outline_color=BLACK</code>, <code>outline_opacity=0.75</code>: the outline, none at width 0.</li>
+        <li><code>background_opacity=0.55</code>: a box with rounded ends behind each line (none by default), with <code>background_color</code> and <code>background_buff</code>.</li>
+        <li><code>edge=UP</code>, <code>buff</code>, <code>max_width</code>, <code>max_chars</code>, <code>text_config=dict(font_size=40, font="...")</code>, or <code>text=</code> any class (<code>TypstText</code> say) or function making a line.</li>
+      </ul>
+
+      <h2>6. Captions of your own: <code>Caption</code> and <code>self.caption</code></h2>
+      <p><code>self.caption(text, duration=2, at=None, fade=0.25, **options)</code> shows a line of your own as a subtitle, fixed in the frame, fading in and out in the background while the scene goes on. <code>at=voice.at("word")</code> shows it when a word is said. Where on-screen subtitles sit at the same edge, the caption goes just above them. <code>Caption(text, font_size=32, color=WHITE, font=None, weight="BOLD", edge=DOWN, ...)</code> is the mobject itself, in the shelf under <em>Media &amp; Shaders</em>, with the same outline and box options.</p>
+      <div class="doc-example" data-example-id="example:captions"></div>
     `,
   },
   {
@@ -945,7 +1015,7 @@ outro: { title: Thanks for watching }</code></pre>
           <tr><td><strong>Typography</strong></td><td>LaTeX + Pango</td><td>Adds <strong>native Typst</strong> (<code>Typst</code>, <code>TypstText</code>), a fast SVG parser and path caching (<code>path_cache.py</code>, <code>svg_parse.py</code>)</td></tr>
           <tr><td><strong>3D PBR, Lights and Models</strong></td><td><code>Surface</code> and basic shading</td><td><code>Mesh3D</code>, <strong>PBRMaterial</strong>, direct loading of <code>.glb/.gltf/.obj/.ply/.stl</code> (<code>load_model</code>), lights, <strong>shadow maps</strong> and environment maps</td></tr>
           <tr><td><strong>Cinematography</strong></td><td>Manual <code>CameraFrame</code> control</td><td><code>look_at</code>, <code>follow</code>/<code>stop_following</code>, <code>CameraPath</code>, <code>KeyframePath</code>, <code>DepthOfField</code>, <code>Haze</code> and <code>RotationalBlur</code></td></tr>
-          <tr><td><strong>Audio, SFX and Whisper</strong></td><td>Basic <code>add_sound</code> on export</td><td><code>Sound</code> (synthesis and DSP), <code>SoundClip</code>, <code>register_sfx</code>/<code>add_sfx</code> library, live mixing and playback, transcription with <code>faster-whisper</code> (<code>Transcript</code>, <code>wait_for_word</code>) and <code>Subtitles</code></td></tr>
+          <tr><td><strong>Audio, SFX and Whisper</strong></td><td>Basic <code>add_sound</code> on export</td><td><code>Sound</code> (synthesis and DSP), <code>SoundClip</code>, <code>register_sfx</code>/<code>add_sfx</code> library, live mixing and playback, transcription with <code>faster-whisper</code> (<code>Transcript</code>, <code>wait_for_word</code>), <code>Subtitles</code> (word highlight, word opacity, outline) and <code>Caption</code>; in the editor, <strong>microphone recording with filters</strong> (noise gate, compressor), <strong>Whisper on WebGPU</strong>, a transcript editor (words and timestamps) and a Narration track with chapters, word sync, subtitles and captions in Visual Mode</td></tr>
           <tr><td><strong>Timeline and Production</strong></td><td>Linear playback</td><td><strong>Navigable timeline</strong> (<code>p</code>, chapters, range export, erase future), interactive recording (<code>Shift+R/M/O</code>), <code>SceneTask</code>, performance overlay (<code>Shift+P</code>), <code>PresentationScene</code>, 2D/3D picking, incremental rendering, quality profiles, GPU encoding, <strong>vertical aspect/safe-zone presets</strong> (<code>--aspect</code>, <code>--safe_zones</code>, <code>Shift+G</code>) and <strong>in-browser video/PNG export</strong></td></tr>
           <tr><td><strong>Physics, Reactive, Layouts &amp; DataCut CSS</strong></td><td>Manual positioning &amp; 2-color fills</td><td><strong>Spring physics</strong> (<code>SpringTracker</code>, <code>SpringAnimation</code>, <code>CameraShake</code>), <strong>Reactive State</strong> (<code>State</code>, <code>Computed</code>, <code>Effect</code>, <code>ReactiveStore</code>), <strong>Declarative Layouts</strong> (<code>HStack</code>, <code>VStack</code>, <code>ZStack</code>, <code>FlexBox</code>, <code>Grid</code>, <code>Card</code>), <strong>DataCut CSS</strong> (W3C selectors, <code>var()</code>, <code>calc()</code>, <code>@media</code>, box model, transforms, filters), <strong>UI animations</strong> (CSS <code>transition</code>, <code>@keyframes</code>, 40 motion presets, FLIP <code>LayoutTransition</code>, text animators by char/word/line with lag and custom curves, UI components), <strong>GPU WGSL ShaderFill</strong> gradients/images with interpolation, Rust SVG gradients/patterns, and <strong>Cinematic VFX</strong> (<code>ColorGrading</code>, <code>AnamorphicLensFlare</code>, <code>Halation</code>, <code>Letterbox</code>)</td></tr>
           <tr><td><strong>Visual Mode</strong></td><td>Code-only workflow</td><td>Built-in <strong>lossless AST Visual Mode</strong>: drag-and-drop shelf with thumbnails, animations &amp; VFX dropped onto the object they apply to (transformations pick their target with a click), a <strong>typed live-preview inspector</strong> (parameters, configs like <code>axis_config</code>, construction alternatives, inherited methods) driven by <code>datacut.typing</code> hints your own classes can use, an Illustrator-like <strong>pen tool</strong> (<code>PenPath</code>), axis-bound graphs, live WebGPU gizmo (move/scale/3D rotate), deep submobject selection, multi-track timeline (<code>self.add/remove(..., at=t)</code>, <code>play_background</code>), live-validated Typst/Pango/Code editor, Axes/NumberLine custom numbers, <strong>Typst → Typst Equation Morph</strong>, <strong>Keyframe Animator</strong>, <strong>Cubic-Bezier Spline</strong> <code>rate_func</code> editor, and a DevTools-like <strong>CSS panel</strong> (rules, computed styles, flexbox controls with an on-canvas box model, transitions, UI presets, a lag/curve text animator and a <code>@keyframes</code> timeline)</td></tr>

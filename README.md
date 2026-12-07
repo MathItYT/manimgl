@@ -49,6 +49,7 @@ The editor runs the full engine in the browser with **Pyodide** and **WebGPU**. 
 - **Interactive canvas and timeline** with chapters (`name=` in `self.play`), scrubbing and range selection.
 - **Export** to video or PNG directly from the browser, and a **Render Queue** that runs several exports in a row (whole scenes, chapters, custom ranges or PNG frames) and downloads them one by one or as a `.zip`.
 - **Version history.** Snapshots of a project's code are taken on every Run, while you edit, and on demand with a label. You can diff any of them against the current code side by side and restore a file or the whole project (a restore can itself be undone).
+- **Narration.** Record a voice-over with the microphone, through a high-pass filter, a noise gate, a compressor and a limiter; transcribe it in the browser with **Whisper on WebGPU** (the audio never leaves the browser); fix misheard words and their timestamps in a transcript editor over the waveform. In Visual Mode, a Narration track shows every word: click one to start a step when it is said. The Narration panel adds chapters, on-screen subtitles (and an `.srt`) and captions.
 - **Charts from data files.** Drop a `.csv`, `.tsv` or `.json` file onto the Visual Mode canvas, pick a chart and its columns, and the editor writes `LineChart.from_data(...)` for you.
 - **What's New.** When a new DataCut version is released, the editor shows its changelog (the GitHub release notes) the next time you open it; the **What's New** button shows every release.
 - **Built-in documentation** with a quick tour, a guide to every editor feature, interactive examples you can add as a project in one click, and a full **API Reference**.
@@ -63,7 +64,7 @@ The editor runs the full engine in the browser with **Pyodide** and **WebGPU**. 
 | **Typography** | Native **Typst** (`Typst`, `TypstText`), LaTeX, Pango text (`Text`, `MarkupText`), a fast SVG parser and path caching |
 | **3D** | `Mesh3D`, `PBRMaterial`, lights, shadow maps, environment maps, and direct loading of `.glb/.gltf/.obj/.ply/.stl` (`load_model`) |
 | **Cinematography** | `look_at`, `follow`/`stop_following`, `CameraPath`, `KeyframePath`, `DepthOfField`, `Haze`, `RotationalBlur` |
-| **Audio** | `Sound` (synthesis and DSP), `SoundClip`, an SFX library (`register_sfx`/`add_sfx`), live mixing, transcription with `faster-whisper` (`Transcript`, `wait_for_word`) and `Subtitles` |
+| **Audio** | `Sound` (synthesis and DSP), `SoundClip`, an SFX library (`register_sfx`/`add_sfx`), live mixing, transcription with `faster-whisper` (`Transcript`, `wait_for_word`, `voice.at("word")`), `Subtitles` that light up the word being said (bold Inter with a soft outline, optional rounded box, dimmed upcoming or spoken words) and `Caption` / `self.caption(...)` for lines of your own |
 | **Physics and reactivity** | Spring physics (`SpringTracker`, `SpringAnimation`, `CameraShake`) and reactive state (`State`, `Computed`, `Effect`, `ReactiveStore`) |
 | **Layouts and DataCut CSS** | Declarative layouts (`HStack`, `VStack`, `ZStack`, `FlexBox`, `Grid`, `Card`) styled with CSS: selectors, `var()`, `calc()`, `@media`, the box model, transforms and filters |
 | **UI motion** | CSS transitions and `@keyframes`, 40 motion presets, FLIP `LayoutTransition`, text animators by character, word or line, UI components, and GPU `ShaderFill` gradients |
@@ -184,6 +185,8 @@ Publishing a GitHub release tagged `vX.Y.Z` (the version in `setup.cfg`) builds 
 ## Credits
 
 DataCut is a fork of [ManimGL](https://github.com/3b1b/manim), the animation engine created by Grant Sanderson. Many thanks to [3Blue1Brown](https://www.3blue1brown.com/) for building it and sharing it with the world.
+
+The Inter typeface (`datacut/assets/fonts`) is by The Inter Project Authors and is used under the SIL Open Font License 1.1 (`datacut/assets/fonts/OFL.txt`).
 
 ## License
 
