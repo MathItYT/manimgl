@@ -1843,7 +1843,7 @@ def hover_python_source(source: str, line: int, column: int) -> str:
         kind_label = "method" if is_method else "function"
         fn_name = getattr(fn, "__name__", word)
         sig = _format_runtime_signature(fn_name, fn, kind_label, strip_self=is_method, is_class=False)
-        doc = _join_docs(_clean_docstring(inspect.getdoc(fn)), _editor_params_markdown(fn, is_method))
+        doc = _doc_with_params(_clean_docstring(inspect.getdoc(fn)), _editor_params_markdown(fn, is_method))
     elif isinstance(resolved, RuntimeClassRef):
         cls = resolved.cls
         init_fn = getattr(cls, "__init__", None)
@@ -1851,7 +1851,7 @@ def hover_python_source(source: str, line: int, column: int) -> str:
             sig = _format_runtime_signature(cls.__name__, init_fn, "class", strip_self=True, is_class=True)
         else:
             sig = f"(class) {cls.__name__}"
-        doc = _join_docs(
+        doc = _doc_with_params(
             _clean_docstring(inspect.getdoc(cls) or (inspect.getdoc(init_fn) if init_fn is not object.__init__ else None)),
             _editor_params_markdown(cls),
         )
@@ -2230,6 +2230,15 @@ def _editor_params_markdown(target: Any, strip_self: bool = False) -> str:
 
 def _join_docs(*parts: str) -> str:
     return "\n\n".join(p for p in parts if p)
+
+
+def _doc_with_params(doc: str, params: str) -> str:
+    """The docstring's first paragraph, the parameters, then the rest of it: a long
+    docstring would otherwise push the parameters out of the hover's view"""
+    if not params:
+        return doc
+    head, sep, rest = doc.partition("\n\n")
+    return _join_docs(head, params, rest.strip())
 
 
 def _runtime_target(ref: Any) -> tuple[Any, bool] | None:
