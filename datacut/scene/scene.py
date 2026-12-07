@@ -1511,7 +1511,8 @@ class Scene(object):
         if register:
             self._end_chapter()
             self._note_chapter(name or self._wait_label(duration, stop_condition, note), name)
-            self.file_writer.begin_chapter([])
+            # How long it is goes in its fingerprint, a wait otherwise looking like any other
+            self.file_writer.begin_chapter([], extra=("wait", duration, stop_condition))
             self.timeline.record(
                 "wait", name or self._wait_label(duration, stop_condition, note),
                 source=caller_source() if self.timeline.enabled else None,
@@ -1629,7 +1630,8 @@ class Scene(object):
         if register:
             self._end_chapter()
             self._note_chapter(name or self._wait_label(duration, stop_condition, note), name)
-            self.file_writer.begin_chapter([])
+            # How long it is goes in its fingerprint, a wait otherwise looking like any other
+            self.file_writer.begin_chapter([], extra=("wait", duration, stop_condition))
             self.timeline.record(
                 "wait", name or self._wait_label(duration, stop_condition, note),
                 source=caller_source() if self.timeline.enabled else None,

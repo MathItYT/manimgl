@@ -131,6 +131,7 @@ opens the scene in an interactive WebGPU window. Common flags:
 | `datacut scene.py MyScene -w --quality youtube` | Quality profiles: `preview`, `youtube`, `master`, `alpha`, `lossless` |
 | `datacut scene.py MyScene -w --encoder gpu` | Use the GPU's hardware encoder (`auto`, `gpu`, `cpu`) |
 | `datacut scene.py MyScene -w --incremental` | Re-render only the segments that changed |
+| `datacut scene.py MyScene -w --cache_sections` | Section cache for long scenes: redraw only from the first chapter (play or wait) whose code or inputs changed, joining the earlier ones from the last render; stricter than `--incremental` (nothing after a change is reused; edits above the current line, to globals or helpers, or to files in the scene's and asset folders redraw what follows). Kept in `.sections/<Scene>/` beside the movie; `cache_sections: True` under `file_writer:` in `custom_config.yml` does the same |
 | `datacut scene.py MyScene --autoreload` | Reload the scene when you save |
 | `datacut scene.py MyScene --presenter_mode` | Present the scene slide by slide |
 | `datacut scene.py MyScene -t -w` | Export with a transparent background |

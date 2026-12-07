@@ -64,6 +64,10 @@ camera:
   fps: 30
   background_opacity: 1.0
 file_writer:
+  # Writing a movie again, draw only from the first chapter whose code or inputs changed,
+  # joining the ones before from the last time, as --cache_sections does, see
+  # datacut/scene/section_cache.py
+  cache_sections: False
   # What command to use for ffmpeg
   ffmpeg_bin: "ffmpeg"
   # Parameters to pass into ffmpeg

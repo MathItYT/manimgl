@@ -244,6 +244,14 @@ def parse_cli(argv: list[str] | None = None):
                  "since the movie was last written, taking the rest from then",
         )
         parser.add_argument(
+            "--cache_sections", "--cache-sections",
+            dest="cache_sections",
+            action="store_true",
+            help="Draw again only from the first chapter, play or wait, whose code or inputs " +
+                 "changed since the movie was last written, joining the ones before from " +
+                 "then; stricter than --incremental, see datacut.scene.section_cache",
+        )
+        parser.add_argument(
             "--chapters",
             action="store_true",
             help="Mark every play and wait as a chapter of the movie, and write each as a " +
@@ -439,6 +447,8 @@ def update_file_writer_config(config: Dict, args: Namespace):
         incremental=args.incremental,
         time_range=parse_time_range(args.time_range),
     )
+    if args.cache_sections:
+        file_writer_config.cache_sections = True
     if args.no_youtube_chapters:
         file_writer_config.youtube_chapters = False
     if args.thumbnail_resolution:
