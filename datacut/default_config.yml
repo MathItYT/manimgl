@@ -121,6 +121,10 @@ text:
   alignment: "LEFT"
   # The font size at which Text("0") has a height of 1 manim unit
   font_size_for_unit_height: 144
+  # Migration from DataCut 0.1: True sizes Text, MarkupText and Code as before 0.2.0, with
+  # their height growing with the square of font_size (font_size=24 a quarter as tall as
+  # 48, not half). Deprecated, to be removed: set the sizes your scenes need instead
+  legacy_font_scaling: False
 embed:
   exception_mode: "Verbose"
   autoreload: False

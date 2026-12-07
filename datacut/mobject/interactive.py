@@ -720,6 +720,11 @@ class Textbox(ControlMobject):
     )
 
 
+def _opener_text_kwargs(kwargs: dict) -> dict:
+    """ControlPanel's opener text, whose default size stays proportional with legacy_font_scaling"""
+    return {"_linear_font_size": kwargs.get("font_size") == 8.33, **kwargs}
+
+
 class ControlPanel(Group):
     def __init__(
         self,
@@ -753,7 +758,8 @@ class ControlPanel(Group):
         self.panel.add_mouse_scroll_listner(self.panel_on_mouse_scroll)
 
         self.panel_opener_rect = Rectangle(**self.opener_kwargs)
-        self.panel_info_text = Text(**self.opener_text_kwargs)
+        # The default size is proportional even with legacy_font_scaling on
+        self.panel_info_text = Text(**_opener_text_kwargs(self.opener_text_kwargs))
         self.panel_info_text.move_to(self.panel_opener_rect)
 
         self.panel_opener = Group(self.panel_opener_rect, self.panel_info_text)
@@ -816,7 +822,7 @@ class ControlPanel(Group):
         inst.panel.add_mouse_scroll_listner(inst.panel_on_mouse_scroll)
 
         inst.panel_opener_rect = Rectangle(**inst.opener_kwargs)
-        text_mob = Text.create(**inst.opener_text_kwargs)
+        text_mob = Text.create(**_opener_text_kwargs(inst.opener_text_kwargs))
         inst.panel_info_text = await text_mob if inspect.isawaitable(text_mob) else text_mob
         inst.panel_info_text.move_to(inst.panel_opener_rect)
 

@@ -176,6 +176,43 @@ def get_text_mob_scale_factor() -> float:
     return ref_size / (font_size_for_unit_height * svg_height)
 
 
+_warned_legacy_font_scaling = False
+
+
+def set_legacy_font_scaling(enabled: bool = True) -> None:
+    """
+    Migration from DataCut 0.1: with it on, Text, MarkupText and Code made from then on size
+    as before 0.2.0, their height growing with the square of font_size (font_size=24 a quarter
+    as tall as 48 rather than half). The same as `legacy_font_scaling: True` under `text:` in
+    custom_config.yml. Deprecated: it is there so old scenes render as they did while their
+    sizes are updated, and will be removed.
+    """
+    manim_config.text.legacy_font_scaling = bool(enabled)
+
+
+def legacy_font_scaling() -> bool:
+    """Whether Text sizes as before DataCut 0.2.0, see set_legacy_font_scaling"""
+    return bool(manim_config.text.get("legacy_font_scaling", False))
+
+
+def font_size_scale(font_size: float, linear: bool = False) -> float:
+    """
+    What a Text laid out at font_size is scaled by beyond the units' own scale: 1, as Pango
+    lays it out at font_size already, or font_size / 48 with legacy_font_scaling on (unless
+    linear, for the engine's own labels, whose sizes were set for proportional sizing).
+    """
+    global _warned_legacy_font_scaling
+    if linear or not legacy_font_scaling():
+        return 1.0
+    if not _warned_legacy_font_scaling:
+        _warned_legacy_font_scaling = True
+        log.warning(
+            "legacy_font_scaling is on: Text's height grows with the square of font_size, as "
+            "before DataCut 0.2.0. It is deprecated and will be removed; turn it off and set "
+            "the font sizes your scenes need (old size s looks like s * s / 48 now)."
+        )
+    return font_size / 48
+
 
 class MarkupText(StringMobject):
     # See https://docs.gtk.org/Pango/pango_markup.html
@@ -234,6 +271,9 @@ class MarkupText(StringMobject):
         **kwargs
     ):
         text_scale_factor = kwargs.pop("_text_scale_factor", None)
+        # The engine's own labels, whose sizes are for proportional sizing even with
+        # legacy_font_scaling on, see font_size_scale
+        linear_font_size = kwargs.pop("_linear_font_size", False)
         text_config = manim_config.text
         self.text = text
         self.font_size = font_size
@@ -274,8 +314,9 @@ class MarkupText(StringMobject):
                 if text_scale_factor is None else text_scale_factor
             )
             # The SVG is already laid out at font_size (see get_global_attr_dict), so only the
-            # units' scale is applied here; scaling by font_size again made sizes quadratic
-            self.scale(scale_factor)
+            # units' scale is applied here; scaling by font_size again made sizes quadratic,
+            # which legacy_font_scaling restores for scenes made before 0.2.0
+            self.scale(scale_factor * font_size_scale(self.font_size, linear_font_size))
 
     def get_svg_string_by_content(self, content: str) -> str:
         self.content = content

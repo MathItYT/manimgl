@@ -148,6 +148,17 @@ Defaults such as output folders, asset paths, style and video quality live in `d
 
 Only the `datacut` command (or `python -m datacut`) reads these flags. Importing `datacut` from pytest or your own script never parses that process's arguments, so `python -m pytest -x` works; to give an imported `datacut` flags, set `DATACUT_ARGS`, e.g. `DATACUT_ARGS="-w --hd" python render.py`.
 
+### Migration note: text sizes (0.2.0 → 0.3.0)
+
+Since 0.2.0, `Text`'s `font_size` is proportional (`font_size=24` is half as tall as 48); before, height grew with its square. To render a scene written before 0.2.0 at its old sizes, put
+
+```yaml
+text:
+  legacy_font_scaling: True
+```
+
+in `custom_config.yml`, or call `set_legacy_font_scaling(True)` at the top of the scene file. `Text`, `MarkupText` and `Code` then size as they did; DataCut's own labels (buttons, badges, subtitles, timeline) keep their look. The switch logs a deprecation warning and will be removed: the lasting fix is to change the sizes, an old size `s` being `s * s / 48` now (24 → 12, 36 → 27, 72 → 108).
+
 ## Repository layout
 
 | Path | Contents |
