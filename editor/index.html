@@ -939,14 +939,14 @@
       font: 12px ui-monospace, monospace;
     }
     .dependency-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .dependency-badge {
+    .dependency-badge, .dependency-state {
       padding: 2px 6px;
       border-radius: 4px;
       background: var(--accent-soft);
       color: #a9c7ff;
       font-size: 10px;
     }
-    .dependency-empty {
+    .dependency-empty, .asset-empty {
       padding: 20px 12px;
       text-align: center;
       color: var(--muted);
@@ -4558,7 +4558,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
       dependenciesList.replaceChildren();
       if (!names.length) {
         const empty = document.createElement("div");
-        empty.className = "asset-empty";
+        empty.className = "dependency-empty";
         empty.textContent = "You have not added any dependencies yet.";
         dependenciesList.appendChild(empty);
       }
@@ -9803,7 +9803,7 @@ _editor_mode`;
           fontsList.replaceChildren(fragment);
           if (!filtered.length) {
             const empty = document.createElement("div");
-            empty.className = "asset-empty";
+            empty.className = "dependency-empty";
             empty.textContent = "No fonts match your search.";
             fontsList.appendChild(empty);
           }
