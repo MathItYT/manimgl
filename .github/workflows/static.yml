@@ -32,10 +32,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The github-pages environment deploys from main only, and a release's run is on its tag:
+  # it starts this workflow again on main, which deploys, instead of deploying itself
+  redeploy-from-main:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Run this workflow on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run static.yml --repo "$GITHUB_REPOSITORY" --ref main
+
   # Uploading and deploying are separate jobs, so that the deploy reads the artifact of a
   # job already finished: deploying from the job that just uploaded it, deploy-pages found
   # no artifact for the run, the upload not yet showing in the run's artifact listing.
   build:
+    if: github.event_name != 'release'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
