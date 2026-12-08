@@ -8875,6 +8875,9 @@ _editor_mode`;
     async function applyHistoryFiles(files, removePaths = []) {
       if (!activeProject) return;
       await flushCurrentEditorFile();
+      // Hold off concurrent flushCurrentEditorFile() calls while writing new bytes
+      const prevOpenFile = currentOpenFile;
+      currentOpenFile = "";
       const encoder = new TextEncoder();
       const changedPy = [];
       for (const [path, text] of Object.entries(files)) {
@@ -8906,11 +8909,9 @@ _editor_mode`;
         if (clean.toLowerCase().endsWith(".py")) changedPy.push(clean);
       }
       if (pyodide && changedPy.length) await syncPythonAssetImports(changedPy).catch(() => {});
-      const reopen = projectFiles.get(currentOpenFile)?.kind === "file"
-        ? currentOpenFile
+      const reopen = projectFiles.get(prevOpenFile)?.kind === "file"
+        ? prevOpenFile
         : (projectFiles.has("main.py") ? "main.py" : Array.from(projectFiles.values()).find(e => e.kind === "file")?.path);
-      // Reloaded from the restored bytes, not flushed from the editor's text first
-      currentOpenFile = "";
       if (reopen) await openProjectFile(reopen);
       refreshAssets();
       await persistActiveProject();
