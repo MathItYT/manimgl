@@ -429,7 +429,12 @@ print(f"mean = {data.mean():.3f}, std = {data.std():.3f}")</code></pre>
             <li><em>@keyframes timeline:</em> stops on a track (click to add one, drag to move it, edit its declarations), a scrub slider that previews on the canvas, <em>Save to stylesheet</em> and <em>+ Play on object</em>.</li>
           </ul>
         </li>
-        <li><strong>Sheet:</strong> the whole stylesheet of your code, previewed live as you type, applied to the code with one click. Shared sheets like <code>UI_CSS</code> stay in front of yours.</li>
+        <li><strong>Sheet:</strong> the whole stylesheet of your code, previewed live as you type, applied to the code with one click. Shared sheets like <code>UI_CSS</code> stay in front of yours. When the scene has no stylesheet yet, <em>Apply target</em> chooses where it goes:
+          <ul>
+            <li><em>Whole scene, including objects added later:</em> writes <code>self.set_stylesheet(CSS)</code> at the top of <code>construct()</code>. Every object the scene shows is styled, also the ones added after it, with <code>self.add</code> or an animation such as <code>Write</code> or <code>FadeIn</code>, so a <code>Text { color: … }</code> rule reaches every text of the video.</li>
+            <li><em>Selected object only:</em> writes <code>apply_css(obj, CSS)</code>, for the selected object and its children.</li>
+          </ul>
+        </li>
       </ul>
       <p>The <strong>UI Components</strong> shelf category holds <code>Button</code>, <code>Badge</code>, <code>Toggle</code>, <code>ProgressBar</code>, <code>Toast</code> and <code>Avatar</code>; <code>TextAnimation</code>, <code>CSSAnimation</code>, <code>CSSTransition</code> and <code>LayoutTransition</code> are on the animations shelf.</p>
       <h2>Charts from data files</h2>
@@ -851,6 +856,27 @@ self.caption("A line of your own", duration=2)  # fades in, stays, fades out</co
       <h2>Declarative Reactive Layouts &amp; DataCut CSS</h2>
       <p>Containers (<code>Box</code>, <code>HStack</code>, <code>VStack</code>, <code>ZStack</code>, <code>FlexBox</code>, <code>Grid</code>, <code>Card</code>, <code>Spacer</code>) use <code>datacut.reactive</code> underneath: pass a <code>State</code> to <code>gap</code>, <code>padding</code>, <code>width</code>, <code>background</code>, etc., and animate it live.</p>
       <p><strong>DataCut CSS</strong> (<code>StyleSheet</code>, <code>apply_css</code>) implements W3C CSS selectors (type, <code>.class</code>, <code>#id</code>, attributes, combinators <code>&gt; + ~</code>, pseudo-classes <code>:nth-child</code>, <code>:not</code>, <code>:root</code>), specificity &amp; inheritance, custom properties (<code>--var</code> / <code>var()</code>), <code>calc()</code>, <code>@media</code> queries (including <code>orientation: portrait</code>), and GPU WGSL <code>ShaderFill</code> for <code>linear-gradient</code>, <code>radial-gradient</code>, <code>conic-gradient</code> and <code>background-image: url(...)</code> — also supported natively in Rust-parsed <code>SVGMobject</code>!</p>
+      <h3>A stylesheet for the whole scene</h3>
+      <p><code>apply_css(root, CSS)</code> styles one object and its children. To style the whole video, give the stylesheet to the scene:</p>
+      <pre><code>CSS = """
+Text { color: #5EEAD4; }
+Circle { stroke: #F472B6; }
+"""
+
+class Main(Scene):
+    def construct(self):
+        self.set_stylesheet(CSS)
+        title = Text("Derivatives")
+        self.add(title)
+        formula = Text("f'(x) = 2x").to_edge(DOWN)
+        self.play(Write(formula))
+</code></pre>
+      <ul>
+        <li>It styles what is on screen when it is called and everything that comes in afterwards, through <code>self.add</code> or an animation. An object that enters with an animation is styled before the animation begins, so it fades or writes in already in its final look.</li>
+        <li>An object with a stylesheet of its own, from <code>apply_css</code>, keeps it.</li>
+        <li>Calling <code>self.set_stylesheet(new_css)</code> again swaps the sheet on every object it styles. <code>self.set_stylesheet(None)</code> stops styling what comes next, and <code>self.get_stylesheet()</code> returns the current <code>StyleSheet</code>.</li>
+        <li>Like <code>apply_css</code>, the sheet stays live (pass <code>live=False</code> to style once): class and state changes restyle at once.</li>
+      </ul>
       <div class="doc-example" data-example-id="example:reactive-layouts-css"></div>
     `,
   },
