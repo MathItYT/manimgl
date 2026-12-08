@@ -170,6 +170,13 @@ class Scene(object):
 
         self.file_writer = SceneFileWriter(self, **self.file_writer_config)
         self.mobjects: list[Mobject] = [self.camera.frame]
+        # When construct() returned, on the scene's clock: in the browser a scene goes on
+        # running after it, live, and a video exported from the editor ends here
+        self.construct_end_time: float | None = None
+        # The whole scene's DataCut CSS stylesheet, see set_stylesheet
+        self._scene_stylesheet = None
+        self._scene_css_live: bool = True
+        self._scene_css_roots: list[Mobject] = []
         self.id_to_mobject_map: dict[int, Mobject] = dict()
         self.num_plays: int = 0
         self.time: float = 0
@@ -298,6 +305,7 @@ class Scene(object):
         for clip in self._browser_sound_clips:
             if clip.loops_until_end and clip.loop_until is None:
                 clip.loop_until = max(0.0, self.time - clip.scene_start)
+        self.construct_end_time = self.time
         return self
 
     async def build_async(self):
@@ -322,6 +330,7 @@ class Scene(object):
         for clip in self._browser_sound_clips:
             if clip.loops_until_end and clip.loop_until is None:
                 clip.loop_until = max(0.0, self.time - clip.scene_start)
+        self.construct_end_time = self.time
         return self
 
     async def run_live(self):
@@ -347,6 +356,7 @@ class Scene(object):
         for clip in self._browser_sound_clips:
             if clip.loops_until_end and clip.loop_until is None:
                 clip.loop_until = max(0.0, self.time - clip.scene_start)
+        self.construct_end_time = self.time
         self.arrive_at_resume()
         # Present the final live scene automatically. Explicit browser_present()
         # calls are no longer required from user scenes.
@@ -1047,7 +1057,52 @@ class Scene(object):
             for m in new_mobjects
             for sm in m.get_family()
         })
+        if getattr(self, "_scene_stylesheet", None) is not None:
+            for m in new_mobjects:
+                self._style_with_scene_sheet(m)
         return self
+
+    def set_stylesheet(self, css, live: bool = True):
+        """
+        Styles the whole scene with a DataCut CSS stylesheet (a string or a StyleSheet):
+        what is on screen now and everything that comes in later, through self.add or an
+        animation, unless it already has a stylesheet of its own from apply_css. Calling it
+        again swaps the sheet everywhere it was applied; None stops styling what comes next.
+
+            CSS = "Text { color: #5EEAD4; }"
+            self.set_stylesheet(CSS)
+        """
+        from datacut.css.engine import StyleSheet, restyle
+        sheet = None if css is None else (css if isinstance(css, StyleSheet) else StyleSheet(css))
+        self._scene_stylesheet = sheet
+        self._scene_css_live = bool(live)
+        if sheet is None:
+            return self
+        for root in list(self._scene_css_roots):
+            binding = getattr(root, "_css_binding", None)
+            if binding is not None and binding.sheet is not sheet:
+                binding.sheet = sheet
+                binding.live = self._scene_css_live
+                restyle(root)
+        for m in list(self.mobjects):
+            self._style_with_scene_sheet(m)
+        return self
+
+    def get_stylesheet(self):
+        """The StyleSheet set_stylesheet gave the scene, or None"""
+        return getattr(self, "_scene_stylesheet", None)
+
+    def _style_with_scene_sheet(self, mob: Mobject) -> None:
+        """Binds the scene's stylesheet to `mob`, unless it is styled already"""
+        sheet = getattr(self, "_scene_stylesheet", None)
+        if sheet is None or mob is self.frame:
+            return
+        from datacut.css.engine import apply_css, find_css_root
+        if find_css_root(mob) is not None:
+            return
+        apply_css(mob, sheet, live=self._scene_css_live)
+        mob._css_scene_sheet = True
+        self._scene_css_roots.append(mob)
 
     def add_mobjects_among(self, values: Iterable):
         """
@@ -1253,6 +1308,13 @@ class Scene(object):
     def begin_animations(self, animations: Iterable[Animation]) -> None:
         all_mobjects = set(self.get_mobject_family_members())
         for animation in animations:
+            # What an animation brings in takes the scene's stylesheet before it starts, so
+            # the animation runs towards the styled look rather than snapping to it after
+            if getattr(self, "_scene_stylesheet", None) is not None:
+                for attr in ("mobject", "target_mobject"):
+                    mob = getattr(animation, attr, None)
+                    if isinstance(mob, Mobject) and mob not in all_mobjects:
+                        self._style_with_scene_sheet(mob)
             animation.begin()
             # Anything animated that's not already in the
             # scene gets added to the scene.  Note, for
@@ -1399,6 +1461,21 @@ class Scene(object):
         from js import performance
         return float(performance.now()) / 1000.0
 
+    # In the browser, the clock moves by this many seconds a frame instead of by the time the
+    # browser took to draw it, and no sound plays: what the editor runs a scene with before
+    # exporting a video, for the timeline to keep a frame every 1/fps exactly, see
+    # datacut.utils.visual_editor.set_browser_fixed_fps
+    browser_fixed_dt: float | None = None
+
+    def _fixed_dt(self) -> float | None:
+        dt = getattr(self, "browser_fixed_dt", None)
+        return float(dt) if dt else None
+
+    async def _browser_yield(self) -> None:
+        """Lets the page get on with its own work, without waiting for a frame"""
+        import asyncio
+        await asyncio.sleep(0)
+
     async def _browser_frame(self) -> float | None:
         """Yield to the browser and return the frame timestamp in seconds."""
         if sys.platform != "emscripten":
@@ -1482,10 +1559,15 @@ class Scene(object):
                     continue
                 if self.timeline.browsing:
                     self.timeline.go_live()
-                frame_time = await self._browser_frame()
-                wall_dt = max(0.0, float(frame_time - last_frame_time))
-                last_frame_time = frame_time
-                dt = min(wall_dt, max(0.0, duration - elapsed))
+                fixed_dt = self._fixed_dt()
+                if fixed_dt is not None:
+                    await self._browser_yield()
+                    dt = min(fixed_dt, max(0.0, duration - elapsed))
+                else:
+                    frame_time = await self._browser_frame()
+                    wall_dt = max(0.0, float(frame_time - last_frame_time))
+                    last_frame_time = frame_time
+                    dt = min(wall_dt, max(0.0, duration - elapsed))
                 if dt <= 0:
                     continue
 
@@ -1493,7 +1575,7 @@ class Scene(object):
                 # can_advance_scene() ignores rejected play() promises, so blocked audio
                 # cannot deadlock keyboard-triggered animations. If media is behind,
                 # hold this frame until its clock catches up; if media is ahead, pause it.
-                if not browser_audio.can_advance_scene(
+                if fixed_dt is None and not browser_audio.can_advance_scene(
                     self.time, self.time + dt, self._interactive_sound_events, self._browser_sound_clips
                 ):
                     continue
@@ -1507,7 +1589,8 @@ class Scene(object):
                 if not preserve_clock:
                     await self.update_mobjects_in_steps_async(dt)
                     self.timeline.note_frame(dt, elapsed, stepped=True)
-                    browser_audio.sync(self.time, self._interactive_sound_events, self._browser_sound_clips)
+                    if fixed_dt is None:
+                        browser_audio.sync(self.time, self._interactive_sound_events, self._browser_sound_clips)
                 self.draw_frame(dt, force_draw=True)
                 if not preserve_clock:
                     self.emit_frame()
@@ -1603,21 +1686,27 @@ class Scene(object):
                 if self.timeline.browsing:
                     self.timeline.go_live()
 
-                frame_time = await self._browser_frame()
-                wall_dt = max(0.0, float(frame_time - last_frame_time))
-                last_frame_time = frame_time
-                dt = min(wall_dt, max(0.0, duration - elapsed))
+                fixed_dt = self._fixed_dt()
+                if fixed_dt is not None:
+                    await self._browser_yield()
+                    dt = min(fixed_dt, max(0.0, duration - elapsed))
+                else:
+                    frame_time = await self._browser_frame()
+                    wall_dt = max(0.0, float(frame_time - last_frame_time))
+                    last_frame_time = frame_time
+                    dt = min(wall_dt, max(0.0, duration - elapsed))
                 if dt <= 0:
                     continue
 
-                if not browser_audio.can_advance_scene(
+                if fixed_dt is None and not browser_audio.can_advance_scene(
                     self.time, self.time + dt, self._interactive_sound_events, self._browser_sound_clips
                 ):
                     continue
 
                 elapsed += dt
                 await self.update_frame_async(dt, force_draw=True)
-                browser_audio.sync(self.time, self._interactive_sound_events, self._browser_sound_clips)
+                if fixed_dt is None:
+                    browser_audio.sync(self.time, self._interactive_sound_events, self._browser_sound_clips)
                 self.emit_frame()
                 if stop_condition is not None and stop_condition():
                     break

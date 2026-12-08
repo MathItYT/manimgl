@@ -1730,12 +1730,18 @@
       top: 8px;
       left: 50%;
       transform: translateX(-50%);
-      font: 600 10px/1 Inter, system-ui, sans-serif;
-      letter-spacing: 0.04em;
+      /* One line when it fits; on a narrow 9:16 preview it wraps instead of being cut */
+      width: max-content;
+      max-width: calc(100% - 12px);
+      box-sizing: border-box;
+      font: 600 9.5px/1.25 Inter, system-ui, sans-serif;
+      letter-spacing: 0.03em;
       text-transform: uppercase;
-      white-space: nowrap;
-      padding: 3px 8px;
-      border-radius: 999px;
+      text-align: center;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      padding: 3px 7px;
+      border-radius: 8px;
       background: rgba(10, 14, 24, 0.72);
       color: rgba(226, 232, 240, 0.9);
       border: 1px solid rgba(255, 255, 255, 0.16);
@@ -1877,6 +1883,7 @@
       font: 12px/1.5 Inter, system-ui, sans-serif;
     }
     .history-item, .rq-item {
+      flex-shrink: 0;
       border-radius: var(--radius);
       border: 1px solid var(--line);
       background: var(--surface);
@@ -2680,6 +2687,8 @@
     }
     .vs-drag-chip:hover { border-color: var(--accent); background: rgba(82, 139, 255, 0.14); }
     .vs-drag-chip:active { cursor: grabbing; }
+    .vs-drag-chip > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .vs-drag-chip > small { flex-shrink: 0; margin-left: auto; opacity: 0.72; font-size: 9.5px; }
     .vs-chip-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
     .vs-chip-thumb { width: 44px; height: 22px; flex-shrink: 0; border-radius: 4px; background: rgba(2, 6, 23, 0.55); }
     .vs-script-btn {
@@ -3586,6 +3595,7 @@
     import { createShareLink } from "./share_link.js";
     import { createTemplatePicker } from "./project_templates.js";
     import { createBrandKit } from "./brand_kit.js";
+    import { exportOfflineVideo, supportsWebCodecsExport } from "./video_exporter.js";
 
     const RESERVED_EXAMPLE_IDS = new Set(Object.keys(DOCS_EXAMPLES));
 
@@ -3845,9 +3855,113 @@
       }
     }
 
+    // Shared Web Audio routing so MediaRecorder fallback captures HTMLAudioElement sound
+    let _recAudioCtx = null;
+    let _recAudioDest = null;
+    const _recAttachedAudio = new WeakSet();
+    function ensureRecordingAudioDest() {
+      if (!_recAudioCtx && typeof AudioContext !== "undefined") {
+        _recAudioCtx = new AudioContext();
+        _recAudioDest = _recAudioCtx.createMediaStreamDestination();
+      }
+      if (_recAudioCtx && _recAudioCtx.state === "suspended") {
+        _recAudioCtx.resume().catch(() => {});
+      }
+      return _recAudioDest;
+    }
+    window.__manimAttachAudioForRecording = (audioEl) => {
+      if (!audioEl || _recAttachedAudio.has(audioEl)) return;
+      try {
+        const dest = ensureRecordingAudioDest();
+        if (!dest || !_recAudioCtx) return;
+        const src = _recAudioCtx.createMediaElementSource(audioEl);
+        src.connect(_recAudioCtx.destination);
+        src.connect(dest);
+        _recAttachedAudio.add(audioEl);
+      } catch (_) {}
+    };
+
+    let activeOfflineExportCancel = false;
+    let activeOfflineExporting = false;
+
     function stopActiveVideoRecording() {
+      if (activeOfflineExporting) {
+        activeOfflineExportCancel = true;
+        return;
+      }
       if (activeMediaRecorder && activeMediaRecorder.state !== "inactive") {
         activeMediaRecorder.stop();
+      }
+    }
+
+    // The scene run with its clock moving exactly 1/fps a frame and no sound playing, for the
+    // timeline to keep every frame the video needs, see Scene.browser_fixed_dt
+    async function setFixedExportFps(fps) {
+      if (!pyodide) return;
+      await pyodide.runPythonAsync(
+        `from datacut.utils.visual_editor import set_browser_fixed_fps\nset_browser_fixed_fps(${fps ? Number(fps) : "None"})`
+      );
+    }
+    async function runSceneAtFixedFps(fps) {
+      await setFixedExportFps(fps);
+      try {
+        await runScene({ keepTime: false });
+      } finally {
+        await setFixedExportFps(null).catch(() => {});
+      }
+    }
+
+    // "834 frames @ 60fps, 44.8 Mbps (asked 120), audio AAC, 80.2 MB"
+    function describeOfflineExport(result) {
+      const mbps = (result.bitrateActual / 1e6).toFixed(1);
+      // Browsers' H.264 encoders have a ceiling of their own (a GPU's often 50-70 Mbps at
+      // 1080p60) and do not pad past it: said, rather than left to look like a bug
+      const capped = result.bitrateRequested && result.bitrateActual < 0.8 * result.bitrateRequested;
+      const asked = result.bitrateRequested
+        ? ` (asked ${(result.bitrateRequested / 1e6).toFixed(0)}${capped ? "; this browser's H.264 encoder tops out lower, the native engine writes the exact bitrate" : ""})`
+        : "";
+      const audio = result.hasAudio
+        ? `audio ${String(result.audioCodec || "").toUpperCase()}`
+        : (result.audioNote ? `no audio: ${result.audioNote}` : "no audio (the scene has no sound)");
+      return `${result.frameCount} frames @ ${result.fps}fps, ${mbps} Mbps${asked}, ${audio}, ${(result.blob.size / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    // Deterministic offline frame-by-frame export (WebCodecs H.264 + AAC/Opus MP4)
+    async function exportOfflineSceneRange({ format = "auto", fps = 60, bitrate = 45000000, resolution = 1080, start = 0, end = null, onProgress = null, shouldCancel = null } = {}) {
+      if (!pyodide || !supportsWebCodecsExport() || format === "webm") return null;
+      const fullRes = getExportResolution(resolution, currentAspectKey);
+      const prevOverride = exportSizeOverride;
+      exportSizeOverride = fullRes;
+      fitCanvas();
+      activeOfflineExportCancel = false;
+      activeOfflineExporting = true;
+      try {
+        const sceneName = (selectedSceneName || sceneSelect?.value || "manim_scene").replace(/[^\w-]+/g, "_");
+        return await exportOfflineVideo({
+          canvas,
+          pyodide,
+          sceneName,
+          start,
+          end,
+          fps,
+          width: fullRes.width,
+          height: fullRes.height,
+          bitrate,
+          onProgress,
+          shouldCancel: () => activeOfflineExportCancel || (typeof shouldCancel === "function" && shouldCancel()),
+        });
+      } finally {
+        activeOfflineExporting = false;
+        activeOfflineExportCancel = false;
+        exportSizeOverride = prevOverride;
+        fitCanvas();
+        try {
+          await pyodide.runPythonAsync(
+            "from datacut.utils.visual_editor import timeline_stop_playing\ntimeline_stop_playing(True)\n" +
+            "scene = globals().get('_editor_scene')\n" +
+            "if scene is not None:\n    scene.update_frame(force_draw=True)\n"
+          );
+        } catch (_) {}
       }
     }
 
@@ -3869,7 +3983,14 @@
 
       activeExportMime = mime;
       activeRecordedChunks = [];
-      const stream = canvas.captureStream(fps);
+      const videoStream = canvas.captureStream(fps);
+      const audioDest = ensureRecordingAudioDest();
+      const tracks = [...videoStream.getVideoTracks()];
+      const audioTracks = audioDest ? audioDest.stream.getAudioTracks() : [];
+      if (audioTracks.length) tracks.push(...audioTracks);
+      const stream = new MediaStream(tracks);
+      const recStartMs = performance.now();
+      const recStartFrames = window.__totalFrames || 0;
       const recorder = new MediaRecorder(stream, {
         mimeType: mime,
         videoBitsPerSecond: bitrate,
@@ -3883,6 +4004,8 @@
         const blob = new Blob(activeRecordedChunks, { type: activeExportMime });
         const sceneName = (selectedSceneName || sceneSelect?.value || "manim_scene").replace(/[^\w-]+/g, "_");
         const filename = `${sceneName}_${fullRes.width}x${fullRes.height}_${fps}fps.${ext}`;
+        const elapsedSec = Math.max(0.05, (performance.now() - recStartMs) / 1000);
+        const actualFps = ((window.__totalFrames || 0) - recStartFrames) / elapsedSec;
         if (typeof onBlob === "function") {
           onBlob({ blob, filename });
         } else {
@@ -3895,7 +4018,8 @@
         if (typeof onBlob !== "function") {
           exportVideoBtn?.classList.remove("recording");
           if (exportVideoBtn) exportVideoBtn.innerHTML = "<span>Video</span>";
-          setStatus(`Exported ${fullRes.width}x${fullRes.height} ${fps}fps (${(blob.size / (1024 * 1024)).toFixed(2)} MB)`);
+          const audioNote = audioTracks.length ? "with audio" : "no audio";
+          setStatus(`Exported ${fullRes.width}x${fullRes.height} (live ~${actualFps.toFixed(1)}fps, ${audioNote}, ${(blob.size / (1024 * 1024)).toFixed(2)} MB)`);
         }
         if (typeof onDone === "function") onDone();
       };
@@ -3933,7 +4057,7 @@
 
     exportPngBtn?.addEventListener("click", exportCanvasPng);
     exportVideoBtn?.addEventListener("click", () => {
-      if (activeMediaRecorder && activeMediaRecorder.state !== "inactive") {
+      if (activeOfflineExporting || (activeMediaRecorder && activeMediaRecorder.state !== "inactive")) {
         stopActiveVideoRecording();
         return;
       }
@@ -3977,13 +4101,44 @@
         return;
       }
 
-      // Full-scene mode: restart from t=0, record at full export resolution until construct() finishes
+      // Full-scene mode: run the scene once to build timeline snapshots, then render deterministically
+      // frame-by-frame with WebCodecs (constant fps + mixed audio + true bitrate), falling back to MediaRecorder.
       if (running) {
         await stopScene();
         await new Promise((r) => setTimeout(r, 150));
       }
+      if (supportsWebCodecsExport() && format !== "webm") {
+        exportVideoBtn?.classList.add("recording");
+        if (exportVideoBtn) exportVideoBtn.innerHTML = "<span>■ Cancel</span>";
+        try {
+          setStatus(`Preparing scene for ${resolution}p ${fps}fps export…`);
+          await runSceneAtFixedFps(fps);
+          if (activeOfflineExportCancel) {
+            setStatus("Video export canceled.");
+            return;
+          }
+          const result = await exportOfflineSceneRange({
+            format, fps, bitrate, resolution,
+            onProgress: (frac, cur, total) => {
+              setStatus(`Exporting ${resolution}p ${fps}fps… ${Math.round(frac * 100)}% (${cur}/${total} frames)`);
+            },
+          });
+          if (result && result.blob) {
+            downloadBlob(result.blob, result.filename);
+            setStatus(`Exported ${result.filename} (${describeOfflineExport(result)})`);
+          } else {
+            setStatus("Video export canceled.");
+          }
+        } catch (err) {
+          setStatus("Video export failed: " + (err?.message || err));
+        } finally {
+          exportVideoBtn?.classList.remove("recording");
+          if (exportVideoBtn) exportVideoBtn.innerHTML = "<span>Video</span>";
+        }
+        return;
+      }
       if (!startCanvasRecording({ format, fps, bitrate, resolution })) return;
-      setStatus(`Recording full scene at ${resolution}p ${fps}fps…`);
+      setStatus(`Recording full scene (live fallback) at ${resolution}p ${fps}fps…`);
       try {
         await runScene({ keepTime: false });
       } finally {
@@ -5948,6 +6103,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
       if (!entry || entry.kind !== "file") return;
       const text = editor.getValue();
       const bytes = new TextEncoder().encode(text);
+      const prevLen = entry.bytes ? entry.bytes.length : -1;
       entry.bytes = bytes;
       entry.updatedAt = Date.now();
       if (pyodide) {
@@ -5959,6 +6115,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
         }
       }
       await putProjectFile(activeProject.id, currentOpenFile, "file", bytes);
+      if (prevLen !== bytes.length) refreshAssets();
     }
 
     async function openProjectFile(relPath) {
@@ -6116,8 +6273,10 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
       await openProjectFile(preferred);
     }
 
-    function persistActiveProject() {
+    let projectDirty = false;
+    function persistActiveProject({ onlyIfDirty = false } = {}) {
       if (!activeProject || !editor) return Promise.resolve();
+      if (onlyIfDirty && !projectDirty) return Promise.resolve();
       const sequence = ++projectSaveSequence;
       return flushCurrentEditorFile().then(() => syncPyodideFilesBackToProject()).then(() => {
         const pyInfo = getRunnablePythonInfo();
@@ -6127,6 +6286,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
           activeFile: currentOpenFile,
         };
         activeProject = snapshot;
+        projectDirty = false;
         return saveProject(snapshot);
       }).then(() => {
         if (sequence === projectSaveSequence) {
@@ -6141,6 +6301,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
 
     function scheduleProjectSave() {
       if (suppressEditorChange) return;
+      projectDirty = true;
       if (projectSaveTimeout !== null) clearTimeout(projectSaveTimeout);
       projectSaveTimeout = setTimeout(() => {
         projectSaveTimeout = null;
@@ -6152,11 +6313,12 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
     }
 
     async function switchProject(id) {
-      if (activeProject) await persistActiveProject();
+      if (activeProject) await persistActiveProject({ onlyIfDirty: true });
       const projects = await getProjects();
       const next = projects.find(project => project.id === id);
       if (!next) return;
       activeProject = next;
+      projectDirty = false;
       localStorage.setItem(ACTIVE_PROJECT_KEY, next.id);
       await loadProjectFiles(next);
       saveSource(getRunnablePythonInfo().source);
@@ -6167,7 +6329,7 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
     }
 
     async function createProject() {
-      if (activeProject) await persistActiveProject();
+      if (activeProject) await persistActiveProject({ onlyIfDirty: true });
       const name = await uiPrompt("New project", "New project", "Project name:", { confirmText: "Create" });
       if (name === null) return;
       const cleanName = name.trim() || "Untitled Project";
@@ -7708,15 +7870,21 @@ if _editor_mode == "scene":
     if _canvas_target is None:
         raise RuntimeError("The canvas element is missing from the page.")
 
+    _same_scene_run = (_resume_from == _scene_class.__name__)
     _editor_scene = await run_scene_from_class(
         _scene_class,
         _canvas_target,
         # The page sizes the canvas through its attributes, see fitCanvas
         size=None,
-        window=_reusable_window,
+        window=_reusable_window if _same_scene_run else None,
         # Only for the same scene as before
-        **(_resume if _resume_from == _scene_class.__name__ else {}),
+        **(_resume if _same_scene_run else {}),
     )
+    if _editor_scene is not None:
+        try:
+            _editor_scene.update_frame(force_draw=True)
+        except Exception:
+            pass
     _editor_scene_token = ${token}
 _editor_mode`;
     }
@@ -7776,6 +7944,7 @@ _editor_mode`;
         } else {
           setStatus(preview ? `Previewing ${preview.title}.` : "Scene finished.");
           if (!preview && typeof visualEditor !== "undefined" && visualEditor?.isActive()) {
+            await visualEditor.refresh();
             visualEditor.syncAfterRun();
           }
         }
@@ -8953,6 +9122,8 @@ _editor_mode`;
       isRunning: () => Boolean(running),
       runPython: code => pyodide ? pyodide.runPythonAsync(code) : Promise.reject(new Error("Python is still loading.")),
       startRecording: startQueuedRecording,
+      exportOffline: exportOfflineSceneRange,
+      setFixedExportFps,
       capturePng: captureCanvasPng,
       buildZip,
       downloadBlob,
@@ -9017,7 +9188,7 @@ _editor_mode`;
     // in its History, first
     async function createProjectFromTextFiles(name, files, { activeFile = null, scene = null } = {}) {
       if (activeProject) {
-        await persistActiveProject();
+        await persistActiveProject({ onlyIfDirty: true });
         await projectHistory?.snapshot("import").catch(() => {});
       }
       const existingIds = new Set((await getProjects()).map(p => p.id));
@@ -9196,15 +9367,87 @@ _editor_mode`;
       refreshAssets();
     }
 
-    // `voice = self.add_sound("narration.wav", voice=True)` at the start of the scene
-    async function addSoundToScene(relPath) {
+    // Prompt for audio role (Music / Voice / SFX) when adding an audio file from the Files tree
+    function promptAudioRoleDialog(relPath) {
+      return new Promise(resolve => {
+        const backdrop = document.createElement("div");
+        backdrop.style.cssText = "position:fixed;inset:0;z-index:10000;background:rgba(2,6,23,0.72);display:flex;align-items:center;justify-content:center;padding:16px;";
+        const card = document.createElement("div");
+        card.style.cssText = "width:360px;max-width:100%;background:#111827;border:1px solid #334155;border-radius:10px;padding:16px;color:#e5e7eb;box-shadow:0 16px 40px rgba(0,0,0,0.45);font:13px/1.45 system-ui,sans-serif;";
+        card.innerHTML = `
+          <div style="font-weight:700;font-size:14px;margin-bottom:4px;">Add Audio to Scene</div>
+          <div style="font-size:11px;color:#94a3b8;margin-bottom:12px;word-break:break-all;">${relPath.replace(/</g, "&lt;")}</div>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:6px 8px;border:1px solid #263147;border-radius:6px;background:#0b1220;">
+              <input type="radio" name="dc-audio-role" value="music" checked>
+              <span><b>Music</b> <span style="color:#94a3b8;font-size:11px;">(background, gain=-12 dB, fade_in=1.0)</span></span>
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:6px 8px;border:1px solid #263147;border-radius:6px;background:#0b1220;">
+              <input type="radio" name="dc-audio-role" value="voice">
+              <span><b>Voice / Narration</b> <span style="color:#94a3b8;font-size:11px;">(voice=True, ducks music)</span></span>
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;padding:6px 8px;border:1px solid #263147;border-radius:6px;background:#0b1220;">
+              <input type="radio" name="dc-audio-role" value="sfx">
+              <span><b>SFX</b> <span style="color:#94a3b8;font-size:11px;">(one-shot sound effect)</span></span>
+            </label>
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:#cbd5e1;margin-bottom:14px;cursor:pointer;">
+            <input type="checkbox" id="dc-audio-wait">
+            <span>Extend scene with <code>self.wait(...)</code> to audio end</span>
+          </label>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" id="dc-audio-cancel" class="ghost" style="padding:5px 12px;">Cancel</button>
+            <button type="button" id="dc-audio-ok" class="primary" style="padding:5px 14px;">Add at Playhead</button>
+          </div>
+        `;
+        backdrop.appendChild(card);
+        document.body.appendChild(backdrop);
+        const close = (val) => {
+          document.removeEventListener("keydown", onKey, true);
+          backdrop.remove();
+          resolve(val);
+        };
+        const onKey = (ev) => {
+          if (ev.key === "Escape") { ev.preventDefault(); close(null); }
+        };
+        document.addEventListener("keydown", onKey, true);
+        backdrop.addEventListener("click", (ev) => { if (ev.target === backdrop) close(null); });
+        card.querySelector("#dc-audio-cancel").addEventListener("click", () => close(null));
+        card.querySelector("#dc-audio-ok").addEventListener("click", () => {
+          const role = card.querySelector('input[name="dc-audio-role"]:checked')?.value || "music";
+          const waitForAudio = Boolean(card.querySelector("#dc-audio-wait")?.checked);
+          close({ role, waitForAudio });
+        });
+      });
+    }
+
+    async function addSoundToScene(relPath, opts = {}) {
       if (!pyodide) return;
+      let role = opts.role || null;
+      let waitForAudio = Boolean(opts.waitForAudio);
+      if (!role && opts.prompt !== false) {
+        const picked = await promptAudioRoleDialog(relPath);
+        if (!picked) return;
+        role = picked.role;
+        waitForAudio = picked.waitForAudio;
+      }
+      role = role || "voice";
       const source = editor ? editor.getValue() : getSavedSource();
-      // It starts where the timeline's playhead is (the scene's start until one has been placed)
+      // Insert at the timeline's playhead (0 until placed)
       const at = Math.max(0, Number(visualEditor?.playheadTime?.()) || 0);
+      const kwargs = {};
+      let assign_var = "";
+      if (role === "voice") {
+        kwargs.voice = "True";
+        assign_var = "voice";
+      } else if (role === "music") {
+        kwargs.gain = "-12";
+        kwargs.fade_in = "1.0";
+        assign_var = "music";
+      }
       const op = {
         op: "add_audio", method: "self.add_sound", args: [JSON.stringify(relPath)],
-        kwargs: { voice: "True" }, assign_var: "voice", insert_at_time: at,
+        kwargs, assign_var, insert_at_time: at, wait_for_audio: waitForAudio,
         scene_name: selectedSceneName || null,
       };
       const raw = await pyodide.runPythonAsync(
@@ -9221,7 +9464,7 @@ _editor_mode`;
       saveSource(res.source);
       await flushCurrentEditorFile();
       if (typeof visualEditor !== "undefined") visualEditor?.refresh();
-      showToast(`Added ${relPath} to the scene as a voice.`, 2500);
+      showToast(`Added ${relPath} to the scene (${role}) at ${at.toFixed(2)}s.`, 2500);
     }
 
     const narration = createNarration({
@@ -9235,7 +9478,7 @@ _editor_mode`;
         const prefix = ASSET_DIR + "/";
         return String(fsPath || "").startsWith(prefix) ? normalizeRelPath(fsPath.slice(prefix.length)) : null;
       },
-      addSoundToScene,
+      addSoundToScene: (rel) => addSoundToScene(rel, { role: "voice", prompt: false }),
       runScene: () => runScene({ queue: true }),
       setStatus,
       showToast,
@@ -9252,8 +9495,18 @@ _editor_mode`;
       canvasOverlayEl: document.getElementById("ve-canvas-overlay"),
       canvasEl: canvas,
       getPyodide: () => pyodide,
-      getSource: () => (editor ? editor.getValue() : getSavedSource()),
-      getActiveFilePath: () => currentOpenFile || "main.py",
+      getSource: () => {
+        if (currentOpenFile && !currentOpenFile.toLowerCase().endsWith(".py")) {
+          return getRunnablePythonInfo().source;
+        }
+        return editor ? editor.getValue() : getSavedSource();
+      },
+      getActiveFilePath: () => {
+        if (currentOpenFile && !currentOpenFile.toLowerCase().endsWith(".py")) {
+          return getRunnablePythonInfo().path || "main.py";
+        }
+        return currentOpenFile || "main.py";
+      },
       // Data files dropped on the Visual Mode canvas, put at the project's root
       importDataFiles: async (files) => {
         const names = Array.from(files).map(f => joinPath("", f.name.replace(/[/\\]/g, "_").trim() || "data.csv"));

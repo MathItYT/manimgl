@@ -839,22 +839,25 @@ export function createParamInspector(ctx) {
     const reds = desc.redirects || [];
     if (!reds.length) return "";
     const curVia = obj.constructor?.via || "";
+    const curCallable = obj.constructor?.callable || "";
     const curRecv = obj.constructor?.receiver || "";
     const objs = (getModel()?.objects || []).filter(o => !o.is_external && o.var !== obj.var);
     const opts = [`<option value=""${!curVia ? " selected" : ""}>Standalone: ${esc(obj.class_name)}(…)</option>`];
     for (const r of reds) {
       if (r.receiver && r.static) {
         // A class method: the receiver is the class, VideoMobject.from_scene(...)
-        opts.push(`<option value="${esc(r.via)}|${esc(r.receiver)}|"${curVia === r.via ? " selected" : ""}>${esc(r.label || r.via)}: ${esc(r.receiver)}.${esc(r.callable)}(…)</option>`);
+        const sel = curVia === r.via || (curCallable === r.callable && curRecv === r.receiver);
+        opts.push(`<option value="${esc(r.via)}|${esc(r.receiver)}|"${sel ? " selected" : ""}>${esc(r.label || r.via)}: ${esc(r.receiver)}.${esc(r.callable)}(…)</option>`);
       } else if (r.receiver) {
         const hosts = objs.filter(o => classHasBase(o.class_name, r.receiver));
         for (const h of hosts) {
-          const sel = curVia === r.via && curRecv === h.var;
+          const sel = (curVia === r.via || curCallable === r.callable) && curRecv === h.var;
           opts.push(`<option value="${esc(r.via)}|${esc(h.var)}|${esc(h.class_name)}"${sel ? " selected" : ""}>${esc(r.label || r.via)}: ${esc(h.var)}.${esc(r.callable)}(…)</option>`);
         }
         if (!hosts.length) opts.push(`<option disabled>${esc(r.label || r.via)}: needs a ${esc(r.receiver)} in the scene</option>`);
       } else {
-        opts.push(`<option value="${esc(r.via)}||"${curVia === r.via ? " selected" : ""}>${esc(r.label || r.via)}: ${esc(r.callable)}(…)</option>`);
+        const sel = curVia === r.via || (!curRecv && curCallable === r.callable);
+        opts.push(`<option value="${esc(r.via)}||"${sel ? " selected" : ""}>${esc(r.label || r.via)}: ${esc(r.callable)}(…)</option>`);
       }
     }
     return `

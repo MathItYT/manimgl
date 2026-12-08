@@ -1504,6 +1504,10 @@ class SceneTimeline(object):
 
     @property
     def shows_overlay(self) -> bool:
+        # Never while a video is exported frame by frame from the past, see
+        # datacut.utils.visual_editor.timeline_render_frame
+        if getattr(self, "suppress_overlay", False):
+            return False
         return self.force_overlay or self.scene.window is not None
 
     def _hide_overlay(self) -> None:

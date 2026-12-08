@@ -229,12 +229,11 @@ UPDATER_PRESETS: list[dict[str, Any]] = [
     {
         "id": "pulse_scale",
         "label": "Pulse / Breathing",
-        "desc": "Oscillating scale pulse expression",
-        "template": "{mob}.add_updater(lambda m, dt: m.set_height({base} * (1.0 + {amp} * np.sin({freq} * self.time))))",
+        "desc": "Oscillating scale pulse relative to the object's current height",
+        "template": "_h0_{mob} = {mob}.get_height()\n{mob}.add_updater(lambda m, dt: m.set_height(_h0_{mob} * (1.0 + {amp} * np.sin({freq} * self.time))))",
         "params": [
-            {"name": "base", "label": "Base Height", "default": "2.0"},
-            {"name": "amp", "label": "Amplitude", "default": "0.12"},
-            {"name": "freq", "label": "Frequency", "default": "4.0"},
+            {"name": "amp", "label": "Amplitude", "default": "0.08"},
+            {"name": "freq", "label": "Frequency", "default": "3.0"},
         ],
     },
     {
@@ -529,6 +528,12 @@ def _parse_vfx_call(call: ast.Call) -> dict[str, Any] | None:
     return None
 
 
+_REPLACING_ANIMS = {
+    "ReplacementTransform", "TransformMatchingStrings", "TransformMatchingShapes",
+    "TransformMatchingTex", "TransformMatchingParts", "FadeTransform", "FadeTransformPieces",
+}
+
+
 def _parse_play_item(arg: ast.AST) -> dict[str, Any]:
     if isinstance(arg, ast.Call):
         name = _call_name(arg)
@@ -555,7 +560,7 @@ def _parse_play_item(arg: ast.AST) -> dict[str, Any]:
                 "expr": _unparse(arg),
             }
         target = pos[0] if pos else ""
-        return {
+        item = {
             "kind": "animation",
             "target": target,
             "animation": name,
@@ -563,6 +568,12 @@ def _parse_play_item(arg: ast.AST) -> dict[str, Any]:
             "kwargs": kw,
             "expr": _unparse(arg),
         }
+        # ReplacementTransform(a, b) and the like put b on screen in a's place
+        if name in _REPLACING_ANIMS:
+            dst = pos[1] if len(pos) > 1 else kw.get("target_mobject")
+            if dst and re.fullmatch(r"[A-Za-z_]\w*", str(dst)):
+                item["enters"] = str(dst)
+        return item
     return {
         "kind": "expr",
         "target": "",
@@ -653,6 +664,71 @@ def _root_constructor_call(expr: ast.AST) -> ast.Call | None:
         else:
             break
     return cur if isinstance(cur, ast.Call) else None
+
+
+_ANIM_RUN_TIME_CACHE: dict[str, float] = {}
+
+
+def _default_animation_run_time(name: str | None) -> float:
+    """
+    How long an animation class runs when no run_time is given: its `run_time` default
+    (TransformMatchingStrings 2s, DrawBorderThenFill 2s, FadeIn 1s). Defaults worked out
+    from the mobject (Write's -1) and anything unknown count as 1s.
+    """
+    if not name:
+        return 1.0
+    if name in _ANIM_RUN_TIME_CACHE:
+        return _ANIM_RUN_TIME_CACHE[name]
+    value = 1.0
+    try:
+        import inspect
+        from datacut.utils import editor_signatures as es
+        cls = es.find_class(name)
+        if isinstance(cls, type):
+            # The nearest class that says, TransformMatchingStrings taking
+            # TransformMatchingParts' 2s through **kwargs
+            for klass in cls.__mro__:
+                init = klass.__dict__.get("__init__")
+                if init is None:
+                    continue
+                param = inspect.signature(init).parameters.get("run_time")
+                if param is None:
+                    continue
+                default = param.default
+                if isinstance(default, (int, float)) and not isinstance(default, bool) and default > 0:
+                    value = float(default)
+                break
+    except Exception:
+        value = 1.0
+    _ANIM_RUN_TIME_CACHE[name] = value
+    return value
+
+
+_TEXT_CLASSES = {"Text", "MarkupText", "Tex", "TexText", "Typst", "TypstText", "MathTex", "Title"}
+
+
+def _animation_run_time(anim: dict[str, Any], objects_by_var: dict[str, dict[str, Any]]) -> float:
+    """
+    How long one parsed animation runs with no run_time given. Write works it out from how many
+    glyphs it draws, 2s from 15 on (see Write.compute_run_time): counted here from a text's
+    literal, as written.
+    """
+    name = anim.get("animation")
+    if name == "Write":
+        obj = objects_by_var.get(str(anim.get("target") or ""))
+        if obj is not None and obj.get("class_name") in _TEXT_CLASSES and obj.get("args"):
+            try:
+                text = ast.literal_eval(obj["args"][0])
+            except Exception:
+                text = None
+            if isinstance(text, str):
+                glyphs = sum(1 for ch in text if not ch.isspace())
+                if obj["class_name"] in ("Tex", "MathTex", "TexText", "Typst", "TypstText"):
+                    # Markup such as \frac or ^ draws fewer glyphs than it has characters
+                    glyphs = sum(1 for ch in text if ch.isalnum() or ch in "+-=()[]<>/|")
+                return 2.0 if glyphs >= 15 else 1.0
+        return 1.0
+    return _default_animation_run_time(name)
 
 
 # ---------------------------------------------------------------------------
@@ -918,6 +994,25 @@ def parse_scene_visual_model(source: str, scene_name: str | None = None) -> dict
             call = stmt.value
             full = _call_name(call)
             pos, kw = _call_args_dict(call)
+
+            # self.play_intro(...) / self.play_outro(...)
+            if full in ("self.play_intro", "self.play_intro_async", "self.play_outro", "self.play_outro_async"):
+                is_intro = "intro" in full
+                card_label = "Intro" if is_intro else "Outro"
+                steps.append({
+                    "id": step_id,
+                    "kind": "play",
+                    "label": f"Brand {card_label}",
+                    "brand_card": "intro" if is_intro else "outro",
+                    "animations": [{"animation": f"Brand{card_label}", "target": None, "kwargs": kw}],
+                    "kwargs": kw,
+                    "run_time": kw.get("run_time"),
+                    "name": kw.get("name") or f'"{card_label}"',
+                    "lineno": lineno,
+                    "end_lineno": end_lineno,
+                    "source": src_text,
+                })
+                continue
 
             # self.play(...)
             if full in ("self.play", "self.play_async"):
@@ -1489,6 +1584,7 @@ def parse_scene_visual_model(source: str, scene_name: str | None = None) -> dict
     max_end = 0.0
     time_vars: dict[str, float] = {}
     task_ends: dict[str, float] = {}
+    objects_by_var = {o["var"]: o for o in objects if o.get("var")}
 
     for st in steps:
         if st.get("assign_var") and st.get("assign_expr"):
@@ -1500,12 +1596,14 @@ def parse_scene_visual_model(source: str, scene_name: str | None = None) -> dict
             ev_at = _eval_time_expr(st.get("at"), cur_t, time_vars)
             s_t = max(cur_t, ev_at) if ev_at is not None else cur_t
             raw_rt = st.get("run_time")
+            ev_dur = _eval_time_expr(raw_rt, cur_t, time_vars) if raw_rt is not None else None
             if raw_rt is None:
                 for a in st.get("animations") or []:
-                    if a.get("kwargs", {}).get("run_time"):
-                        raw_rt = a["kwargs"]["run_time"]
-                        break
-            ev_dur = _eval_time_expr(raw_rt, cur_t, time_vars)
+                    a_rt = (a.get("kwargs") or {}).get("run_time")
+                    a_dur = _eval_time_expr(a_rt, cur_t, time_vars) if a_rt else None
+                    if a_dur is None:
+                        a_dur = _animation_run_time(a, objects_by_var)
+                    ev_dur = a_dur if ev_dur is None else max(ev_dur, a_dur)
             dur = max(0.05, ev_dur if ev_dur is not None else 1.0)
             st["start_time"] = round(s_t, 3)
             st["duration"] = round(dur, 3)
@@ -1644,13 +1742,56 @@ def parse_scene_visual_model(source: str, scene_name: str | None = None) -> dict
             continue
         if st["kind"] == "play":
             raw_rt = st.get("run_time")
-            if raw_rt is None:
+            ev_dur = _eval_time_expr(raw_rt, cur_t, time_vars) if raw_rt is not None else None
+            if raw_rt is None and not st.get("brand_card"):
+                # The play lasts as long as its longest animation: each one's own run_time,
+                # else its class's default (TransformMatchingStrings is 2s, FadeIn 1s)
+                longest = None
                 for a in st.get("animations") or []:
-                    if a.get("kwargs", {}).get("run_time"):
-                        raw_rt = a["kwargs"]["run_time"]
+                    if a.get("animation") in ("BrandIntro", "BrandOutro"):
+                        longest = None
                         break
-            ev_dur = _eval_time_expr(raw_rt, cur_t, time_vars)
-            dur = max(0.05, ev_dur if ev_dur is not None else 1.0)
+                    a_rt = (a.get("kwargs") or {}).get("run_time")
+                    a_dur = _eval_time_expr(a_rt, cur_t, time_vars) if a_rt else None
+                    if a_dur is None:
+                        a_dur = _animation_run_time(a, objects_by_var)
+                    longest = a_dur if longest is None else max(longest, a_dur)
+                ev_dur = longest
+            if ev_dur is not None:
+                dur = max(0.05, ev_dur)
+            else:
+                # BrandIntro / BrandOutro (via self.play_intro/play_outro or self.play(BrandIntro()))
+                brand_which = st.get("brand_card")
+                brand_kw = st.get("kwargs") or {}
+                if brand_which is None:
+                    for a in st.get("animations") or []:
+                        if a.get("animation") in ("BrandIntro", "BrandOutro"):
+                            brand_which = "intro" if a["animation"] == "BrandIntro" else "outro"
+                            brand_kw = a.get("kwargs") or {}
+                            break
+                if brand_which is not None:
+                    defaults = (
+                        {"fade_in": 0.8, "hold": 1.5, "fade_out": 0.8}
+                        if brand_which == "intro"
+                        else {"fade_in": 0.8, "hold": 3.0, "fade_out": 0.0}
+                    )
+                    spec = {}
+                    try:
+                        from datacut.brand import Brand
+                        b = Brand.current()
+                        spec = dict((b.intro if brand_which == "intro" else b.outro) or {})
+                    except Exception:
+                        spec = {}
+                    total_b = 0.0
+                    for k_name, d_val in defaults.items():
+                        v = _eval_time_expr(brand_kw.get(k_name), cur_t, time_vars)
+                        if v is None:
+                            raw_s = spec.get(k_name, d_val)
+                            v = float(raw_s) if raw_s is not None else 0.0
+                        total_b += max(0.0, float(v))
+                    dur = max(0.1, total_b)
+                else:
+                    dur = 1.0
         elif st["kind"] == "wait":
             ev_dur = _eval_time_expr(st.get("duration", 1.0), cur_t, time_vars)
             dur = max(0.05, ev_dur if ev_dur is not None else 1.0)
@@ -1679,9 +1820,9 @@ def parse_scene_visual_model(source: str, scene_name: str | None = None) -> dict
                     first_entry_time[t_var] = st.get("start_time", 0.0)
         elif k in ("play", "play_bg"):
             for a in st.get("animations") or []:
-                t_var = a.get("target")
-                if t_var and t_var not in first_entry_time:
-                    first_entry_time[t_var] = st.get("start_time", 0.0)
+                for t_var in (a.get("target"), a.get("enters")):
+                    if t_var and t_var not in first_entry_time:
+                        first_entry_time[t_var] = st.get("start_time", 0.0)
 
     for st in steps:
         if st.get("kind") in ("create", "custom_code", "reactive"):
@@ -2072,20 +2213,22 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
     # a play or wait
     insert_clock: float = 0.0
 
+    if construct_fn is not None:
+        parsed_now = parse_scene_visual_model(source, scene_name)
+        cur_steps = parsed_now.get("steps") or []
+        # Always compute blocking clock so ensure_end_time computes the true delta, never an absolute time
+        blocking_dur = 0.0
+        for st in cur_steps:
+            if not st.get("is_background"):
+                blocking_dur = max(blocking_dur, float(st.get("end_time") or 0.0))
+
     if after_lineno is None and insert_at_time is not None and construct_fn is not None:
         try:
             t_req = round(max(0.0, float(insert_at_time)), 2)
         except (TypeError, ValueError):
             t_req = None
         if t_req is not None:
-            parsed_now = parse_scene_visual_model(source, scene_name)
-            cur_steps = parsed_now.get("steps") or []
-            # Compute blocking clock (only non-background steps advance scene clock)
-            blocking_dur = 0.0
-            for st in cur_steps:
-                if not st.get("is_background"):
-                    blocking_dur = max(blocking_dur, float(st.get("end_time") or 0.0))
-
+            cur_steps = (parsed_now or {}).get("steps") or []
             if t_req <= 0.01:
                 after_lineno = construct_fn.lineno
             else:
@@ -2123,6 +2266,14 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
             root_v = re.split(r"[\[\.]", str(v), maxsplit=1)[0].strip()
             if root_v and root_v not in ref_vars:
                 ref_vars.append(root_v)
+    if kind == "add_updater" and op.get("code"):
+        for tok in re.findall(r"\b([A-Za-z_]\w*)\b", str(op["code"])):
+            if tok in existing_vars and tok not in ref_vars:
+                ref_vars.append(tok)
+    if kind == "add_reactive_bind" and op.get("expr"):
+        for tok in re.findall(r"\b([A-Za-z_]\w*)\b", str(op["expr"])):
+            if tok in existing_vars and tok not in ref_vars:
+                ref_vars.append(tok)
 
     if ref_vars and construct_fn is not None:
         max_def_end: int | None = None
@@ -2145,10 +2296,16 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
                             break
                     if max_def_end is None or end_l > max_def_end:
                         max_def_end = end_l
-        if max_def_end is not None and insert_idx < max_def_end:
-            insert_idx = max_def_end
-            if after_lineno is not None and after_lineno < max_def_end:
+        if max_def_end is not None:
+            # For object-attached setup (updaters, bindings, modifiers), insert right after the
+            # object's creation block when Insert = End (so it doesn't land after FadeOut)
+            if kind in ("add_updater", "add_reactive_bind", "add_modifier") and after_lineno is None and insert_at_time is None:
+                insert_idx = max_def_end
                 after_lineno = max_def_end
+            elif insert_idx < max_def_end:
+                insert_idx = max_def_end
+                if after_lineno is not None and after_lineno < max_def_end:
+                    after_lineno = max_def_end
 
     # Replace single `pass` placeholder when inserting into an empty construct()
     replace_pass = False
@@ -2274,14 +2431,17 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
                 code_lines.append(f"self.play_background(Write({var}), at={t_req})")
                 ensure_t = t_req + 1.0
         else:
+            # At the end of construct() (no explicit insertion point), play_background would never execute,
+            # so always emit a blocking self.play(...) unless explicitly anchored earlier in the scene.
+            allow_bg_here = bool(op.get("background")) and (after_lineno is not None or t_req is not None)
             if add_mode == "add":
                 code_lines.append(f"self.add({var})")
             elif add_mode == "fade_in":
-                code_lines.append(f"self.play_background(FadeIn({var}))" if op.get("background") else f"self.play(FadeIn({var}))")
+                code_lines.append(f"self.play_background(FadeIn({var}))" if allow_bg_here else f"self.play(FadeIn({var}))")
             elif add_mode == "show_creation":
-                code_lines.append(f"self.play_background(ShowCreation({var}))" if op.get("background") else f"self.play(ShowCreation({var}))")
+                code_lines.append(f"self.play_background(ShowCreation({var}))" if allow_bg_here else f"self.play(ShowCreation({var}))")
             elif add_mode == "write":
-                code_lines.append(f"self.play_background(Write({var}))" if op.get("background") else f"self.play(Write({var}))")
+                code_lines.append(f"self.play_background(Write({var}))" if allow_bg_here else f"self.play(Write({var}))")
         new_lines = commit_insert(code_lines, ensure_end_time=ensure_t)
 
     elif kind == "set_object_position":
@@ -3157,7 +3317,39 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
         else:
             all_pos = ([target] if target and not target_in_args else []) + extra_args
             anim_expr = _format_call(anim_name, all_pos, anim_kwargs)
-        use_bg = bool(op.get("background") or (continuous and t_req is not None))
+        # If applying an entrance animation to a simple variable, remove any earlier `self.add(target)`
+        # so the object is not already visible before its entrance animation plays.
+        _ENTRANCE_ANIMS = {
+            "FadeIn", "ShowCreation", "Write", "DrawBorderThenFill",
+            "GrowFromCenter", "GrowFromEdge", "GrowFromPoint", "GrowArrow",
+            "SpinInFromNothing", "VFadeIn",
+        }
+        if anim_name in _ENTRANCE_ANIMS and mob_target and re.fullmatch(r"[A-Za-z_]\w*", mob_target) and construct_fn is not None:
+            for st in list(construct_fn.body):
+                st_end = st.end_lineno or st.lineno
+                if st_end > insert_idx:
+                    break
+                if (
+                    isinstance(st, ast.Expr)
+                    and isinstance(st.value, ast.Call)
+                    and _call_name(st.value) == "self.add"
+                ):
+                    arg_names = [a.id if isinstance(a, ast.Name) else None for a in st.value.args]
+                    if mob_target in arg_names:
+                        if len(st.value.args) == 1 and not st.value.keywords:
+                            removed = st_end - (st.lineno - 1)
+                            lines = lines[:st.lineno - 1] + lines[st_end:]
+                            insert_idx = max(0, insert_idx - removed)
+                        else:
+                            remaining = [_unparse(a) for a in st.value.args if not (isinstance(a, ast.Name) and a.id == mob_target)]
+                            kw_pairs = [f"{k.arg}={_unparse(k.value)}" for k in st.value.keywords if k.arg]
+                            li = _get_indent(lines, st.lineno)
+                            repl_line = _indent_block(f"self.add({', '.join(remaining + kw_pairs)})", li)
+                            lines = lines[:st.lineno - 1] + repl_line + lines[st_end:]
+                            insert_idx += len(repl_line) - (st_end - (st.lineno - 1))
+                        break
+
+        use_bg = bool((op.get("background") and (after_lineno is not None or t_req is not None)) or (continuous and t_req is not None))
         if use_bg:
             if t_req is not None and t_req > 0.01:
                 play_kwargs["at"] = str(t_req)
@@ -3200,7 +3392,7 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
         if op.get("rate_func") and str(op["rate_func"]) != "smooth":
             play_kw["rate_func"] = str(op["rate_func"])
         anim_expr = _format_call(anim_name, [src_mob, dst_mob], t_kw)
-        use_bg = bool(op.get("background") or (continuous and t_req is not None))
+        use_bg = bool((op.get("background") and (after_lineno is not None or t_req is not None)) or (continuous and t_req is not None))
         if use_bg:
             if t_req is not None and t_req > 0.01:
                 play_kw["at"] = str(t_req)
@@ -3275,7 +3467,7 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
                         anim_exprs.append(f"FadeIn({dst_var}[{j}])")
         if not anim_exprs:
             return {"ok": False, "error": "Add at least one part mapping pair or choose Matching mode."}
-        use_bg = bool(op.get("background") or (continuous and t_req is not None))
+        use_bg = bool((op.get("background") and (after_lineno is not None or t_req is not None)) or (continuous and t_req is not None))
         if use_bg:
             if t_req is not None and t_req > 0.01:
                 play_kw["at"] = str(t_req)
@@ -3509,6 +3701,27 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
         mod_name = op["modifier"]
         kw_args = dict(op.get("kwargs") or {})
         pos_args = list(op.get("args") or [])
+        # Guard: add_modifier only exists on Mesh3D subclasses
+        _MESH3D_MOD_CLASSES = {
+            "Mesh3D", "Cube3D", "Sphere3D", "Cylinder3D", "Cone3D", "Torus3D",
+            "Plane3D", "Prism3D", "Icosphere3D", "ExtrudedMesh", "LatheMesh",
+            "LoftMesh", "GLTFMesh", "OBJMesh", "STLMesh", "Mesh",
+        }
+        parsed_check = parsed_now or parse_scene_visual_model(source, scene_name)
+        t_obj = next((o for o in (parsed_check.get("objects") or []) if o["var"] == target), None)
+        if t_obj:
+            t_cls = t_obj["class_name"]
+            t_bases = set(op.get("target_bases") or []) | {t_cls}
+            is_known_non_mesh = (
+                t_cls not in _MESH3D_MOD_CLASSES
+                and "Mesh3D" not in t_bases
+                and t_cls in (set(_MOBJECT_NAMES) | _NON_VMOBJECT_NAMES | _LIGHT_NAMES)
+            )
+            if is_known_non_mesh:
+                return {
+                    "ok": False,
+                    "error": f"{mod_name} modifier requires a 3D mesh (Mesh3D) and cannot be applied to {target} ({t_cls}).",
+                }
         new_lines = commit_insert([f"{target}.add_modifier({_format_call(mod_name, pos_args, kw_args)})"])
 
     elif kind == "add_updater":
@@ -3551,7 +3764,8 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
             if offset > 0.01 and "time_offset" not in kw_args:
                 kw_args["time_offset"] = repr(offset)
                 call_text = _format_call(method, pos_args, kw_args)
-            if method == "self.add_sound" and pos_args:
+            should_wait = bool(op["wait_for_audio"]) if "wait_for_audio" in op else (str(kw_args.get("voice", "")).strip() == "True")
+            if should_wait and method == "self.add_sound" and pos_args:
                 path = pos_args[0].strip().strip("\"'")
                 ensure_end = t_req + float(_sound_info(path).get("duration") or 0.0)
         if assign_var:
@@ -3789,11 +4003,26 @@ def inspect_live_scene_layout(scene: Any, detailed: bool = True) -> dict[str, An
             })
         except Exception:
             continue
+    bg_hex = None
+    try:
+        rgba = getattr(getattr(scene, "camera", None), "background_rgba", None)
+        if rgba is not None and len(rgba) >= 3:
+            r, g, b = [max(0, min(255, int(round(float(c) * 255)))) for c in rgba[:3]]
+            bg_hex = f"#{r:02X}{g:02X}{b:02X}"
+    except Exception:
+        bg_hex = None
+    if not bg_hex:
+        try:
+            from datacut.brand import Brand
+            bg_hex = Brand.current().background
+        except Exception:
+            bg_hex = None
     return {
         "objects": items,
         "frame_width": round(fw, 4),
         "frame_height": round(fh, 4),
         "detailed": bool(detailed),
+        "background_color": bg_hex,
     }
 
 
@@ -3863,6 +4092,7 @@ def live_editor_tick(
     moving = live_scene_is_moving(scene, timeline)
     result: dict[str, Any] = {
         "timeline_time": round(float(timeline.time), 3) if timeline is not None else None,
+        "timeline_duration": round(float(timeline.duration), 3) if timeline is not None else None,
         "timeline_playing": bool(getattr(timeline, "playing", False)) if timeline is not None else False,
         "timeline_browsing": bool(getattr(timeline, "browsing", False)) if timeline is not None else False,
         "live_moving": bool(moving),
@@ -3961,6 +4191,48 @@ def timeline_seek(t: float) -> bool:
     if timeline.playing:
         timeline.pause()
     return bool(timeline.seek(max(0.0, float(t))))
+
+
+def set_browser_fixed_fps(fps: float | None) -> None:
+    """
+    Runs scenes from now on with the clock moving 1/fps a frame, silently, instead of by the
+    browser's own time: before a video is exported, for the timeline to keep exactly the
+    frames the video needs, see Scene.browser_fixed_dt. None goes back to the browser's time.
+    """
+    from datacut.scene.scene import Scene
+    Scene.browser_fixed_dt = (1.0 / float(fps)) if fps else None
+
+
+def timeline_render_frame(t: float) -> bool:
+    """
+    Shows the moment `t` of the last run for a video's frame: drawn, with no timeline bar
+    over it. False if there is no such past (or `t` is now, which is then drawn as it is).
+    """
+    from datacut.scene.timeline import active_timeline
+
+    timeline = active_timeline()
+    if timeline is None or not timeline.snapshots:
+        return False
+    timeline.suppress_overlay = True
+    timeline._hide_overlay()
+    if timeline.playing:
+        timeline.pause()
+    shown = bool(timeline.seek(max(0.0, float(t))))
+    scene = timeline.scene
+    if scene is not None:
+        # Drawn now, whether in the past or back at now, without the bar
+        timeline._hide_overlay()
+        scene.draw_frame(force_draw=True)
+    return shown
+
+
+def timeline_end_render() -> None:
+    """After a video's frames: the timeline bar is drawn again, see timeline_render_frame"""
+    from datacut.scene.timeline import active_timeline
+
+    timeline = active_timeline()
+    if timeline is not None:
+        timeline.suppress_overlay = False
 
 
 def timeline_play_from(t: float) -> bool:

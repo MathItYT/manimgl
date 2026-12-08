@@ -170,9 +170,16 @@ def inspect_css(scene: Any, ref: Any) -> dict[str, Any]:
         return {"ok": False, "error": "Nothing selected."}
     root = css.find_css_root(mob)
     computed = dict(getattr(mob, "_computed_css", None) or {})
+    import os as _os
+    has_brand_css = _os.path.isfile("brand.css")
     info: dict[str, Any] = {
         "ok": True,
         "bound": root is not None,
+        "bound_root": (
+            "the scene (self.set_stylesheet)" if getattr(root, "_css_scene_sheet", False) else _label(root)
+        ) if root is not None else None,
+        "scene_sheet": bool(root is not None and getattr(root, "_css_scene_sheet", False)),
+        "brand_css": has_brand_css,
         "label": _label(mob),
         "tag": css.get_css_tag(mob),
         "classes": css.get_css_classes(mob),
@@ -254,7 +261,9 @@ def preview_css(scene: Any, payload: dict[str, Any]) -> dict[str, Any]:
         except Exception as exc:
             return {"ok": False, "error": f"CSS: {exc}"}
         binding = getattr(root, "_css_binding", None)
-        if binding is None:
+        if getattr(root, "_css_scene_sheet", False) and hasattr(scene, "set_stylesheet"):
+            scene.set_stylesheet(sheet)
+        elif binding is None:
             css.apply_css(root, sheet)
         else:
             binding.sheet = sheet
@@ -268,7 +277,9 @@ def preview_css(scene: Any, payload: dict[str, Any]) -> dict[str, Any]:
         else:
             text = css_set_keyframes(text, str(payload["name"]), payload.get("frames"))
         sheet = css.StyleSheet(text)
-        if binding is None:
+        if getattr(root, "_css_scene_sheet", False) and hasattr(scene, "set_stylesheet"):
+            scene.set_stylesheet(sheet)
+        elif binding is None:
             css.apply_css(root, sheet)
         else:
             binding.sheet = sheet
@@ -512,6 +523,9 @@ def find_stylesheet_site(tree: ast.Module) -> dict[str, Any] | None:
         name = _call_name(node)
         if name == "apply_css":
             expr = node.args[1] if len(node.args) > 1 else next((k.value for k in node.keywords if k.arg == "css"), None)
+        elif name.endswith("set_stylesheet"):
+            # self.set_stylesheet(CSS): the whole scene's sheet
+            expr = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg == "css"), None)
         else:
             expr = next((k.value for k in node.keywords if k.arg == "stylesheet"), None)
         if expr is None:
@@ -658,11 +672,22 @@ def apply_css_operation(tree: ast.Module, lines: list[str], construct_fn: Any, o
         root = str(op.get("root") or "").strip()
         if not root:
             raise ValueError("Pick the mobject the stylesheet styles (the root of the layout).")
-        end = _setup_end(construct_fn, root)
-        if end is None:
-            raise ValueError(f"{root} is not defined in construct()")
         indent = _construct_body_indent(lines, construct_fn)
-        lines = lines[:end] + [f"{indent}apply_css({root}, CSS)"] + lines[end:]
+        if root == "__scene__":
+            # First thing in construct(), so it styles everything the scene shows from then on
+            body = construct_fn.body
+            first = body[0]
+            if (isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant)
+                    and isinstance(first.value.value, str) and len(body) > 1):
+                start = first.end_lineno or first.lineno  # after the docstring
+            else:
+                start = first.lineno - 1
+            lines = lines[:start] + [f"{indent}self.set_stylesheet(CSS)"] + lines[start:]
+        else:
+            end = _setup_end(construct_fn, root)
+            if end is None:
+                raise ValueError(f"{root} is not defined in construct()")
+            lines = lines[:end] + [f"{indent}apply_css({root}, CSS)"] + lines[end:]
         # The stylesheet as a module constant, after the imports
         last_import = 0
         for node in tree.body:

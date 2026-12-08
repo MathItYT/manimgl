@@ -225,7 +225,7 @@ export function createCssPanel(ctx) {
     const own = isOwnNode();
     return `
       <div class="vs-card">
-        <div class="vs-card-h">${esc(info.label)} ${info.bound ? "" : `<span class="vs-tag">no stylesheet</span>`}</div>
+        <div class="vs-card-h">${esc(info.label)} ${info.bound ? (info.bound_root ? `<span class="vs-tag" title="Stylesheet bound to ${esc(info.bound_root)}">via ${esc(info.bound_root)}</span>` : "") : (info.brand_css ? `<span class="vs-tag" title="brand.css exists in project; bind via Sheet tab">brand.css (unbound)</span>` : `<span class="vs-tag">no stylesheet</span>`)}</div>
         ${treeHtml}
         <div class="vs-css-chips">
           ${(info.classes || []).map(c => `<span class="vs-css-chip">.${esc(c)}<button type="button" data-css-rmclass="${esc(c)}" title="Remove class">×</button></span>`).join("")}
@@ -475,10 +475,25 @@ export function createCssPanel(ctx) {
   function sheetHtml() {
     if (ownSheetCache.src !== getSource()) loadOwnSheet().then(() => rerender());
     const text = sheetDraft ?? ownSheetText();
+    const selRoot = rootVar();
+    const scopeNote = info?.scene_sheet
+      ? `Bound on the whole scene with <code>self.set_stylesheet</code>: it styles every object the scene shows, including ones added later.`
+      : info?.bound
+      ? `Bound on <code>${esc(info.bound_root || selRoot)}</code> (rules apply to its subtree).`
+      : `Not yet bound in code.${info?.brand_css ? " (<code>brand.css</code> exists in project.)" : ""}`;
     return `
       <div class="vs-card">
         <div class="vs-card-h">Stylesheet</div>
-        <textarea id="vs-css-sheet" class="vs-code-box vs-css-sheet" rows="18" spellcheck="false">${esc(text)}</textarea>
+        <div class="vs-hint">${scopeNote}</div>
+        ${!info?.bound ? `
+        <div class="vs-field">
+          <label>Apply target</label>
+          <select id="vs-css-sheet-target" class="vs-select">
+            <option value="__scene__">Whole scene, including objects added later (self.set_stylesheet)</option>
+            ${selRoot ? `<option value="${esc(selRoot)}">Selected object only (${esc(selRoot)})</option>` : ""}
+          </select>
+        </div>` : ""}
+        <textarea id="vs-css-sheet" class="vs-code-box vs-css-sheet" rows="16" spellcheck="false">${esc(text)}</textarea>
         <div class="vs-row">
           <button type="button" class="vs-btn primary" id="vs-css-sheet-apply">Apply to code</button>
           <button type="button" class="vs-btn" id="vs-css-sheet-revert">Revert</button>
@@ -874,7 +889,8 @@ export function createCssPanel(ctx) {
       }
     });
     root.querySelector("#vs-css-sheet-apply")?.addEventListener("click", async () => {
-      const ok = await applyOp({ op: "css_set_stylesheet", css: sheet.value, root: rootVar() });
+      const targetSel = root.querySelector("#vs-css-sheet-target")?.value || rootVar();
+      const ok = await applyOp({ op: "css_set_stylesheet", css: sheet.value, root: targetSel });
       if (ok) sheetDraft = null;
     });
     root.querySelector("#vs-css-sheet-revert")?.addEventListener("click", async () => {

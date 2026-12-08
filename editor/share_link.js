@@ -455,7 +455,7 @@ export function createShareLink({ getShareSource, openShared, exportZip = null, 
       if (ok) showToast("Short Gist link copied to the clipboard.");
     });
 
-    await refreshDirectLink(true);
+    await refreshDirectLink(false);
 
     const optionsRow = el("div", { class: "share-options-row" },
       fileKeys.length > 1 ? activeLabel : el("span"),

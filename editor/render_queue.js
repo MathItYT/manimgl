@@ -123,13 +123,40 @@ export function createRenderQueue(deps) {
     }
   }
 
-  async function runSceneOnce(job) {
+  async function runSceneOnce(job, { fixedFps = null } = {}) {
     if (job.scene) deps.selectScene(job.scene);
     await waitUntilIdle();
-    await deps.runScene({ keepTime: false });
+    // For a video exported frame by frame, the scene's clock moves exactly 1/fps a frame
+    const fixed = fixedFps && typeof deps.setFixedExportFps === "function";
+    if (fixed) await deps.setFixedExportFps(fixedFps);
+    try {
+      await deps.runScene({ keepTime: false });
+    } finally {
+      if (fixed) await deps.setFixedExportFps(null).catch(() => {});
+    }
+  }
+
+  function exportsOffline(job) {
+    return typeof deps.exportOffline === "function" && job.format !== "webm";
   }
 
   async function recordWholeScene(job) {
+    if (exportsOffline(job)) {
+      await runSceneOnce(job, { fixedFps: job.fps });
+      if (job.cancel) return null;
+      const offline = await deps.exportOffline({
+        format: job.format,
+        fps: job.fps,
+        bitrate: job.bitrate,
+        resolution: job.resolution,
+        start: 0,
+        end: null,
+        onProgress: frac => { job.progress = frac; renderProgress(job); },
+        shouldCancel: () => job.cancel,
+      });
+      if (offline !== null) return job.cancel ? null : offline;
+      if (job.cancel) return null;
+    }
     if (job.scene) deps.selectScene(job.scene);
     await waitUntilIdle();
     const recording = deps.startRecording(job);
@@ -145,11 +172,25 @@ export function createRenderQueue(deps) {
   }
 
   async function recordStretch(job, start, end) {
-    await runSceneOnce(job);
+    await runSceneOnce(job, { fixedFps: exportsOffline(job) ? job.fps : null });
     if (job.cancel) return null;
     const info = await loadChapters();
     end = Math.min(end, info.duration);
     if (!(end > start)) throw new Error(`Nothing to record between ${start.toFixed(2)}s and ${end.toFixed(2)}s (the scene lasts ${info.duration.toFixed(2)}s).`);
+    if (exportsOffline(job)) {
+      const offline = await deps.exportOffline({
+        format: job.format,
+        fps: job.fps,
+        bitrate: job.bitrate,
+        resolution: job.resolution,
+        start,
+        end,
+        onProgress: frac => { job.progress = frac; renderProgress(job); },
+        shouldCancel: () => job.cancel,
+      });
+      if (offline !== null) return job.cancel ? null : offline;
+      if (job.cancel) return null;
+    }
     // The moment to start from is shown before recording begins, so the video opens on it
     await py(`timeline_seek(${start})`);
     await sleep(80);

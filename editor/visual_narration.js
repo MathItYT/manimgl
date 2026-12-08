@@ -194,6 +194,23 @@ function syncStepToWords(ctx, step, sound, first, last) {
 
 let panelState = { open: false, focusChapter: null };
 
+function onPanelKeyDown(ev) {
+  if (ev.key === "Escape" && panelState.open) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    closePanel();
+  }
+}
+
+function onPanelOutsideDown(ev) {
+  if (!panelState.open) return;
+  const panel = document.getElementById("vs-narration-panel");
+  if (!panel) return;
+  if (panel.contains(ev.target)) return;
+  if (ev.target?.closest?.("#vs-narration-btn, [data-vn-open-panel], [data-chapter-index]")) return;
+  closePanel();
+}
+
 export function isPanelOpen() {
   return panelState.open;
 }
@@ -202,6 +219,8 @@ export function closePanel() {
   panelState.open = false;
   document.getElementById("vs-narration-panel")?.remove();
   window.removeEventListener("resize", placePanel);
+  document.removeEventListener("keydown", onPanelKeyDown, true);
+  document.removeEventListener("pointerdown", onPanelOutsideDown, true);
 }
 
 // Over the page, above the timeline (whose dock clips what overflows it), as tall as fits
@@ -228,6 +247,8 @@ function placePanel() {
 export function openPanel(ctx, { focusChapter = null } = {}) {
   panelState = { open: true, focusChapter };
   renderPanel(ctx);
+  document.addEventListener("keydown", onPanelKeyDown, true);
+  document.addEventListener("pointerdown", onPanelOutsideDown, true);
 }
 
 const COLOR_CHOICES = [

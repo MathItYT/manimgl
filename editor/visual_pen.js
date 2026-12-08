@@ -180,7 +180,7 @@ export function createPenTool(ctx) {
       args: [formatNodes(drawn)], kwargs,
       add_mode: getAddMode(), is_vmobject: true,
     });
-    render();
+    setActive(false);
   }
 
   function onDrawDown(ev) {
@@ -234,6 +234,8 @@ export function createPenTool(ctx) {
     const closed = String(obj.kwargs?.closed ?? "False").trim() === "True";
     // Where the path is on the canvas, if moved since: its curves' middle against the live one's
     const m = findLiveMatchForObj(obj);
+    // Do not draw PenPath handles at times when the path is not on screen yet (or already hidden)
+    if (!m || m.hidden) return null;
     let offset = [0, 0];
     if (m?.center) {
       // datacut's center counts the curves' control points, which reach past the curves:

@@ -178,6 +178,7 @@ export function createVisualEditor({
   let continuousBg = true; // Use play_background / schedule for continuous non-blocking timeline
   let defaultAddMode = "add"; // "add" | "fade_in" | "show_creation" | "write"
   let playheadTime = 0;
+  let liveDuration = 0;
   let pxPerSec = 90;
   let dragPayload = null; // { kind: 'mobject'|'anim'|'vfx'|'script', ... }
   // An animation waiting for the mobject it turns its own into: {name, target, args, extras}
@@ -307,13 +308,56 @@ export function createVisualEditor({
       let touches = false;
       if (st.kind === "add" && (st.targets || []).includes(varName)) touches = true;
       else if (st.kind === "schedule" && st.target === varName && (st.source || "").includes("add(")) touches = true;
-      else if ((st.kind === "play" || st.kind === "play_bg") && (st.animations || []).some(a => a.target === varName)) touches = true;
+      // An animation on it, or one that puts it on screen in another's place (TransformMatchingStrings(a, b) brings in b)
+      else if ((st.kind === "play" || st.kind === "play_bg") && (st.animations || []).some(a => a.target === varName || a.enters === varName)) touches = true;
       if (touches) {
         const t = Number(st.start_time || 0);
         if (earliest === null || t < earliest) earliest = t;
       }
     }
     return earliest;
+  }
+
+  function getObjectExitTime(varName) {
+    if (!model?.steps?.length) return null;
+    let exitT = null;
+    const entryT = getObjectEntryTime(varName);
+    const EXIT_ANIMS = new Set(["FadeOut", "Uncreate", "VFadeOut", "ShrinkToCenter", "FadeOutToPoint"]);
+    const REPLACE_ANIMS = new Set([
+      "ReplacementTransform", "TransformMatchingStrings", "TransformMatchingShapes",
+      "TransformMatchingTex", "FadeTransform", "FadeTransformPieces",
+    ]);
+    for (const st of model.steps) {
+      const sStart = Number(st.start_time || 0);
+      const sEnd = Number(st.end_time ?? sStart);
+      if (entryT !== null && sEnd < entryT - 0.01) continue;
+      if (st.kind === "remove" && (st.targets || []).includes(varName)) {
+        exitT = exitT === null ? sStart : Math.min(exitT, sStart);
+      } else if (st.kind === "play" || st.kind === "play_bg") {
+        // Brand intro/outro with clear=True (default) fades out existing mobjects
+        if (st.brand_card && String(st.kwargs?.clear ?? "True") !== "False" && entryT !== null && sStart > entryT + 0.01) {
+          exitT = exitT === null ? sStart + 0.6 : Math.min(exitT, sStart + 0.6);
+        }
+        for (const a of (st.animations || [])) {
+          if (a.target === varName && EXIT_ANIMS.has(a.animation)) {
+            exitT = exitT === null ? sEnd : Math.min(exitT, sEnd);
+          } else if (REPLACE_ANIMS.has(a.animation) && a.target === varName && a.enters !== varName) {
+            exitT = exitT === null ? sEnd : Math.min(exitT, sEnd);
+          }
+        }
+      }
+    }
+    return exitT;
+  }
+
+  function isObjVisibleAtPlayhead(obj) {
+    if (!obj || obj.is_external) return false;
+    const entryT = getObjectEntryTime(obj.var);
+    if (entryT === null) return Boolean(obj.in_scene);
+    if (playheadTime + 0.02 < entryT) return false;
+    const exitT = getObjectExitTime(obj.var);
+    if (exitT !== null && playheadTime > exitT - 0.02) return false;
+    return true;
   }
 
   function getSelectedTargetExpr() {
@@ -325,14 +369,11 @@ export function createVisualEditor({
 
   function findLiveMatchForObj(obj) {
     if (!obj || !liveLayout.objects?.length) return null;
-    const entryT = getObjectEntryTime(obj.var);
-    if (entryT !== null && playheadTime + 0.02 < entryT) return null;
+    if (!isObjVisibleAtPlayhead(obj)) return null;
     const liveClass = o => o.live_class || o.class_name;
-    const sameClassActive = (model?.objects || []).filter(o => {
-      if (liveClass(o) !== liveClass(obj) || o.is_external) return false;
-      const et = getObjectEntryTime(o.var);
-      return et === null || playheadTime + 0.02 >= et;
-    });
+    const sameClassActive = (model?.objects || []).filter(o =>
+      liveClass(o) === liveClass(obj) && isObjVisibleAtPlayhead(o)
+    );
     const rank = sameClassActive.findIndex(o => o.var === obj.var);
     if (rank < 0) return null;
     const liveMatches = liveLayout.objects.filter(l => l.type === liveClass(obj));
@@ -428,17 +469,17 @@ export function createVisualEditor({
       }
     }
 
-    // Prioritize children & grandchildren directly on mouseover (deepest first, then smallest area)
-    if (childHits.length) {
-      childHits.sort((a, b) => {
-        if (b.depth !== a.depth) return b.depth - a.depth;
-        return a.area - b.area;
+    // Sort all hits (top-level and submobjects) by smallest bounding-box area first,
+    // so a graph/dot inside an Axes bounding box wins over the Axes or its axis lines,
+    // while smaller submobjects still win over their larger parent container.
+    const allHits = [...topHits, ...childHits];
+    if (allHits.length) {
+      allHits.sort((a, b) => {
+        const diff = a.area - b.area;
+        if (Math.abs(diff) > 1e-4) return diff;
+        return b.depth - a.depth;
       });
-      return childHits[0];
-    }
-    if (topHits.length) {
-      topHits.sort((a, b) => a.area - b.area);
-      return topHits[0];
+      return allHits[0];
     }
     return null;
   }
@@ -527,14 +568,19 @@ export function createVisualEditor({
       const nowPlaying = isBusy || Boolean(res.timeline_playing) || Boolean(res.live_moving);
       setPlayingState(nowPlaying, isBusy);
       if (!isScrubbingRuler && typeof res.timeline_time === "number" && Number.isFinite(res.timeline_time)) {
-        const t = res.timeline_time;
+        const t = Math.max(0, res.timeline_time);
+        if (typeof res.timeline_duration === "number" && res.timeline_duration > 0) {
+          liveDuration = res.timeline_duration;
+        } else if (t > liveDuration) {
+          liveDuration = t;
+        }
         if (Math.abs(t - playheadTime) > 0.015) {
           playheadTime = t;
           const ph = bottomDockEl?.querySelector("#vs-playhead");
           if (ph) ph.style.left = `${Math.round(t * pxPerSec)}px`;
           const tm = bottomDockEl?.querySelector(".vs-tl-time");
           if (tm && model) {
-            const totalDur = Math.max(model.total_duration || 2.0, 4.0);
+            const totalDur = Math.max(Number(model.total_duration || 0), liveDuration, t);
             tm.textContent = `${t.toFixed(2)}s / ${totalDur.toFixed(1)}s`;
           }
         }
@@ -1044,7 +1090,7 @@ export function createVisualEditor({
               args: spec.positional || [],
               kwargs: spec.defaults || {},
               add_mode: defaultAddMode,
-              background: continuousBg,
+              background: continuousBg && insertMode !== "end",
               is_vmobject: spec.is_vmobject,
               import_from: spec.import_from || null,
               import_name: spec.import_from ? spec.name : null,
@@ -1421,7 +1467,7 @@ export function createVisualEditor({
       ...op,
       position: world ? [world.x, world.y, 0] : undefined,
       add_mode: defaultAddMode,
-      background: continuousBg,
+      background: continuousBg && insertMode !== "end",
     });
   }
 
@@ -1429,6 +1475,22 @@ export function createVisualEditor({
   function installCanvasDropHandlers() {
     if (!canvasOverlayEl || canvasOverlayEl.__vsDropInstalled) return;
     canvasOverlayEl.__vsDropInstalled = true;
+
+    // Enable drop target on #ve-canvas-overlay for OS file drags and project tree file drags too
+    const isFileDrag = (e) => {
+      const types = Array.from(e.dataTransfer?.types || []);
+      return types.includes("Files") || types.includes("application/x-manim-file-path");
+    };
+    window.addEventListener("dragenter", (e) => {
+      if (!isActive || !canvasOverlayEl) return;
+      if (isFileDrag(e)) canvasOverlayEl.classList.add("vs-drop-ready");
+    }, true);
+    window.addEventListener("dragend", () => {
+      canvasOverlayEl?.classList.remove("vs-drop-ready", "vs-drop-hover");
+    }, true);
+    window.addEventListener("drop", () => {
+      canvasOverlayEl?.classList.remove("vs-drop-ready", "vs-drop-hover");
+    }, true);
 
     canvasOverlayEl.addEventListener("dragover", (e) => {
       if (!dragPayload) {
@@ -1507,7 +1569,7 @@ export function createVisualEditor({
             kwargs: spec.defaults || {},
             position: axisBind.parent_axis ? undefined : [w.x, w.y, 0],
             add_mode: defaultAddMode,
-            background: continuousBg,
+            background: continuousBg && insertMode !== "end",
             is_vmobject: spec.is_vmobject,
             import_from: spec.import_from || null,
             import_name: spec.import_from ? spec.name : null,
@@ -1555,12 +1617,22 @@ export function createVisualEditor({
       rightDockEl.innerHTML = `<div class="vs-empty">${model?.error ? escHtml(model.error) : "Loading…"}</div>`;
       return;
     }
+    const prevScrollTop = rightDockEl.scrollTop;
+    const prevTrState = inspectorSection === "transform" ? {
+      src: rightDockEl.querySelector("#vs-tr-src")?.value,
+      dst: rightDockEl.querySelector("#vs-tr-dst")?.value,
+      kind: rightDockEl.querySelector("#vs-tr-kind")?.value,
+      arc: rightDockEl.querySelector("#vs-tr-arc")?.value,
+      pfunc: rightDockEl.querySelector("#vs-tr-pfunc")?.value,
+      rt: rightDockEl.querySelector("#vs-tr-rt")?.value,
+      rf: rightDockEl.querySelector("#vs-tr-rf")?.value,
+    } : null;
 
     const obj = getSelectedObject();
     const step = getSelectedStep();
     const selVfx = getSelectedVfx();
-    const isCam = selected.type === "camera";
-    paramInspector.sync(`${selected.type}:${selected.id}:${selectedSubPath.join(".")}:${inspectorSection}`);
+    const isCam = !selected || selected.type === "camera";
+    paramInspector.sync(`${selected?.type || "camera"}:${selected?.id || "camera"}:${selectedSubPath.join(".")}:${inspectorSection}`);
     const titleText = obj ? obj.var : (selVfx ? selVfx.preset : (step ? `Step L${step.lineno}` : "Camera & Scene"));
     const subText = obj ? obj.class_name : (selVfx ? (selVfx.target || "self.frame") : (step ? step.kind : "self.frame"));
 
@@ -1583,7 +1655,7 @@ export function createVisualEditor({
     const uniqueRateFuncs = Array.from(new Set(allRateFuncs.length ? allRateFuncs : ["smooth", "linear", "there_and_back", "bouncy_spring", "snappy_spring"]));
     const rateFuncOptsHtml = (selRf = "smooth") => uniqueRateFuncs.map(rf => `<option value="${escHtml(rf)}"${rf === selRf ? " selected" : ""}>${escHtml(rf)}</option>`).join("");
     const nonExtObjs = (model.objects || []).filter(o => !o.is_external);
-    const activeTargetExpr = obj ? getSelectedTargetExpr() : (nonExtObjs[0]?.var || "self.frame");
+    const activeTargetExpr = isCam ? "self.frame" : (obj ? getSelectedTargetExpr() : (nonExtObjs[0]?.var || "self.frame"));
 
     let body = "";
     if (inspectorSection === "script" || step) {
@@ -1631,7 +1703,7 @@ export function createVisualEditor({
         <div class="vs-card">
           <div class="vs-card-h">Background &amp; Environment</div>
           <div class="vs-row">
-            <input id="vs-cam-bg" class="vs-input" value="#111827">
+            <input id="vs-cam-bg" class="vs-input" value="${escHtml(liveLayout?.background_color || model?.background_color || "#111827")}">
             <button type="button" class="vs-btn primary" id="vs-cam-bg-apply">Set</button>
           </div>
           ${renderPaletteHtml("vs-cam-bg", false)}
@@ -1646,10 +1718,14 @@ export function createVisualEditor({
       body = cssPanel.html();
     } else if (inspectorSection === "transform") {
       const objOpts = nonExtObjs.map(o => `<option value="${escHtml(o.var)}">${escHtml(o.var)} (${escHtml(o.class_name)})</option>`).join("");
-      const defaultSrc = activeTargetExpr !== "self.frame" ? activeTargetExpr : (nonExtObjs[0]?.var || "");
-      const defaultDst = (nonExtObjs.find(o => o.var !== obj?.var) || nonExtObjs[0])?.var || "";
-
       const typstObjs = nonExtObjs.filter(o => ["Typst", "TypstText", "Tex", "TexText", "Text", "MarkupText"].includes(o.class_name));
+      const defaultSrc = activeTargetExpr !== "self.frame" ? activeTargetExpr : (typstObjs[0]?.var || nonExtObjs[0]?.var || "");
+      const defaultDst = (
+        (obj && typstObjs.some(o => o.var === obj.var) ? typstObjs.find(o => o.var !== obj.var) : null)
+        || typstObjs.find(o => o.var !== defaultSrc)
+        || nonExtObjs.find(o => o.var !== obj?.var)
+        || nonExtObjs[0]
+      )?.var || "";
       const morphSrcObj = (morphSrcVar && nonExtObjs.find(o => o.var === morphSrcVar))
         || typstObjs.find(o => o.var === obj?.var)
         || typstObjs[0]
@@ -1766,7 +1842,7 @@ export function createVisualEditor({
           <div class="vs-field">
             <label>Target Parts (${dstSubs.length}) — click to pair</label>
             <div class="vs-morph-chips">
-              ${dstSubs.map((_, j) => `<button type="button" class="vs-morph-chip" data-mp-dst-j="${j}" data-mp-hover="dst:${j}">[${j}]</button>`).join("") || `<span class="vs-hint">Select or create target Typst</span>`}
+              ${dstSubs.map((_, j) => `<button type="button" class="vs-morph-chip" data-mp-dst-j="${j}" data-mp-hover="dst:${j}">[${j}]</button>`).join("") || `<span class="vs-hint">${dstLive ? "No submobjects on target" : "Target not on screen at current playhead (seek to it, or use MatchingStrings)"}</span>`}
             </div>
           </div>
           ${pairsHtml}
@@ -1832,7 +1908,7 @@ export function createVisualEditor({
             <button type="button" class="vs-mini" data-sp-pre="0.85,0,0.15,1">Snap</button>
             <button type="button" class="vs-mini" data-sp-pre="0,0,1,1">Linear</button>
           </div>
-          <svg id="vs-spline-svg" class="vs-spline-svg" viewBox="0 0 180 140">
+          <svg id="vs-spline-svg" class="vs-spline-svg" viewBox="0 -24 180 188">
             <rect x="20" y="30" width="140" height="80" fill="rgba(7,10,17,0.8)" stroke="rgba(148,163,184,0.25)" stroke-width="1"/>
             <line x1="20" y1="110" x2="160" y2="30" stroke="rgba(148,163,184,0.2)" stroke-dasharray="3,3"/>
             <line id="vs-sp-l1" x1="20" y1="110" x2="${p1x}" y2="${p1y}" stroke="#38bdf8" stroke-width="1.2"/>
@@ -1867,6 +1943,13 @@ export function createVisualEditor({
       `;
     } else if (inspectorSection === "material") {
       const target = obj?.var || model.objects?.[0]?.var || "mesh";
+      const targetObj = obj || model.objects?.[0] || null;
+      const MESH3D_CLASSES = new Set([
+        "Mesh3D", "Cube3D", "Sphere3D", "Cylinder3D", "Cone3D", "Torus3D",
+        "Plane3D", "Prism3D", "Icosphere3D", "ExtrudedMesh", "LatheMesh",
+        "LoftMesh", "GLTFMesh", "OBJMesh", "STLMesh", "Mesh",
+      ]);
+      const supportsModifiers = !targetObj || MESH3D_CLASSES.has(targetObj.class_name) || targetObj.category === "3D Meshes" || targetObj.is_external;
       body = `
         <div class="vs-card">
           <div class="vs-card-h">PBR Material (${escHtml(target)})</div>
@@ -1880,9 +1963,11 @@ export function createVisualEditor({
         </div>
         <div class="vs-card">
           <div class="vs-card-h">3D Modifiers</div>
+          ${supportsModifiers ? `
           <div class="vs-row">
             ${(catalog.modifiers || []).map(m => `<button type="button" class="vs-btn" data-add-mod="${escHtml(m.name)}">+ ${escHtml(m.name)}</button>`).join("")}
-          </div>
+          </div>` : `
+          <div class="vs-empty" style="padding:6px 0;text-align:left;">3D modifiers require a <code>Mesh3D</code> object (e.g. Cube3D, Sphere3D, ExtrudedMesh); <code>${escHtml(targetObj.class_name)}</code> does not support <code>add_modifier</code>.</div>`}
         </div>
       `;
     } else if (inspectorSection === "expr") {
@@ -1966,9 +2051,9 @@ export function createVisualEditor({
               ${obj.class_name !== "NumberLine" && obj.class_name !== "ComplexPlane" ? `<div class="vs-field" style="flex:1"><label>Y Values</label><input id="vs-ax-yvals" class="vs-input" placeholder="range(-3, 4, 1)"></div>` : ""}
             </div>
             <div class="vs-row">
-              ${obj.class_name !== "ComplexPlane" ? `<div class="vs-field" style="flex:1"><label>Exclude</label><input id="vs-ax-excl" class="vs-input" value="${obj.class_name === "NumberLine" ? "" : "[0]"}" placeholder="[0]"></div>` : ""}
-              <div class="vs-field" style="width:54px"><label>Size</label><input id="vs-ax-fsize" class="vs-input" value="${obj.class_name === "ComplexPlane" ? "36" : "24"}"></div>
-              ${obj.class_name !== "ComplexPlane" ? `<div class="vs-field" style="width:54px"><label>Dec</label><input id="vs-ax-dec" class="vs-input" value="0"></div>` : ""}
+              ${obj.class_name !== "ComplexPlane" ? `<div class="vs-field" style="flex:1;min-width:0"><label>Exclude</label><input id="vs-ax-excl" class="vs-input" value="${obj.class_name === "NumberLine" ? "" : "[0]"}" placeholder="[0]"></div>` : ""}
+              <div class="vs-field" style="flex:0 0 46px;min-width:0"><label>Size</label><input id="vs-ax-fsize" class="vs-input" value="${obj.class_name === "ComplexPlane" ? "36" : "24"}"></div>
+              ${obj.class_name !== "ComplexPlane" ? `<div class="vs-field" style="flex:0 0 42px;min-width:0"><label>Dec</label><input id="vs-ax-dec" class="vs-input" value="0"></div>` : ""}
             </div>
             <button type="button" class="vs-btn primary" id="vs-ax-nums-apply">Apply Numbers</button>
           </div>
@@ -2061,9 +2146,24 @@ export function createVisualEditor({
         }
       });
     });
+    const resolveHexColor = (raw) => {
+      const s = String(raw || "").trim().replace(/^["']|["']$/g, "");
+      if (/^#[0-9a-fA-F]{6}$/.test(s)) return s.toLowerCase();
+      if (/^#[0-9a-fA-F]{3}$/.test(s)) return ("#" + s[1] + s[1] + s[2] + s[2] + s[3] + s[3]).toLowerCase();
+      const hit = (catalog?.colors || []).find(([n]) => n === s);
+      return hit ? hit[1].toLowerCase() : null;
+    };
     rightDockEl.querySelectorAll("[data-pick-for]").forEach(picker => {
+      const inp = rightDockEl.querySelector("#" + picker.dataset.pickFor);
+      const syncFromInput = () => {
+        if (!inp) return;
+        const hex = resolveHexColor(inp.value);
+        if (hex) picker.value = hex;
+      };
+      syncFromInput();
+      inp?.addEventListener("input", syncFromInput);
+      inp?.addEventListener("change", syncFromInput);
       picker.addEventListener("input", () => {
-        const inp = rightDockEl.querySelector("#" + picker.dataset.pickFor);
         if (!inp) return;
         const hex = picker.value.toUpperCase();
         inp.value = picker.dataset.pickQuote === "1" ? `"${hex}"` : hex;
@@ -2209,7 +2309,16 @@ export function createVisualEditor({
     // Camera actions
     const camArgs = () => `${rightDockEl.querySelector("#vs-cam-th")?.value || 0}, ${rightDockEl.querySelector("#vs-cam-ph")?.value || 0}, 0, (0, 0, 0), ${rightDockEl.querySelector("#vs-cam-h")?.value || 8}`;
     rightDockEl.querySelector("#vs-cam-set")?.addEventListener("click", () => applyOp({ op: "camera_action", code: `self.frame.reorient(${camArgs()})` }));
-    rightDockEl.querySelector("#vs-cam-anim")?.addEventListener("click", () => applyOp({ op: "camera_action", code: `self.play(self.frame.animate.reorient(${camArgs()}), run_time=1.5)` }));
+    rightDockEl.querySelector("#vs-cam-anim")?.addEventListener("click", () => {
+      const th = Number(rightDockEl.querySelector("#vs-cam-th")?.value || 0);
+      const ph = Number(rightDockEl.querySelector("#vs-cam-ph")?.value || 0);
+      const h = Number(rightDockEl.querySelector("#vs-cam-h")?.value || 8);
+      if (Math.abs(th) < 1e-6 && Math.abs(ph) < 1e-6 && Math.abs(h - 8) < 1e-6) {
+        if (typeof showToast === "function") showToast("Adjust Theta, Phi, or Zoom before animating the camera.", 2600);
+        return;
+      }
+      applyOp({ op: "camera_action", code: `self.play(self.frame.animate.reorient(${camArgs()}), run_time=1.5)` });
+    });
     rightDockEl.querySelector("#vs-cam-shake")?.addEventListener("click", () => applyOp({ op: "camera_action", code: "self.play(CameraShake(self.frame, intensity=0.25, run_time=0.6))" }));
     rightDockEl.querySelector("#vs-cam-orbit")?.addEventListener("click", () => applyOp({ op: "camera_action", code: "self.frame.add_ambient_rotation(15 * DEG)" }));
     rightDockEl.querySelector("#vs-cam-bg-apply")?.addEventListener("click", () => applyOp({ op: "camera_action", code: `self.set_background_color(${JSON.stringify(rightDockEl.querySelector("#vs-cam-bg").value.trim())})` }));
@@ -2521,7 +2630,7 @@ export function createVisualEditor({
           const onMove = (ev) => {
             const r = splineSvg.getBoundingClientRect();
             const sx = ((ev.clientX - r.left) / Math.max(r.width, 1)) * 180;
-            const sy = ((ev.clientY - r.top) / Math.max(r.height, 1)) * 140;
+            const sy = -24 + ((ev.clientY - r.top) / Math.max(r.height, 1)) * 188;
             const nx = Math.round(Math.max(0, Math.min(1, (sx - 20) / 140)) * 100) / 100;
             const ny = Math.round(Math.max(-0.5, Math.min(1.6, (110 - sy) / 80)) * 100) / 100;
             if (which === 1) { splinePts.x1 = nx; splinePts.y1 = ny; }
@@ -2559,6 +2668,21 @@ export function createVisualEditor({
         applyOp({ op: "delete_step", lineno: step.lineno, end_lineno: step.end_lineno });
       });
     }
+    if (prevTrState) {
+      const setV = (sel, val) => { const el = rightDockEl.querySelector(sel); if (el && val !== undefined) el.value = val; };
+      setV("#vs-tr-src", prevTrState.src);
+      setV("#vs-tr-dst", prevTrState.dst);
+      setV("#vs-tr-kind", prevTrState.kind);
+      setV("#vs-tr-arc", prevTrState.arc);
+      if (prevTrState.arc !== undefined) {
+        const lbl = rightDockEl.querySelector("#vs-tr-arc-v");
+        if (lbl) lbl.textContent = `${prevTrState.arc}°`;
+      }
+      setV("#vs-tr-pfunc", prevTrState.pfunc);
+      setV("#vs-tr-rt", prevTrState.rt);
+      setV("#vs-tr-rf", prevTrState.rf);
+    }
+    rightDockEl.scrollTop = prevScrollTop;
   }
 
   // -------------------------------------------------------------------------
@@ -2566,8 +2690,10 @@ export function createVisualEditor({
   // -------------------------------------------------------------------------
   function renderBottomDock() {
     if (!bottomDockEl || !model || !model.ok) return;
-    const totalDur = Math.max(model.total_duration || 2.0, 4.0);
-    const laneWidth = Math.max(640, Math.ceil((totalDur + 1.5) * pxPerSec));
+    const totalDur = Math.max(Number(model.total_duration || 0), liveDuration);
+    const rulerDur = Math.max(totalDur, 4.0);
+    if (totalDur > 0 && playheadTime > totalDur) playheadTime = totalDur;
+    const laneWidth = Math.max(640, Math.ceil((rulerDur + 1.5) * pxPerSec));
 
     // Build tracks: Camera + each object + Scripts/Global
     const tracks = [{ id: "self.frame", label: "Camera", sub: "frame", kind: "camera", hidden: false }];
@@ -2765,9 +2891,10 @@ export function createVisualEditor({
       const scrubAnchors = getTimelineSnapAnchors(null, false).concat([Math.round(totalDur * 100) / 100]);
       const seekAtClientX = (clientX) => {
         const r = rulerLane.getBoundingClientRect();
-        const raw = Math.min(totalDur + 1.0, (clientX - r.left) / pxPerSec);
+        const maxSeek = Math.max(totalDur, 0.0);
+        const raw = Math.max(0, Math.min(maxSeek, (clientX - r.left) / pxPerSec));
         const { t: snapped, at } = snapTime(raw, scrubAnchors);
-        const t = Math.max(0, Math.min(totalDur + 1.0, snapped));
+        const t = Math.max(0, Math.min(maxSeek, snapped));
         showSnapGuide(at);
         playheadTime = t;
         insertMode = "playhead";
@@ -3172,10 +3299,20 @@ export function createVisualEditor({
     const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : "";
     const inEditable = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(e.target?.isContentEditable);
     if (inEditable) return;
-    if (e.key === "Escape" && cancelTargetPick()) {
-      e.preventDefault();
-      e.stopPropagation();
-      return;
+    if (e.key === "Escape") {
+      if (cancelTargetPick()) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (penTool.handleKey(e)) return;
+      if (selected && selected.type !== "camera") {
+        selected = { type: "camera", id: "camera" };
+        selectedSubPath = [];
+        renderAll();
+        e.preventDefault();
+        return;
+      }
     }
     if (penTool.handleKey(e)) return;
 
@@ -3264,6 +3401,10 @@ export function createVisualEditor({
       selected = { type: "object", id: hit.varName };
       selectedSubPath = hit.subPath || [];
       if (inspectorSection === "script") inspectorSection = "style";
+      renderAll();
+    } else if (selected && selected.type !== "camera") {
+      selected = { type: "camera", id: "camera" };
+      selectedSubPath = [];
       renderAll();
     }
   }
