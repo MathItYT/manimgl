@@ -535,6 +535,17 @@ _REPLACING_ANIMS = {
 
 
 def _parse_play_item(arg: ast.AST) -> dict[str, Any]:
+    # Handle *[FadeIn(c) for c in cubes] or *(FadeIn(c) for c in cubes)
+    if isinstance(arg, ast.Starred) and isinstance(arg.value, (ast.ListComp, ast.GeneratorExp)):
+        elt = arg.value.elt
+        gens = arg.value.generators
+        if isinstance(elt, ast.Call) and gens:
+            iter_expr = _unparse(gens[0].iter)
+            inner = _parse_play_item(elt)
+            if iter_expr and inner.get("animation"):
+                inner["target"] = iter_expr
+                inner["expr"] = _unparse(arg)
+                return inner
     if isinstance(arg, ast.Call):
         name = _call_name(arg)
         pos, kw = _call_args_dict(arg)
@@ -560,6 +571,9 @@ def _parse_play_item(arg: ast.AST) -> dict[str, Any]:
                 "expr": _unparse(arg),
             }
         target = pos[0] if pos else ""
+        # Unwrap Group(*col) back to col for timeline/visibility matching
+        if arg.args and isinstance(arg.args[0], ast.Call) and _call_name(arg.args[0]) in ("Group", "VGroup") and len(arg.args[0].args) == 1 and isinstance(arg.args[0].args[0], ast.Starred):
+            target = _unparse(arg.args[0].args[0].value)
         item = {
             "kind": "animation",
             "target": target,
@@ -966,7 +980,92 @@ def parse_scene_visual_model(source: str, scene_name: str | None = None) -> dict
                     })
                     continue
 
-                # Non-call assignment (e.g. list comprehension, constant, CSS string, dict)
+                # Detect list / tuple / list-comprehension of mobjects and treat like a Group
+                receiver_class_of = lambda v: (objects_by_var.get(v) or {}).get("class_name")
+                col_info = None
+                if isinstance(val, (ast.List, ast.Tuple)) and val.elts:
+                    elem_classes: list[str] = []
+                    all_mobs = True
+                    for elt in val.elts:
+                        if isinstance(elt, ast.Call):
+                            e_cls, e_cat = _classify_object_call(elt, receiver_class_of)
+                            if e_cat in ("External / Custom", "Reactive", "VFX"):
+                                all_mobs = False
+                                break
+                            e_redir = _redirect_of(_root_constructor_call(elt) or elt, receiver_class_of)
+                            elem_classes.append((e_redir or {}).get("live_class") or e_cls)
+                        elif isinstance(elt, ast.Name) and elt.id in objects_by_var and not objects_by_var[elt.id].get("is_external"):
+                            eo = objects_by_var[elt.id]
+                            if eo.get("category") in ("Reactive", "VFX"):
+                                all_mobs = False
+                                break
+                            elem_classes.append(eo.get("live_class") or eo.get("class_name") or "Mobject")
+                        else:
+                            all_mobs = False
+                            break
+                    if all_mobs and elem_classes:
+                        uniq = set(elem_classes)
+                        col_info = {
+                            "kind": "tuple" if isinstance(val, ast.Tuple) else "list",
+                            "element_classes": elem_classes,
+                            "uniform_class": elem_classes[0] if len(uniq) == 1 else None,
+                        }
+                elif isinstance(val, ast.ListComp) and isinstance(val.elt, ast.Call):
+                    e_cls, e_cat = _classify_object_call(val.elt, receiver_class_of)
+                    if e_cat not in ("External / Custom", "Reactive", "VFX"):
+                        e_redir = _redirect_of(_root_constructor_call(val.elt) or val.elt, receiver_class_of)
+                        u_cls = (e_redir or {}).get("live_class") or e_cls
+                        col_info = {
+                            "kind": "list",
+                            "element_classes": [],
+                            "uniform_class": u_cls,
+                        }
+
+                if col_info is not None:
+                    br_l, br_r = ("(", ")") if col_info["kind"] == "tuple" else ("[", "]")
+                    summary = col_info["uniform_class"] or (
+                        ", ".join(col_info["element_classes"][:3]) + ("…" if len(col_info["element_classes"]) > 3 else "")
+                    )
+                    obj_entry = {
+                        "var": var,
+                        "class_name": "Group",
+                        "category": "Groups & Layout",
+                        "constructor": None,
+                        "live_class": "Group",
+                        "is_collection": True,
+                        "collection_kind": col_info["kind"],
+                        "collection_element_classes": col_info["element_classes"],
+                        "collection_uniform_class": col_info["uniform_class"],
+                        "args": [],
+                        "kwargs": {},
+                        "lineno": lineno,
+                        "end_lineno": end_lineno,
+                        "source": src_text,
+                        "hidden": False,
+                        "in_scene": False,
+                        "vfx": [],
+                        "updaters": [],
+                        "modifiers": [],
+                        "bindings": [],
+                        "material": None,
+                        "is_external": False,
+                    }
+                    objects.append(obj_entry)
+                    objects_by_var[var] = obj_entry
+                    steps.append({
+                        "id": step_id,
+                        "kind": "create",
+                        "label": f"{var} = {br_l}{summary}, …{br_r}",
+                        "target": var,
+                        "class_name": "Group",
+                        "category": "Groups & Layout",
+                        "lineno": lineno,
+                        "end_lineno": end_lineno,
+                        "source": src_text,
+                    })
+                    continue
+
+                # Non-call assignment (e.g. constant, CSS string, dict)
                 obj_entry = {
                     "var": var,
                     "class_name": type(val).__name__,
@@ -1150,15 +1249,18 @@ def parse_scene_visual_model(source: str, scene_name: str | None = None) -> dict
 
             # self.add(...)
             if full == "self.add":
+                add_targets = []
                 for p in pos:
-                    if p in objects_by_var:
-                        objects_by_var[p]["in_scene"] = True
+                    p_clean = p.lstrip("*").strip()
+                    add_targets.append(p_clean)
+                    if p_clean in objects_by_var:
+                        objects_by_var[p_clean]["in_scene"] = True
                 at_expr = kw.get("at")
                 steps.append({
                     "id": step_id,
                     "kind": "add",
                     "label": f"Add {', '.join(pos)}" + (f" @{at_expr}s" if at_expr else ""),
-                    "targets": pos,
+                    "targets": add_targets,
                     "at": at_expr,
                     "is_background": bool(at_expr),
                     "lineno": lineno,
@@ -1169,15 +1271,18 @@ def parse_scene_visual_model(source: str, scene_name: str | None = None) -> dict
 
             # self.remove(...) / self.clear()
             if full in ("self.remove", "self.clear"):
+                rem_targets = []
                 for p in pos:
-                    if p in objects_by_var:
-                        objects_by_var[p]["in_scene"] = False
+                    p_clean = p.lstrip("*").strip()
+                    rem_targets.append(p_clean)
+                    if p_clean in objects_by_var:
+                        objects_by_var[p_clean]["in_scene"] = False
                 at_expr = kw.get("at")
                 steps.append({
                     "id": step_id,
                     "kind": "remove",
                     "label": (f"{'Clear Scene' if full == 'self.clear' else 'Remove ' + ', '.join(pos)}") + (f" @{at_expr}s" if at_expr else ""),
-                    "targets": pos,
+                    "targets": rem_targets,
                     "at": at_expr,
                     "is_background": bool(at_expr),
                     "lineno": lineno,
@@ -2364,6 +2469,17 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
             out = out[:imp_idx] + [auto_import_stmt] + out[imp_idx:]
         return out
 
+    collection_vars: set[str] = set()
+    for st in construct_fn.body:
+        if isinstance(st, ast.Assign) and len(st.targets) == 1 and isinstance(st.targets[0], ast.Name):
+            if isinstance(st.value, (ast.List, ast.Tuple, ast.ListComp)):
+                collection_vars.add(st.targets[0].id)
+
+    def _mob_expr(t: str) -> str:
+        if t in collection_vars:
+            return f"Group(*{t})"
+        return t
+
     new_lines: list[str]
 
     if kind == "add_object":
@@ -2456,7 +2572,9 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
         new_lines = commit_insert(code_lines, ensure_end_time=ensure_t)
 
     elif kind == "set_object_position":
-        target = op["target"]
+        raw_target = op["target"]
+        target = _mob_expr(raw_target)
+        match_targets = {raw_target, target}
         pos = op["position"]
         px = round(float(pos[0]), 2)
         py = round(float(pos[1]), 2)
@@ -2488,7 +2606,7 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
                 isinstance(st, ast.Expr)
                 and isinstance(st.value, ast.Call)
                 and isinstance(st.value.func, ast.Attribute)
-                and _unparse(st.value.func.value) == target
+                and _unparse(st.value.func.value) in match_targets
                 and st.value.func.attr in _POS_METHODS
             ):
                 pos_stmts.append(st)
@@ -2533,8 +2651,13 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
             new_lines = commit_insert([f"{target}.move_to([{px}, {py}, {pz}])"])
 
     elif kind == "set_object_scale":
-        target = op["target"]
+        raw_target = op["target"]
+        target = _mob_expr(raw_target)
+        match_targets = {raw_target, target}
         factor = max(0.05, float(op.get("factor", 1.0)))
+        axis = str(op.get("axis", "ALL") or "ALL").upper()
+        dim_map = {"X": 0, "Y": 1, "Z": 2}
+        stretch_dim = dim_map.get(axis)
         block_end_lineno = construct_fn.end_lineno or construct_fn.lineno
         if after_lineno is not None:
             for st in construct_fn.body:
@@ -2550,10 +2673,11 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
             if st.lineno > block_end_lineno:
                 continue
             if (
-                isinstance(st, ast.Expr)
+                stretch_dim is None
+                and isinstance(st, ast.Expr)
                 and isinstance(st.value, ast.Call)
                 and isinstance(st.value.func, ast.Attribute)
-                and _unparse(st.value.func.value) == target
+                and _unparse(st.value.func.value) in match_targets
                 and st.value.func.attr == "scale"
                 and len(st.value.args) == 1
                 and isinstance(st.value.args[0], ast.Constant)
@@ -2569,15 +2693,42 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
                     new_lines = lines[:st.lineno - 1] + [f"{li}{target}.scale({next_f})"] + lines[(st.end_lineno or st.lineno):]
                 updated_in_place = True
                 break
+            if (
+                stretch_dim is not None
+                and isinstance(st, ast.Expr)
+                and isinstance(st.value, ast.Call)
+                and isinstance(st.value.func, ast.Attribute)
+                and _unparse(st.value.func.value) in match_targets
+                and st.value.func.attr == "stretch"
+                and len(st.value.args) == 2
+                and isinstance(st.value.args[0], ast.Constant)
+                and isinstance(st.value.args[0].value, (int, float))
+                and isinstance(st.value.args[1], ast.Constant)
+                and isinstance(st.value.args[1].value, int)
+                and int(st.value.args[1].value) == stretch_dim
+            ):
+                prev_f = float(st.value.args[0].value)
+                next_f = round(max(0.05, prev_f * factor), 3)
+                if abs(next_f - 1.0) < 0.005:
+                    new_lines = lines[:st.lineno - 1] + lines[(st.end_lineno or st.lineno):]
+                else:
+                    li = _get_indent(lines, st.lineno)
+                    new_lines = lines[:st.lineno - 1] + [f"{li}{target}.stretch({next_f}, {stretch_dim})"] + lines[(st.end_lineno or st.lineno):]
+                updated_in_place = True
+                break
         if not updated_in_place:
             f_round = round(factor, 3)
             if abs(f_round - 1.0) < 0.005:
                 new_lines = list(lines)
+            elif stretch_dim is not None:
+                new_lines = commit_insert([f"{target}.stretch({f_round}, {stretch_dim})"])
             else:
                 new_lines = commit_insert([f"{target}.scale({f_round})"])
 
     elif kind == "set_object_rotation":
-        target = op["target"]
+        raw_target = op["target"]
+        target = _mob_expr(raw_target)
+        match_targets = {raw_target, target}
         delta_deg = float(op.get("delta_deg", 0.0))
         axis = str(op.get("axis", "Z")).upper()
         if axis not in ("X", "Y", "Z"):
@@ -2657,7 +2808,7 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
                 isinstance(st, ast.Expr)
                 and isinstance(st.value, ast.Call)
                 and isinstance(st.value.func, ast.Attribute)
-                and _unparse(st.value.func.value) == target
+                and _unparse(st.value.func.value) in match_targets
                 and st.value.func.attr == "rotate"
                 and len(st.value.args) >= 1
                 and _call_axis(st.value) == axis
@@ -3173,17 +3324,19 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
 
     elif kind == "add_to_scene":
         target = op["target"]
+        arg_expr = f"*{target}" if target in collection_vars else target
         if continuous and t_req is not None and t_req > 0.01:
-            new_lines = commit_insert([f"self.add({target}, at={t_req})"], ensure_end_time=t_req + 0.1)
+            new_lines = commit_insert([f"self.add({arg_expr}, at={t_req})"], ensure_end_time=t_req + 0.1)
         else:
-            new_lines = commit_insert([f"self.add({target})"])
+            new_lines = commit_insert([f"self.add({arg_expr})"])
 
     elif kind == "remove_from_scene":
         target = op["target"]
+        arg_expr = f"*{target}" if target in collection_vars else target
         if continuous and t_req is not None and t_req > 0.01:
-            new_lines = commit_insert([f"self.remove({target}, at={t_req})"], ensure_end_time=t_req + 0.1)
+            new_lines = commit_insert([f"self.remove({arg_expr}, at={t_req})"], ensure_end_time=t_req + 0.1)
         else:
-            new_lines = commit_insert([f"self.remove({target})"])
+            new_lines = commit_insert([f"self.remove({arg_expr})"])
 
     elif kind == "destroy_object":
         target = op["target"]
@@ -3263,7 +3416,7 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
         new_lines = remaining
 
     elif kind == "object_method":
-        target = op["target"]
+        target = _mob_expr(op["target"])
         method = op["method"]
         pos_args = list(op.get("args") or [])
         kw_args = dict(op.get("kwargs") or {})
@@ -3271,7 +3424,7 @@ def apply_visual_operation(source: str, op: dict[str, Any]) -> dict[str, Any]:
 
     elif kind == "add_animation":
         anim_name = op["animation"]
-        target = op.get("target", "")
+        target = _mob_expr(op.get("target", ""))
         # Guard against applying restricted animations (built-in OR custom) to incompatible targets
         anim_requires = op.get("requires_type")
         if anim_requires is None and anim_name in _VMOBJECT_ONLY_ANIMS:
@@ -3947,6 +4100,35 @@ def inspect_live_scene_layout(scene: Any, detailed: bool = True) -> dict[str, An
         vs = (1.0 - ndc_y) * 0.5
         return float(np.min(us)), float(np.min(vs)), float(np.max(us)), float(np.max(vs))
 
+    def _project_box3d_to_uv(bb: np.ndarray, fixed_in_frame: bool) -> list[list[float] | None] | None:
+        if bb is None or len(bb) < 3:
+            return None
+        x0, y0, z0 = float(bb[0][0]), float(bb[0][1]), float(bb[0][2])
+        x1, y1, z1 = float(bb[2][0]), float(bb[2][1]), float(bb[2][2])
+        corners = np.array([
+            [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0],
+            [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1],
+        ], dtype=float)
+        if fixed_in_frame:
+            vpts = corners
+        else:
+            ones = np.ones((8, 1), dtype=float)
+            vpts = (np.hstack([corners, ones]) @ view.T)[:, :3]
+        scaled = vpts * rescale
+        ws = 1.0 - scaled[:, 2]
+        out: list[list[float] | None] = []
+        valid_count = 0
+        for i in range(8):
+            w = float(ws[i])
+            if w <= 1e-3:
+                out.append(None)
+            else:
+                ndc_x = float(scaled[i, 0]) / w
+                ndc_y = float(scaled[i, 1]) / w
+                out.append([round((ndc_x + 1.0) * 0.5, 4), round((1.0 - ndc_y) * 0.5, 4)])
+                valid_count += 1
+        return out if valid_count >= 2 else None
+
     def _collect_mob_entry(m: Any, sub_path: list[int], depth: int, budget: list[int]) -> list[dict[str, Any]]:
         out_subs: list[dict[str, Any]] = []
         subs = getattr(m, "submobjects", None) or []
@@ -3956,9 +4138,9 @@ def inspect_live_scene_layout(scene: Any, detailed: bool = True) -> dict[str, An
             if budget[0] <= 0:
                 break
             try:
+                s_bb = sm.get_bounding_box()
                 s_pts = sm.get_all_points()
                 if s_pts is None or len(s_pts) == 0:
-                    s_bb = sm.get_bounding_box()
                     s_pts = np.array([
                         [x, y, z]
                         for x in (s_bb[0][0], s_bb[2][0])
@@ -3970,16 +4152,24 @@ def inspect_live_scene_layout(scene: Any, detailed: bool = True) -> dict[str, An
                 if s_uv is None:
                     continue
                 s_center = sm.get_center()
+                s_is_3d = bool((float(s_bb[2][2]) - float(s_bb[0][2])) > 1e-3)
+                s_box3d = _project_box3d_to_uv(s_bb, s_fixed) if s_is_3d else None
                 cur_path = sub_path + [s_i]
                 budget[0] -= 1
-                out_subs.append({
+                sub_entry: dict[str, Any] = {
                     "sub_path": cur_path,
                     "depth": depth,
                     "type": type(sm).__name__,
                     "hidden": bool(getattr(sm, "hidden", False)),
+                    "is_3d": s_is_3d,
                     "center": [round(float(s_center[0]), 3), round(float(s_center[1]), 3), round(float(s_center[2]), 3)],
+                    "bb_min": [round(float(s_bb[0][0]), 3), round(float(s_bb[0][1]), 3), round(float(s_bb[0][2]), 3)],
+                    "bb_max": [round(float(s_bb[2][0]), 3), round(float(s_bb[2][1]), 3), round(float(s_bb[2][2]), 3)],
                     "uv": [round(s_uv[0], 4), round(s_uv[1], 4), round(s_uv[2], 4), round(s_uv[3], 4)],
-                })
+                }
+                if s_box3d is not None:
+                    sub_entry["box3d"] = s_box3d
+                out_subs.append(sub_entry)
                 if depth < 6 and budget[0] > 0:
                     out_subs.extend(_collect_mob_entry(sm, cur_path, depth + 1, budget))
             except Exception:
@@ -3991,9 +4181,9 @@ def inspect_live_scene_layout(scene: Any, detailed: bool = True) -> dict[str, An
         if id(mob) in ignore:
             continue
         try:
+            bb = mob.get_bounding_box()
             pts = mob.get_all_points() if detailed else None
             if pts is None or len(pts) == 0:
-                bb = mob.get_bounding_box()
                 xs = [bb[0][0], bb[2][0]]
                 ys = [bb[0][1], bb[2][1]]
                 zs = [bb[0][2], bb[2][2]]
@@ -4003,17 +4193,45 @@ def inspect_live_scene_layout(scene: Any, detailed: bool = True) -> dict[str, An
             if uv is None:
                 continue
             center = mob.get_center()
+            is_3d = bool((float(bb[2][2]) - float(bb[0][2])) > 1e-3)
+            box3d = _project_box3d_to_uv(bb, fixed) if is_3d else None
             sub_items = _collect_mob_entry(mob, [], 1, [256]) if detailed else []
-            items.append({
+            item_entry: dict[str, Any] = {
                 "index": idx,
                 "type": type(mob).__name__,
                 "hidden": bool(getattr(mob, "hidden", False)),
+                "is_3d": is_3d,
+                "fixed_in_frame": fixed,
                 "center": [round(float(center[0]), 3), round(float(center[1]), 3), round(float(center[2]), 3)],
+                "bb_min": [round(float(bb[0][0]), 3), round(float(bb[0][1]), 3), round(float(bb[0][2]), 3)],
+                "bb_max": [round(float(bb[2][0]), 3), round(float(bb[2][1]), 3), round(float(bb[2][2]), 3)],
                 "uv": [round(uv[0], 4), round(uv[1], 4), round(uv[2], 4), round(uv[3], 4)],
                 "submobjects": sub_items,
-            })
+            }
+            if box3d is not None:
+                item_entry["box3d"] = box3d
+            items.append(item_entry)
         except Exception:
             continue
+    try:
+        inv_view = np.linalg.inv(view)
+    except Exception:
+        inv_view = np.eye(4, dtype=float)
+    try:
+        cam_euler = [round(float(a), 5) for a in frame.get_euler_angles()]
+    except Exception:
+        cam_euler = [0.0, 0.0, 0.0]
+    try:
+        cam_center = [round(float(c), 5) for c in frame.get_center()]
+    except Exception:
+        cam_center = [0.0, 0.0, 0.0]
+    camera_info = {
+        "view": np.round(view, 6).tolist(),
+        "inv_view": np.round(inv_view, 6).tolist(),
+        "rescale": np.round(rescale, 6).tolist(),
+        "center": cam_center,
+        "euler": cam_euler,
+    }
     bg_hex = None
     try:
         rgba = getattr(getattr(scene, "camera", None), "background_rgba", None)
@@ -4034,6 +4252,7 @@ def inspect_live_scene_layout(scene: Any, detailed: bool = True) -> dict[str, An
         "frame_height": round(fh, 4),
         "detailed": bool(detailed),
         "background_color": bg_hex,
+        "camera": camera_info,
     }
 
 
@@ -4321,9 +4540,34 @@ def _resolve_live_mob(scene: Any, mob_ref: int | list[int]) -> Any:
     return mobs[idx]
 
 
-def preview_live_object_move(scene: Any, mob_ref: int | list[int], position: list[float]) -> bool:
-    """Move a live scene mobject (or nested submobject) immediately on the WebGPU canvas."""
-    mob = _resolve_live_mob(scene, mob_ref)
+def _resolve_live_target(scene: Any, mob_ref: int | list[int] | dict[str, Any]) -> Any:
+    """Resolve a single live mobject or a virtual group of live mobjects ({'group': [...]})"""
+    if isinstance(mob_ref, dict) and "group" in mob_ref:
+        refs = mob_ref.get("group") or []
+        members = []
+        seen_ids = set()
+        for r in refs:
+            m = _resolve_live_target(scene, r)
+            if m is None:
+                continue
+            if hasattr(m, "submobjects") and isinstance(r, dict) and "group" in r:
+                for sm in m.submobjects:
+                    if id(sm) not in seen_ids:
+                        seen_ids.add(id(sm))
+                        members.append(sm)
+            elif id(m) not in seen_ids:
+                seen_ids.add(id(m))
+                members.append(m)
+        if not members:
+            return None
+        from datacut.mobject.mobject import Group
+        return Group(*members)
+    return _resolve_live_mob(scene, mob_ref)
+
+
+def preview_live_object_move(scene: Any, mob_ref: int | list[int] | dict[str, Any], position: list[float]) -> bool:
+    """Move a live scene mobject (or nested submobject / multi-object group) immediately on the WebGPU canvas."""
+    mob = _resolve_live_target(scene, mob_ref)
     if mob is None:
         return False
     import numpy as np
@@ -4336,21 +4580,26 @@ def preview_live_object_move(scene: Any, mob_ref: int | list[int], position: lis
     return True
 
 
-def preview_live_object_scale(scene: Any, mob_ref: int | list[int], factor: float) -> bool:
-    """Scale a live scene mobject (or nested submobject) immediately on the WebGPU canvas."""
-    mob = _resolve_live_mob(scene, mob_ref)
+def preview_live_object_scale(scene: Any, mob_ref: int | list[int] | dict[str, Any], factor: float, axis: str = "ALL") -> bool:
+    """Scale (uniformly or stretched along X/Y/Z) a live scene mobject or group immediately on the WebGPU canvas."""
+    mob = _resolve_live_target(scene, mob_ref)
     if mob is None:
         return False
     f = max(0.05, float(factor))
-    mob.scale(f)
+    ax = str(axis or "ALL").upper()
+    dim_map = {"X": 0, "Y": 1, "Z": 2}
+    if ax in dim_map:
+        mob.stretch(f, dim_map[ax])
+    else:
+        mob.scale(f)
     if hasattr(scene, "update_frame"):
         scene.update_frame(force_draw=True)
     return True
 
 
-def preview_live_object_rotate(scene: Any, mob_ref: int | list[int], delta_rad: float, axis: str = "Z") -> bool:
-    """Rotate a live scene mobject (or nested submobject) immediately on the WebGPU canvas around X, Y, or Z."""
-    mob = _resolve_live_mob(scene, mob_ref)
+def preview_live_object_rotate(scene: Any, mob_ref: int | list[int] | dict[str, Any], delta_rad: float, axis: str = "Z") -> bool:
+    """Rotate a live scene mobject or group immediately on the WebGPU canvas around X, Y, or Z."""
+    mob = _resolve_live_target(scene, mob_ref)
     if mob is None:
         return False
     import numpy as np

@@ -78,6 +78,19 @@ class UnionType:
     options: tuple[Any, ...]
 
 
+def _is_browser_internal_member(name: str, owner_cls: type | None = None) -> bool:
+    """Return True for internal browser/WASM async bridge methods on DataCut classes."""
+    if owner_cls is not None:
+        mod = getattr(owner_cls, "__module__", "") or ""
+        if not mod.startswith("datacut"):
+            return False
+    return (
+        name.endswith("_async")
+        or name.startswith("browser_")
+        or name in ("has_async_updaters",)
+    )
+
+
 def _classify_runtime_obj(name: str, obj: Any) -> tuple[str, str]:
     """Return (monaco_kind_name, detail) for a runtime Python object."""
     if inspect.ismodule(obj):
@@ -233,7 +246,9 @@ def get_runtime_class_members(cls: type, include_private: bool = False) -> list[
                 continue
             if not include_private and name.startswith("_"):
                 continue
-            if name.startswith("__") and name.endswith("__"):
+            if name.startswith("__") and name.endswith("__") and not (include_private and name in _OVERRIDE_DUNDER_ALLOW):
+                continue
+            if _is_browser_internal_member(name, cls):
                 continue
             seen.add(name)
             if isinstance(raw, property):
@@ -258,6 +273,8 @@ def get_runtime_class_members(cls: type, include_private: bool = False) -> list[
                     continue
                 if not include_private and name.startswith("_"):
                     continue
+                if _is_browser_internal_member(name, base):
+                    continue
                 seen.add(name)
                 ann_str = ann if isinstance(ann, str) else getattr(ann, "__name__", str(ann))
                 items.append({"label": name, "kind": "Field", "detail": ann_str})
@@ -269,7 +286,9 @@ def get_runtime_class_members(cls: type, include_private: bool = False) -> list[
                 continue
             if not include_private and name.startswith("_"):
                 continue
-            if name.startswith("__") and name.endswith("__"):
+            if name.startswith("__") and name.endswith("__") and not (include_private and name in _OVERRIDE_DUNDER_ALLOW):
+                continue
+            if _is_browser_internal_member(name, cls):
                 continue
             seen.add(name)
             try:
@@ -877,6 +896,25 @@ class _TypeAnalyzer:
             return self._resolve_attribute(owner, node.attr, env)
 
         if isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name) and node.func.id == "super":
+                target_cls_node = enclosing_class
+                if node.args:
+                    arg0 = self.eval_expr(node.args[0], env, enclosing_class)
+                    if isinstance(arg0, UserClassRef):
+                        target_cls_node = arg0.node
+                if target_cls_node is not None and target_cls_node.bases:
+                    base_instances: list[Any] = []
+                    for base_ast in target_cls_node.bases:
+                        base_ref = self.eval_expr(base_ast, env, None)
+                        if isinstance(base_ref, RuntimeClassRef):
+                            base_instances.append(InstanceType(base_ref.cls))
+                        elif isinstance(base_ref, UserClassRef):
+                            base_instances.append(UserClassInstance(base_ref.node))
+                    if len(base_instances) == 1:
+                        return base_instances[0]
+                    if len(base_instances) > 1:
+                        return UnionType(tuple(base_instances))
+                return None
             callee = self.eval_expr(node.func, env, enclosing_class)
             return self._resolve_call(callee, node, env, enclosing_class)
 
@@ -1449,10 +1487,244 @@ def _iter_child_bodies(stmt: ast.stmt):
             yield stmt.finalbody
 
 
+_OVERRIDE_DUNDER_ALLOW = {
+    "__init__", "__repr__", "__str__", "__eq__", "__len__",
+    "__getitem__", "__setitem__", "__iter__", "__contains__", "__call__",
+}
+
+
+def _escape_snippet_text(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("$", "\\$").replace("}", "\\}")
+
+
+def _format_default_expr(default: Any) -> str:
+    if default is None or isinstance(default, (bool, int, float)):
+        return repr(default)
+    if isinstance(default, str):
+        r = repr(default)
+        return r if len(r) <= 24 else '""'
+    if isinstance(default, (tuple, list)):
+        if len(default) <= 3 and all(isinstance(x, (int, float, bool, str, type(None))) for x in default):
+            return repr(default)
+    return "..."
+
+
+def _sig_and_super_args_from_runtime(func: Any, is_classmethod: bool = False, is_staticmethod: bool = False) -> tuple[str, str]:
+    """Return (def_param_list, super_call_args) for a runtime method."""
+    first_name = "cls" if is_classmethod else "self"
+    try:
+        sig = inspect.signature(func)
+    except Exception:
+        if is_staticmethod:
+            return "*args, **kwargs", "*args, **kwargs"
+        return f"{first_name}, *args, **kwargs", "*args, **kwargs"
+
+    def_params: list[str] = []
+    call_args: list[str] = []
+    params = list(sig.parameters.values())
+    if not is_staticmethod and params:
+        # Ensure first param is self/cls
+        def_params.append(params[0].name)
+        rest = params[1:]
+    else:
+        if not is_staticmethod:
+            def_params.append(first_name)
+        rest = params
+
+    need_kw_star = False
+    has_var_pos = any(p.kind == inspect.Parameter.VAR_POSITIONAL for p in rest)
+    for p in rest:
+        if p.kind == inspect.Parameter.VAR_POSITIONAL:
+            def_params.append(f"*{p.name}")
+            call_args.append(f"*{p.name}")
+        elif p.kind == inspect.Parameter.VAR_KEYWORD:
+            def_params.append(f"**{p.name}")
+            call_args.append(f"**{p.name}")
+        elif p.kind == inspect.Parameter.KEYWORD_ONLY:
+            if not has_var_pos and not need_kw_star:
+                def_params.append("*")
+                need_kw_star = True
+            if p.default is inspect.Parameter.empty:
+                def_params.append(p.name)
+            else:
+                def_params.append(f"{p.name}={_format_default_expr(p.default)}")
+            call_args.append(f"{p.name}={p.name}")
+        else:
+            if p.default is inspect.Parameter.empty:
+                def_params.append(p.name)
+            else:
+                def_params.append(f"{p.name}={_format_default_expr(p.default)}")
+            call_args.append(p.name)
+
+    return ", ".join(def_params), ", ".join(call_args)
+
+
+def _sig_and_super_args_from_ast(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[str, str]:
+    """Return (def_param_list, super_call_args) for a user-defined AST method."""
+    args = fn.args
+    pos_all = list(args.posonlyargs) + list(args.args)
+    n_pos = len(pos_all)
+    n_def = len(args.defaults)
+    def_offset = n_pos - n_def
+
+    def_params: list[str] = []
+    call_args: list[str] = []
+    for idx, a in enumerate(pos_all):
+        if idx == 0:
+            def_params.append(a.arg)
+            continue
+        if idx >= def_offset:
+            d_expr = ast.unparse(args.defaults[idx - def_offset])
+            def_params.append(f"{a.arg}={d_expr}")
+        else:
+            def_params.append(a.arg)
+        call_args.append(a.arg)
+
+    if args.vararg:
+        def_params.append(f"*{args.vararg.arg}")
+        call_args.append(f"*{args.vararg.arg}")
+    elif args.kwonlyargs:
+        def_params.append("*")
+
+    for a, kw_def in zip(args.kwonlyargs, args.kw_defaults):
+        if kw_def is not None:
+            def_params.append(f"{a.arg}={ast.unparse(kw_def)}")
+        else:
+            def_params.append(a.arg)
+        call_args.append(f"{a.arg}={a.arg}")
+
+    if args.kwarg:
+        def_params.append(f"**{args.kwarg.arg}")
+        call_args.append(f"**{args.kwarg.arg}")
+
+    return ", ".join(def_params), ", ".join(call_args)
+
+
+def _method_override_items(
+    analyzer: _TypeAnalyzer,
+    env: dict[str, Any],
+    enclosing_class: ast.ClassDef,
+    partial: str,
+    is_async_prefix: bool = False,
+    prev_decorator: str = "",
+) -> list[dict[str, Any]]:
+    """Collect overridable methods and @property getters from all parent classes of `enclosing_class`."""
+    if not enclosing_class.bases:
+        return []
+
+    partial_lower = partial.lower()
+    include_private = partial.startswith("_")
+    seen: set[str] = set()
+    items: list[dict[str, Any]] = []
+
+    def _emit(
+        name: str,
+        owner_name: str,
+        sig_str: str,
+        call_args: str,
+        is_async: bool,
+        kind_tag: str = "method",
+    ) -> None:
+        if not name or name in seen:
+            return
+        if name.startswith("_") and not include_private and name != "__init__":
+            return
+        if name.startswith("__") and name.endswith("__") and name not in _OVERRIDE_DUNDER_ALLOW and not partial.startswith("__"):
+            return
+        if partial_lower and not name.lower().startswith(partial_lower):
+            return
+        seen.add(name)
+        if kind_tag == "property":
+            header = f"def {name}(self):"
+            body_default = _escape_snippet_text(f"return super().{name}")
+            prefix_dec = "" if prev_decorator == "property" else "@property\n"
+            snippet = f"{prefix_dec}{_escape_snippet_text(header)}\n    ${{1:{body_default}}}"
+            items.append({
+                "label": f"def {name}(self):  # @property",
+                "kind": "Property",
+                "detail": f"override @property {owner_name}.{name}",
+                "insertText": snippet,
+                "filterText": f"def {name}",
+                "isSnippet": True,
+            })
+            return
+
+        async_kw = "async " if (is_async or is_async_prefix) else ""
+        await_kw = "await " if (is_async or is_async_prefix) else ""
+        header = f"{async_kw}def {name}({sig_str}):"
+        body_default = _escape_snippet_text(f"{await_kw}super().{name}({call_args})")
+        prefix_dec = ""
+        if kind_tag == "classmethod" and prev_decorator != "classmethod":
+            prefix_dec = "@classmethod\n"
+        elif kind_tag == "staticmethod" and prev_decorator != "staticmethod":
+            prefix_dec = "@staticmethod\n"
+        snippet = f"{prefix_dec}{_escape_snippet_text(header)}\n    ${{1:{body_default}}}"
+        short_sig = sig_str if len(sig_str) <= 44 else sig_str[:41] + "..."
+        items.append({
+            "label": f"{async_kw}def {name}({short_sig}):",
+            "kind": "Method",
+            "detail": f"override {owner_name}.{name}",
+            "insertText": snippet,
+            "filterText": f"{async_kw}def {name}",
+            "isSnippet": True,
+        })
+
+    visited_user_classes: set[int] = set()
+
+    def _ast_decorator_kind(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> str:
+        for dec in fn.decorator_list:
+            dname = dec.id if isinstance(dec, ast.Name) else (dec.attr if isinstance(dec, ast.Attribute) else "")
+            if dname in ("property", "classmethod", "staticmethod"):
+                return dname
+        return "method"
+
+    def _collect_from_ref(ref: Any) -> None:
+        if isinstance(ref, RuntimeClassRef):
+            for cls in ref.cls.__mro__:
+                if cls is object and not include_private:
+                    continue
+                for attr_name, attr_val in cls.__dict__.items():
+                    if _is_browser_internal_member(attr_name, cls):
+                        continue
+                    if isinstance(attr_val, property):
+                        _emit(attr_name, cls.__name__, "self", "", False, kind_tag="property")
+                    elif isinstance(attr_val, classmethod):
+                        fn = attr_val.__func__
+                        sig_str, call_args = _sig_and_super_args_from_runtime(fn, is_classmethod=True)
+                        _emit(attr_name, cls.__name__, sig_str, call_args, inspect.iscoroutinefunction(fn), kind_tag="classmethod")
+                    elif isinstance(attr_val, staticmethod):
+                        fn = attr_val.__func__
+                        sig_str, call_args = _sig_and_super_args_from_runtime(fn, is_staticmethod=True)
+                        _emit(attr_name, cls.__name__, sig_str, call_args, inspect.iscoroutinefunction(fn), kind_tag="staticmethod")
+                    elif inspect.isfunction(attr_val):
+                        sig_str, call_args = _sig_and_super_args_from_runtime(attr_val)
+                        _emit(attr_name, cls.__name__, sig_str, call_args, inspect.iscoroutinefunction(attr_val))
+        elif isinstance(ref, UserClassRef):
+            if id(ref.node) in visited_user_classes:
+                return
+            visited_user_classes.add(id(ref.node))
+            for st in ref.node.body:
+                if isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    d_kind = _ast_decorator_kind(st)
+                    sig_str, call_args = _sig_and_super_args_from_ast(st)
+                    _emit(st.name, ref.node.name, sig_str, call_args, isinstance(st, ast.AsyncFunctionDef), kind_tag=d_kind)
+            for parent_base in ref.node.bases:
+                parent_ref = analyzer.eval_expr(parent_base, env, None)
+                if parent_ref is not None:
+                    _collect_from_ref(parent_ref)
+
+    for base_ast in enclosing_class.bases:
+        base_ref = analyzer.eval_expr(base_ast, env, None)
+        if base_ref is not None:
+            _collect_from_ref(base_ref)
+
+    return items[:250]
+
+
 def complete_python_source(source: str, line: int, column: int) -> str:
     """Compute Monaco completion items for `source` at 1-based `(line, column)`.
 
-    Returns a JSON object: `{"mode": "member"|"global", "items": [{"label", "kind", "detail"}]}`.
+    Returns a JSON object: `{"mode": "member"|"global"|"override", "items": [{"label", "kind", "detail"}]}`.
     Import statements (`import ...`, `from ... import ...`) are handled by the caller or
     via `get_module_members`.
     """
@@ -1466,6 +1738,34 @@ def complete_python_source(source: str, line: int, column: int) -> str:
 
     analyzer = _TypeAnalyzer(tree, line)
     env, enclosing_class = analyzer.build_cursor_env()
+
+    # 0. Method / @property override completion inside a subclass: `    def <partial>`
+    def_override_match = re.match(r"^(\s*)(async\s+)?def\s+([A-Za-z_0-9]*)$", line_prefix)
+    if def_override_match is not None and enclosing_class is not None and enclosing_class.bases:
+        _, enclosing_funcs = analyzer._find_enclosing_scopes()
+        if not enclosing_funcs:
+            is_async_prefix = bool(def_override_match.group(2))
+            partial_method = def_override_match.group(3) or ""
+            prev_decorator = ""
+            for prev_idx in range(line - 2, -1, -1):
+                prev_s = lines[prev_idx].strip()
+                if not prev_s:
+                    continue
+                if prev_s.startswith("@"):
+                    dec_m = re.match(r"^@([A-Za-z_][A-Za-z0-9_]*)", prev_s)
+                    if dec_m:
+                        prev_decorator = dec_m.group(1)
+                break
+            override_items = _method_override_items(
+                analyzer,
+                env,
+                enclosing_class,
+                partial_method,
+                is_async_prefix=is_async_prefix,
+                prev_decorator=prev_decorator,
+            )
+            if override_items:
+                return json.dumps({"mode": "override", "items": override_items})
 
     # 1. Attribute / method completion (`<expr>.<partial>`)
     member_info = _extract_member_expression(line_prefix)

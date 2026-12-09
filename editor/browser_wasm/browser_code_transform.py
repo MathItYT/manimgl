@@ -40,6 +40,33 @@ MAYBE_ASYNC_METHODS = {
     'from_data', 'from_csv',
 }
 
+SCENE_ASYNC_OVERRIDE_METHODS = {
+    'setup',
+    'play', 'wait', 'wait_until', 'wait_for_word',
+    'play_intro', 'play_outro', 'caption', 'hold_loop',
+    'update_frame', 'update_mobjects', 'update_mobjects_in_steps',
+    'on_mouse_motion', 'on_mouse_drag', 'on_mouse_press',
+    'on_mouse_release', 'on_mouse_scroll',
+    'on_key_press', 'on_key_release', 'on_resize', 'on_close',
+    # InteractiveScene & PresentationScene
+    'get_information_label', 'paste_selection',
+    'go_to_slide', 'next_slide', 'previous_slide',
+    'run_forward', 'run_backward',
+}
+
+NON_SCENE_ASYNC_OVERRIDE_METHODS = (
+    DIRECT_ASYNC_METHODS
+    | MAYBE_ASYNC_METHODS
+    | {
+        # Animation
+        'prepare_animation', 'resolve',
+        # Mobject subclasses (DecimalNumber, Matrix, Interactive, Video)
+        'set_value', 'set_submobjects_from_number', 'init_glyph_cache',
+        'element_to_mobject', 'create_brackets', 'create_mobject_matrix',
+        'update_text', 'advance', 'increment_time',
+    }
+)
+
 ASYNC_HELPER_FUNCTIONS = {
     'index_labels': 'index_labels_async',
 }
@@ -51,6 +78,8 @@ SYNCHRONOUS_MOBJECT_METHODS = {
     'fix_in_frame', 'center', 'arrange', 'add_updater', 'remove_updater', 'update',
     'get_center', 'get_width', 'get_height', 'get_start', 'get_end', 'point_from_proportion'
 }
+
+SUPER_SYNC_ONLY_METHODS = SYNCHRONOUS_MOBJECT_METHODS - {'update'}
 
 
 def _is_true_constant(node: ast.AST) -> bool:
@@ -66,10 +95,14 @@ def _browser_schedule_task(coro_or_val):
 
 
 async def _browser_call_async(obj, method_name: str, *args, **kwargs):
+    import inspect
     async_method = getattr(obj, f'{method_name}_async', None)
     if async_method is not None:
         return await async_method(*args, **kwargs)
-    return getattr(obj, method_name)(*args, **kwargs)
+    res = getattr(obj, method_name)(*args, **kwargs)
+    if inspect.isawaitable(res):
+        return await res
+    return res
 
 
 class _BrowserTransformer(ast.NodeTransformer):
@@ -79,8 +112,10 @@ class _BrowserTransformer(ast.NodeTransformer):
         self.in_await = False
         self.in_lambda = False
         self.in_init = False
+        self.in_async_func = False
         self.used_schedule_helper = False
         self.used_call_async_helper = False
+        self.used_super_create_helper = False
         self.used_inspect = False
         self.async_create_mobjects = set(ASYNC_CREATE_MOBJECTS)
         self.sync_create_mobjects = set(SYNC_CREATE_MOBJECTS)
@@ -566,12 +601,18 @@ def char_to_mob(self, char: str):
                         promoted_any = True
                     continue
                 init_node = next((m for m in node.body if isinstance(m, ast.FunctionDef) and m.name == '__init__'), None)
-                if init_node is None or not _body_uses_async(init_node):
+                inherits_async_create = any(self._is_create_mobject_expr(b) for b in node.bases)
+                if not inherits_async_create and (init_node is None or not _body_uses_async(init_node)):
                     continue
 
                 self.async_create_mobjects.add(node.name)
                 promoted_classes.add(node.name)
                 promoted_any = True
+
+                if init_node is None:
+                    # Subclass of an async-create mobject without its own __init__:
+                    # inherits parent's `create`, just needs to be in `self.async_create_mobjects`.
+                    continue
 
                 create_args = copy.deepcopy(init_node.args)
                 if create_args.args:
@@ -580,7 +621,38 @@ def char_to_mob(self, char: str):
                     create_args.args.insert(0, ast.arg(arg='cls'))
 
                 alloc_stmt = ast.parse('self = cls.__new__(cls)').body[0]
-                copied_body = [_SuperInitRewriter().visit(copy.deepcopy(st)) for st in init_node.body]
+                copied_body = []
+                for raw_st in init_node.body:
+                    st = copy.deepcopy(raw_st)
+                    if (
+                        inherits_async_create
+                        and isinstance(st, ast.Expr)
+                        and isinstance(st.value, ast.Call)
+                        and isinstance(st.value.func, ast.Attribute)
+                        and st.value.func.attr == '__init__'
+                        and isinstance(st.value.func.value, ast.Call)
+                        and isinstance(st.value.func.value.func, ast.Name)
+                        and st.value.func.value.func.id == 'super'
+                    ):
+                        self.used_super_create_helper = True
+                        call_node = st.value
+                        super_create_call = ast.Call(
+                            func=ast.Name(id='_browser_super_create', ctx=ast.Load()),
+                            args=[
+                                ast.Name(id='cls', ctx=ast.Load()),
+                                ast.Name(id='self', ctx=ast.Load()),
+                                *call_node.args,
+                            ],
+                            keywords=call_node.keywords,
+                        )
+                        assign_self = ast.Assign(
+                            targets=[ast.Name(id='self', ctx=ast.Store())],
+                            value=ast.Await(value=super_create_call),
+                        )
+                        ast.copy_location(assign_self, st)
+                        copied_body.append(assign_self)
+                    else:
+                        copied_body.append(_SuperInitRewriter().visit(st))
                 ret_stmt = ast.Return(value=ast.Name(id='self', ctx=ast.Load()))
                 create_fn = ast.AsyncFunctionDef(
                     name='create',
@@ -1125,6 +1197,39 @@ def char_to_mob(self, char: str):
                         break
                 tree.body.insert(idx, ast.Import(names=[ast.alias(name='inspect', asname=None)]))
 
+        if self.used_super_create_helper:
+            has_super_create_helper = any(
+                isinstance(n, ast.AsyncFunctionDef) and n.name == '_browser_super_create'
+                for n in getattr(tree, 'body', [])
+            )
+            if not has_super_create_helper:
+                super_create_code = (
+                    "async def _browser_super_create(cls, prev_self, *args, **kwargs):\n"
+                    "    import inspect\n"
+                    "    pre_attrs = dict(getattr(prev_self, '__dict__', ()))\n"
+                    "    create_fn = None\n"
+                    "    for base in cls.__mro__[1:]:\n"
+                    "        if 'create' in base.__dict__:\n"
+                    "            create_fn = getattr(base, 'create')\n"
+                    "            break\n"
+                    "    if create_fn is not None:\n"
+                    "        res = create_fn(*args, **kwargs)\n"
+                    "        if inspect.isawaitable(res):\n"
+                    "            res = await res\n"
+                    "        if type(res) is not cls:\n"
+                    "            try:\n"
+                    "                res.__class__ = cls\n"
+                    "            except TypeError:\n"
+                    "                pass\n"
+                    "        for _k, _v in pre_attrs.items():\n"
+                    "            if _k not in res.__dict__:\n"
+                    "                res.__dict__[_k] = _v\n"
+                    "        return res\n"
+                    "    super(cls, prev_self).__init__(*args, **kwargs)\n"
+                    "    return prev_self\n"
+                )
+                tree.body = ast.parse(super_create_code).body + tree.body
+
         if self.used_call_async_helper:
             has_call_helper = any(
                 isinstance(n, ast.AsyncFunctionDef) and n.name == '_browser_call_async'
@@ -1133,10 +1238,14 @@ def char_to_mob(self, char: str):
             if not has_call_helper:
                 call_helper_code = (
                     "async def _browser_call_async(obj, method_name, *args, **kwargs):\n"
+                    "    import inspect\n"
                     "    async_method = getattr(obj, f'{method_name}_async', None)\n"
                     "    if async_method is not None:\n"
                     "        return await async_method(*args, **kwargs)\n"
-                    "    return getattr(obj, method_name)(*args, **kwargs)\n"
+                    "    res = getattr(obj, method_name)(*args, **kwargs)\n"
+                    "    if inspect.isawaitable(res):\n"
+                    "        return await res\n"
+                    "    return res\n"
                 )
                 tree.body = ast.parse(call_helper_code).body + tree.body
 
@@ -1160,18 +1269,24 @@ def char_to_mob(self, char: str):
 
     def visit_FunctionDef(self, node):
         prev_init = self.in_init
+        prev_async = self.in_async_func
         if node.name == '__init__':
             self.in_init = True
+        self.in_async_func = False
         node = self.generic_visit(node)
         self.in_init = prev_init
+        self.in_async_func = prev_async
         return node
 
     def visit_AsyncFunctionDef(self, node):
         prev_init = self.in_init
+        prev_async = self.in_async_func
         if node.name == '__init__':
             self.in_init = True
+        self.in_async_func = True
         node = self.generic_visit(node)
         self.in_init = prev_init
+        self.in_async_func = prev_async
         return node
 
     def visit_Lambda(self, node):
@@ -1189,7 +1304,6 @@ def char_to_mob(self, char: str):
         return node
 
     def visit_ClassDef(self, node):
-        node = self.generic_visit(node)
         is_scene_class = any(
             (
                 isinstance(base, ast.Name)
@@ -1201,12 +1315,40 @@ def char_to_mob(self, char: str):
             )
             for base in node.bases
         )
+        if is_scene_class:
+            self.scene_base_aliases.add(node.name)
+
+        existing_names = {
+            child.name
+            for child in node.body
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
 
         if is_scene_class:
             for child in node.body:
-                if isinstance(child, ast.FunctionDef) and child.name in ('construct', 'setup'):
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    if child.name == 'construct':
+                        if isinstance(child, ast.FunctionDef):
+                            child.__class__ = ast.AsyncFunctionDef
+                            self.changed = True
+                    elif child.name in SCENE_ASYNC_OVERRIDE_METHODS and f'{child.name}_async' not in existing_names:
+                        child.__class__ = ast.AsyncFunctionDef
+                        child.name = f'{child.name}_async'
+                        existing_names.add(child.name)
+                        self.changed = True
+        else:
+            for child in node.body:
+                if (
+                    isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    and child.name in NON_SCENE_ASYNC_OVERRIDE_METHODS
+                    and f'{child.name}_async' not in existing_names
+                ):
                     child.__class__ = ast.AsyncFunctionDef
+                    child.name = f'{child.name}_async'
+                    existing_names.add(child.name)
+                    self.changed = True
 
+        node = self.generic_visit(node)
         return node
 
     def visit_Call(self, node):
@@ -1243,6 +1385,35 @@ def char_to_mob(self, char: str):
 
         if not self.in_await and isinstance(node.func, ast.Attribute):
             attr = node.func.attr
+            # Rewrite `super().<method>(...)` inside async methods to `_browser_call_async(super(), '<method>', ...)`
+            # so overrides across Scene, Animation, Mobject, and user subclasses invoke the parent's
+            # `*_async` version (or await an async parent override) without infinite recursion.
+            if (
+                self.in_async_func
+                and attr != '__init__'
+                and attr not in SUPER_SYNC_ONLY_METHODS
+                and isinstance(node.func.value, ast.Call)
+                and isinstance(node.func.value.func, ast.Name)
+                and node.func.value.func.id == 'super'
+            ):
+                self.changed = True
+                self.used_call_async_helper = True
+                helper_call = ast.copy_location(
+                    ast.Call(
+                        func=ast.Name(id='_browser_call_async', ctx=ast.Load()),
+                        args=[node.func.value, ast.Constant(value=attr), *node.args],
+                        keywords=node.keywords,
+                    ),
+                    node,
+                )
+                if self.in_lambda:
+                    self.used_schedule_helper = True
+                    return ast.copy_location(
+                        ast.Call(func=ast.Name(id='_browser_schedule_task', ctx=ast.Load()), args=[helper_call], keywords=[]),
+                        node
+                    )
+                return ast.copy_location(ast.Await(helper_call), node)
+
             if attr in ('play', 'wait', 'wait_until', 'wait_for_word', 'play_intro', 'play_outro', 'caption'):
                 node.func.attr = f'{attr}_async'
                 self.changed = True

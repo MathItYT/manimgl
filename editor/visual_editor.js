@@ -156,6 +156,7 @@ export function createVisualEditor({
   let shelfSearch = "";
   let selected = { type: "camera", id: "self.frame" }; // object | camera | vfx | step | script
   let selectedSubPath = []; // e.g. [] for `eq`, [2] for `eq[2]`, [2, 0] for `eq[2][0]`
+  let multiSelected = []; // [{ varName, subPath }] when selecting multiple mobjects (Shift/Ctrl+Click)
   let hoveredHit = null; // { varName, subPath, label, uv }
   let isTimelinePlaying = false;
   let morphPairs = []; // [{ src_idx, dst_idx, transform, path_arc, path_func }]
@@ -195,6 +196,7 @@ export function createVisualEditor({
   let wheelScaleTimer = 0;
   let wheelScaleTarget = null;
   let wheelScaleMobIdx = -1;
+  let wheelScaleAxis = "ALL"; // "ALL" | "X" | "Y" | "Z"
   let wheelRotAccumDeg = 0.0;
   let wheelRotBaseDeg = 0.0;
   let wheelRotTimer = 0;
@@ -202,10 +204,12 @@ export function createVisualEditor({
   let wheelRotMobIdx = -1;
   let wheelRotAxis = "Z";
   let rotAxis = "Z"; // Active axis for gizmo drag & default Alt+Wheel ("X" | "Y" | "Z")
+  let gizmoMode = "move"; // "move" | "scale" for 3D axis handles
   const heldAxisKeys = new Set();
   let livePreviewBusy = false;
-  let pendingLiveMove = null; // { idx, pos }
+  let pendingLiveMove = null; // { ref, pos }
   let pendingLiveScale = 1.0;
+  let pendingLiveScaleAxis = "ALL";
   let pendingLiveRotRad = 0.0;
   let pendingLiveRotAxis = "Z";
   const undoStack = [];
@@ -352,7 +356,7 @@ export function createVisualEditor({
   }
 
   function isObjVisibleAtPlayhead(obj) {
-    if (!obj || obj.is_external) return false;
+    if (!obj) return false;
     const entryT = getObjectEntryTime(obj.var);
     if (entryT === null) return Boolean(obj.in_scene);
     if (playheadTime + 0.02 < entryT) return false;
@@ -361,40 +365,210 @@ export function createVisualEditor({
     return true;
   }
 
+  function selKey(varName, subPath = []) {
+    return `${varName}::${(subPath || []).join(".")}`;
+  }
+
+  function currentSelectionItems() {
+    if (multiSelected.length) return multiSelected;
+    if (selected?.type === "object" && selected.id) {
+      return [{ varName: selected.id, subPath: selectedSubPath || [] }];
+    }
+    return [];
+  }
+
+  function isTrackSelected(varName) {
+    if (multiSelected.length) return multiSelected.some(s => s.varName === varName);
+    return selected?.type === "object" && selected.id === varName;
+  }
+
+  function clearObjectSelection() {
+    multiSelected = [];
+    selected = { type: "camera", id: "self.frame" };
+    selectedSubPath = [];
+    renderAll();
+  }
+
+  function toggleObjectSelection(varName, subPath = []) {
+    const items = currentSelectionItems().slice();
+    const k = selKey(varName, subPath);
+    const idx = items.findIndex(it => selKey(it.varName, it.subPath) === k);
+    if (idx >= 0) {
+      items.splice(idx, 1);
+    } else {
+      items.push({ varName, subPath: subPath || [] });
+    }
+    if (!items.length) {
+      clearObjectSelection();
+      return;
+    }
+    if (items.length === 1) {
+      multiSelected = [];
+      selected = { type: "object", id: items[0].varName };
+      selectedSubPath = items[0].subPath || [];
+    } else {
+      multiSelected = items;
+      selected = { type: "object", id: items[0].varName };
+      selectedSubPath = items[0].subPath || [];
+    }
+    if (inspectorSection === "script") inspectorSection = "style";
+    renderAll();
+  }
+
   function getSelectedTargetExpr() {
+    if (multiSelected.length > 1) {
+      const parts = multiSelected.map(s => {
+        if (s.subPath?.length) return s.varName + s.subPath.map(i => `[${i}]`).join("");
+        const o = (model?.objects || []).find(x => x.var === s.varName);
+        return o?.is_collection ? `*${s.varName}` : s.varName;
+      });
+      return `Group(${parts.join(", ")})`;
+    }
     const selObj = getSelectedObject();
     if (!selObj) return "self.frame";
     if (!selectedSubPath.length) return selObj.var;
     return selObj.var + selectedSubPath.map(i => `[${i}]`).join("");
   }
 
+  function combineLiveMatches(matches) {
+    const valid = (matches || []).filter(m => m && !m.hidden && m.uv);
+    if (!valid.length) return null;
+    if (valid.length === 1) return valid[0];
+    let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity;
+    let x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    const groupRefs = [];
+    const submobjects = [];
+    valid.forEach((m, idx) => {
+      u0 = Math.min(u0, m.uv[0]);
+      v0 = Math.min(v0, m.uv[1]);
+      u1 = Math.max(u1, m.uv[2]);
+      v1 = Math.max(v1, m.uv[3]);
+      const bMin = m.bb_min || m.center || [0, 0, 0];
+      const bMax = m.bb_max || m.center || [0, 0, 0];
+      x0 = Math.min(x0, bMin[0]); y0 = Math.min(y0, bMin[1]); z0 = Math.min(z0, bMin[2]);
+      x1 = Math.max(x1, bMax[0]); y1 = Math.max(y1, bMax[1]); z1 = Math.max(z1, bMax[2]);
+      const ref = m.liveRef || [m.index];
+      if (ref && typeof ref === "object" && Array.isArray(ref.group)) {
+        groupRefs.push(...ref.group);
+      } else {
+        groupRefs.push(ref);
+      }
+      submobjects.push({
+        sub_path: [idx],
+        depth: 1,
+        type: m.type || "Mobject",
+        hidden: Boolean(m.hidden),
+        is_3d: Boolean(m.is_3d),
+        center: m.center,
+        bb_min: m.bb_min,
+        bb_max: m.bb_max,
+        uv: m.uv,
+        box3d: m.box3d || null,
+        liveRef: ref,
+      });
+    });
+    const center = [
+      Math.round(((x0 + x1) * 0.5) * 1000) / 1000,
+      Math.round(((y0 + y1) * 0.5) * 1000) / 1000,
+      Math.round(((z0 + z1) * 0.5) * 1000) / 1000,
+    ];
+    const bb_min = [Math.round(x0 * 1000) / 1000, Math.round(y0 * 1000) / 1000, Math.round(z0 * 1000) / 1000];
+    const bb_max = [Math.round(x1 * 1000) / 1000, Math.round(y1 * 1000) / 1000, Math.round(z1 * 1000) / 1000];
+    const is_3d = (z1 - z0) > 1e-3;
+    const box3d = is_3d ? projectBox3DFromMinMax(bb_min, bb_max, false) : null;
+    return {
+      index: valid[0].index,
+      type: "Group",
+      hidden: false,
+      is_3d,
+      fixed_in_frame: false,
+      center,
+      bb_min,
+      bb_max,
+      uv: [u0, v0, u1, v1],
+      box3d,
+      liveRef: { group: groupRefs },
+      submobjects,
+    };
+  }
+
   function findLiveMatchForObj(obj) {
     if (!obj || !liveLayout.objects?.length) return null;
     if (!isObjVisibleAtPlayhead(obj)) return null;
+    if (obj.is_collection) {
+      // Collect indices already claimed by standalone non-collection objects of the same classes
+      const claimedByType = new Map();
+      for (const other of (model?.objects || [])) {
+        if (!other || other.is_collection || !isObjVisibleAtPlayhead(other)) continue;
+        const cls = other.live_class || other.class_name;
+        claimedByType.set(cls, (claimedByType.get(cls) || 0) + 1);
+      }
+      const skipUsed = new Map();
+      const avail = liveLayout.objects.filter(l => {
+        const used = skipUsed.get(l.type) || 0;
+        const quota = claimedByType.get(l.type) || 0;
+        if (used < quota) {
+          skipUsed.set(l.type, used + 1);
+          return false;
+        }
+        return true;
+      });
+      let members = [];
+      if (Array.isArray(obj.collection_element_classes) && obj.collection_element_classes.length) {
+        const pool = avail.slice();
+        for (const wantCls of obj.collection_element_classes) {
+          const i = pool.findIndex(l => l.type === wantCls);
+          if (i >= 0) {
+            members.push(pool.splice(i, 1)[0]);
+          }
+        }
+      } else if (obj.collection_uniform_class) {
+        members = avail.filter(l => l.type === obj.collection_uniform_class);
+      }
+      if (!members.length) return null;
+      return combineLiveMatches(members);
+    }
     const liveClass = o => o.live_class || o.class_name;
+    const targetCls = liveClass(obj);
     const sameClassActive = (model?.objects || []).filter(o =>
-      liveClass(o) === liveClass(obj) && isObjVisibleAtPlayhead(o)
+      !o.is_collection && liveClass(o) === targetCls && isObjVisibleAtPlayhead(o)
     );
     const rank = sameClassActive.findIndex(o => o.var === obj.var);
     if (rank < 0) return null;
-    const liveMatches = liveLayout.objects.filter(l => l.type === liveClass(obj));
+    let liveMatches = liveLayout.objects.filter(l => l.type === targetCls);
+    if (!liveMatches.length && (targetCls === "Model3D" || targetCls === "ThreeDModel" || targetCls === "Mesh3D")) {
+      liveMatches = liveLayout.objects.filter(l => l.type === "Model3D" || l.type === "ThreeDModel" || l.type === "Mesh3D");
+    }
     return liveMatches[rank] || null;
   }
 
-  function findLiveMatchForSelected() {
-    const selObj = getSelectedObject();
-    const topMatch = findLiveMatchForObj(selObj);
+  function findLiveMatchForItem(varName, subPath = []) {
+    const obj = (model?.objects || []).find(o => o.var === varName);
+    const topMatch = findLiveMatchForObj(obj);
     if (!topMatch) return null;
-    if (!selectedSubPath.length) return { ...topMatch, liveRef: [topMatch.index] };
-    const wantKey = selectedSubPath.join(".");
+    if (!subPath || !subPath.length) {
+      return { ...topMatch, liveRef: topMatch.liveRef || [topMatch.index] };
+    }
+    const wantKey = subPath.join(".");
     const sub = (topMatch.submobjects || []).find(s => (s.sub_path || []).join(".") === wantKey);
-    if (!sub) return { ...topMatch, liveRef: [topMatch.index] };
+    if (!sub) return { ...topMatch, liveRef: topMatch.liveRef || [topMatch.index] };
     return {
       ...sub,
       index: topMatch.index,
-      liveRef: [topMatch.index, ...selectedSubPath],
+      liveRef: sub.liveRef || [topMatch.index, ...subPath],
       submobjects: topMatch.submobjects,
     };
+  }
+
+  function findLiveMatchForSelected() {
+    if (multiSelected.length > 1) {
+      const resolved = multiSelected.map(s => findLiveMatchForItem(s.varName, s.subPath)).filter(Boolean);
+      return combineLiveMatches(resolved);
+    }
+    const selObj = getSelectedObject();
+    if (!selObj) return null;
+    return findLiveMatchForItem(selObj.var, selectedSubPath);
   }
 
   // A box on the canvas, in percent of it, from uv bounds: the part of the thing inside the
@@ -417,20 +591,203 @@ export function createVisualEditor({
     return { left, top, width: right - left, height: bottom - top };
   }
 
+  const BOX3D_EDGES = [
+    [0, 1], [1, 2], [2, 3], [3, 0],
+    [4, 5], [5, 6], [6, 7], [7, 4],
+    [0, 4], [1, 5], [2, 6], [3, 7],
+  ];
+
+  const AXIS_META = {
+    X: { vec: [1, 0, 0], dim: 0, color: "#ef4444", label: "X" },
+    Y: { vec: [0, 1, 0], dim: 1, color: "#22c55e", label: "Y" },
+    Z: { vec: [0, 0, 1], dim: 2, color: "#3b82f6", label: "Z" },
+  };
+
+  function projectWorldPointToUV(pt, fixedInFrame = false) {
+    const cam = liveLayout?.camera;
+    if (!cam?.view || !cam?.rescale) return null;
+    const [x, y, z] = pt;
+    let vx = x, vy = y, vz = z;
+    if (!fixedInFrame) {
+      const V = cam.view;
+      vx = V[0][0] * x + V[0][1] * y + V[0][2] * z + V[0][3];
+      vy = V[1][0] * x + V[1][1] * y + V[1][2] * z + V[1][3];
+      vz = V[2][0] * x + V[2][1] * y + V[2][2] * z + V[2][3];
+    }
+    const [rx, ry, rz] = cam.rescale;
+    const sx = vx * rx, sy = vy * ry, sz = vz * rz;
+    const w = 1.0 - sz;
+    if (w <= 1e-3) return null;
+    return [(sx / w + 1.0) * 0.5, (1.0 - sy / w) * 0.5];
+  }
+
+  function projectBox3DFromMinMax(bbMin, bbMax, fixedInFrame = false) {
+    if (!bbMin || !bbMax) return null;
+    const [x0, y0, z0] = bbMin;
+    const [x1, y1, z1] = bbMax;
+    const corners = [
+      [x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0],
+      [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1],
+    ];
+    const out = corners.map(c => projectWorldPointToUV(c, fixedInFrame));
+    return out.filter(Boolean).length >= 2 ? out : null;
+  }
+
+  function screenUVToWorldRay(u, v) {
+    const cam = liveLayout?.camera;
+    if (!cam?.inv_view || !cam?.rescale) return null;
+    const [rx, ry, rz] = cam.rescale;
+    if (Math.abs(rx) < 1e-8 || Math.abs(ry) < 1e-8 || Math.abs(rz) < 1e-8) return null;
+    const ndcX = 2.0 * u - 1.0;
+    const ndcY = 1.0 - 2.0 * v;
+    const IV = cam.inv_view;
+    const mul = (p) => [
+      IV[0][0] * p[0] + IV[0][1] * p[1] + IV[0][2] * p[2] + IV[0][3],
+      IV[1][0] * p[0] + IV[1][1] * p[1] + IV[1][2] * p[2] + IV[1][3],
+      IV[2][0] * p[0] + IV[2][1] * p[1] + IV[2][2] * p[2] + IV[2][3],
+    ];
+    const origin = mul([0, 0, 1.0 / rz]);
+    const p0 = mul([ndcX / rx, ndcY / ry, 0]);
+    const raw = [p0[0] - origin[0], p0[1] - origin[1], p0[2] - origin[2]];
+    const len = Math.hypot(raw[0], raw[1], raw[2]) || 1;
+    const dir = [raw[0] / len, raw[1] / len, raw[2] / len];
+    const fRaw = [-IV[0][2], -IV[1][2], -IV[2][2]];
+    const flen = Math.hypot(fRaw[0], fRaw[1], fRaw[2]) || 1;
+    return { origin, dir, camForward: [fRaw[0] / flen, fRaw[1] / flen, fRaw[2] / flen] };
+  }
+
+  function intersectRayPlane(ray, planePoint, planeNormal) {
+    if (!ray) return null;
+    const denom = ray.dir[0] * planeNormal[0] + ray.dir[1] * planeNormal[1] + ray.dir[2] * planeNormal[2];
+    if (Math.abs(denom) < 1e-6) return null;
+    const dx = planePoint[0] - ray.origin[0];
+    const dy = planePoint[1] - ray.origin[1];
+    const dz = planePoint[2] - ray.origin[2];
+    const t = (dx * planeNormal[0] + dy * planeNormal[1] + dz * planeNormal[2]) / denom;
+    if (!Number.isFinite(t) || t < 0) return null;
+    return [
+      ray.origin[0] + t * ray.dir[0],
+      ray.origin[1] + t * ray.dir[1],
+      ray.origin[2] + t * ray.dir[2],
+    ];
+  }
+
+  function closestPointOnAxisFromRay(ray, axisOrigin, axisDir) {
+    if (!ray) return null;
+    const d1 = ray.dir;
+    const d2 = axisDir;
+    const w0 = [
+      ray.origin[0] - axisOrigin[0],
+      ray.origin[1] - axisOrigin[1],
+      ray.origin[2] - axisOrigin[2],
+    ];
+    const b = d1[0] * d2[0] + d1[1] * d2[1] + d1[2] * d2[2];
+    const d = d1[0] * w0[0] + d1[1] * w0[1] + d1[2] * w0[2];
+    const e = d2[0] * w0[0] + d2[1] * w0[1] + d2[2] * w0[2];
+    const denom = 1.0 - b * b;
+    if (denom < 1e-5) return null;
+    const t = (e - b * d) / denom;
+    if (!Number.isFinite(t)) return null;
+    return {
+      t,
+      point: [
+        axisOrigin[0] + t * d2[0],
+        axisOrigin[1] + t * d2[1],
+        axisOrigin[2] + t * d2[2],
+      ],
+    };
+  }
+
+  function snapWorldCoord(v) {
+    return snapGrid ? Math.round(v * 4) / 4 : Math.round(v * 100) / 100;
+  }
+
+  function formatCenterCoords(center, is3d) {
+    const x = Number(center?.[0] ?? 0).toFixed(2);
+    const y = Number(center?.[1] ?? 0).toFixed(2);
+    const z = Number(center?.[2] ?? 0);
+    if (is3d || Math.abs(z) > 1e-3) {
+      return `${x}, ${y}, ${z.toFixed(2)}`;
+    }
+    return `${x}, ${y}`;
+  }
+
+  function box3DEdgesMarkup(box3d, cls) {
+    if (!Array.isArray(box3d) || box3d.length < 8) return "";
+    let svg = "";
+    for (const [a, b] of BOX3D_EDGES) {
+      const pa = box3d[a], pb = box3d[b];
+      if (!pa || !pb) continue;
+      svg += `<line class="${cls}" x1="${(pa[0] * 100).toFixed(2)}" y1="${(pa[1] * 100).toFixed(2)}" x2="${(pb[0] * 100).toFixed(2)}" y2="${(pb[1] * 100).toFixed(2)}"/>`;
+    }
+    return svg;
+  }
+
+  function axisHandlesMarkup(match) {
+    if (!match || !match.center || !liveLayout?.camera) return "";
+    const c = match.center;
+    const fixed = Boolean(match.fixed_in_frame);
+    const cUV = projectWorldPointToUV(c, fixed);
+    if (!cUV) return "";
+    const bbMin = match.bb_min || [c[0] - 0.5, c[1] - 0.5, c[2]];
+    const bbMax = match.bb_max || [c[0] + 0.5, c[1] + 0.5, c[2]];
+    const maxExt = Math.max(
+      Math.abs(bbMax[0] - bbMin[0]),
+      Math.abs(bbMax[1] - bbMin[1]),
+      Math.abs(bbMax[2] - bbMin[2]),
+      0.8
+    );
+    const handleLen = Math.max(0.7, Math.min(2.4, maxExt * 0.68));
+    const cx = cUV[0] * 100, cy = cUV[1] * 100;
+    let out = "";
+    for (const axisKey of ["X", "Y", "Z"]) {
+      const meta = AXIS_META[axisKey];
+      const tipWorld = [c[0] + meta.vec[0] * handleLen, c[1] + meta.vec[1] * handleLen, c[2] + meta.vec[2] * handleLen];
+      const tipUV = projectWorldPointToUV(tipWorld, fixed);
+      if (!tipUV) continue;
+      const tx = tipUV[0] * 100, ty = tipUV[1] * 100;
+      const dx = tx - cx, dy = ty - cy;
+      const screenLen = Math.hypot(dx, dy);
+      if (screenLen < 1.6) continue;
+      const ux = dx / screenLen, uy = dy / screenLen;
+      const px = -uy, py = ux;
+      const tipHtml = gizmoMode === "scale"
+        ? `<rect class="vs-axis-tip" x="${(tx - 0.9).toFixed(2)}" y="${(ty - 0.9).toFixed(2)}" width="1.8" height="1.8" rx="0.25" fill="${meta.color}" stroke="#0f172a" stroke-width="0.35" vector-effect="non-scaling-stroke"/>`
+        : `<polygon class="vs-axis-tip" points="${(tx + ux * 1.35).toFixed(2)},${(ty + uy * 1.35).toFixed(2)} ${(tx - ux * 0.7 + px * 0.85).toFixed(2)},${(ty - uy * 0.7 + py * 0.85).toFixed(2)} ${(tx - ux * 0.7 - px * 0.85).toFixed(2)},${(ty - uy * 0.7 - py * 0.85).toFixed(2)}" fill="${meta.color}" stroke="#0f172a" stroke-width="0.35" vector-effect="non-scaling-stroke"/>`;
+      const actionVerb = gizmoMode === "scale" ? `Stretch ${axisKey}` : `Move along ${axisKey}`;
+      out += `<g class="vs-axis-hit" data-axis-handle="${axisKey}">` +
+        `<title>${actionVerb}</title>` +
+        `<line x1="${cx.toFixed(2)}" y1="${cy.toFixed(2)}" x2="${tx.toFixed(2)}" y2="${ty.toFixed(2)}" stroke="transparent" stroke-width="14" vector-effect="non-scaling-stroke"/>` +
+        `<line class="vs-axis-shaft" x1="${cx.toFixed(2)}" y1="${cy.toFixed(2)}" x2="${tx.toFixed(2)}" y2="${ty.toFixed(2)}" stroke="${meta.color}" stroke-width="2.2" stroke-linecap="round" vector-effect="non-scaling-stroke"/>` +
+        tipHtml +
+        `<circle cx="${tx.toFixed(2)}" cy="${ty.toFixed(2)}" r="2.2" fill="transparent"/>` +
+        `</g>`;
+    }
+    return out;
+  }
+
   function updateHoverBox(hit) {
     hoveredHit = hit;
     const el = canvasOverlayEl?.querySelector("#vs-hover-box");
+    const svgHover = canvasOverlayEl?.querySelector("#vs-hover-box-3d");
     if (!el) return;
     if (!hit || !hit.uv) {
       el.hidden = true;
+      el.classList.remove("is-3d");
+      if (svgHover) svgHover.innerHTML = "";
       return;
     }
     const { left, top, width, height } = boxInCanvas(hit.uv, 1.5);
+    const has3d = Boolean(hit.is_3d && hit.box3d);
     el.hidden = false;
+    el.classList.toggle("is-3d", has3d);
     el.style.left = `${left}%`;
     el.style.top = `${top}%`;
     el.style.width = `${width}%`;
     el.style.height = `${height}%`;
+    if (svgHover) {
+      svgHover.innerHTML = has3d ? box3DEdgesMarkup(hit.box3d, "vs-box3d-hover-edge") : "";
+    }
     const lbl = el.querySelector(".vs-hover-tag");
     if (lbl) lbl.textContent = hit.label;
   }
@@ -438,14 +795,13 @@ export function createVisualEditor({
   function hitTestLiveAtUV(u, v) {
     if (!model?.objects?.length || !liveLayout.objects?.length) return null;
     const padChild = 0.006;
-    const padTop = 0.012;
+    const padTop = 0.014;
     const contains = (uv, pad) => uv && u >= uv[0] - pad && u <= uv[2] + pad && v >= uv[1] - pad && v <= uv[3] + pad;
     const area = (uv) => Math.max(1e-7, Math.max(0, uv[2] - uv[0]) * Math.max(0, uv[3] - uv[1]));
 
     const childHits = [];
     const topHits = [];
     for (const obj of model.objects) {
-      if (obj.is_external) continue;
       const m = findLiveMatchForObj(obj);
       if (!m || m.hidden || !contains(m.uv, padTop)) continue;
       topHits.push({
@@ -455,6 +811,8 @@ export function createVisualEditor({
         area: area(m.uv),
         label: `${obj.var} (${obj.class_name})`,
         uv: m.uv,
+        is_3d: Boolean(m.is_3d),
+        box3d: m.box3d || null,
       });
       for (const s of m.submobjects || []) {
         if (s.hidden || !contains(s.uv, padChild)) continue;
@@ -466,6 +824,8 @@ export function createVisualEditor({
           area: area(s.uv),
           label: `${expr} (${s.type})`,
           uv: s.uv,
+          is_3d: Boolean(s.is_3d),
+          box3d: s.box3d || null,
         });
       }
     }
@@ -482,6 +842,27 @@ export function createVisualEditor({
       });
       return allHits[0];
     }
+
+    // Fallback: hover any live scene mobject even if not bound to a top-level variable in AST
+    const liveOnlyHits = [];
+    for (const m of liveLayout.objects) {
+      if (!m || m.hidden || !contains(m.uv, padTop)) continue;
+      liveOnlyHits.push({
+        varName: null,
+        liveOnly: true,
+        subPath: [],
+        depth: 0,
+        area: area(m.uv),
+        label: m.type || "Mobject",
+        uv: m.uv,
+        is_3d: Boolean(m.is_3d),
+        box3d: m.box3d || null,
+      });
+    }
+    if (liveOnlyHits.length) {
+      liveOnlyHits.sort((a, b) => a.area - b.area);
+      return liveOnlyHits[0];
+    }
     return null;
   }
 
@@ -492,8 +873,12 @@ export function createVisualEditor({
     const match = findLiveMatchForSelected();
     const targetExpr = getSelectedTargetExpr();
     const existing = canvasOverlayEl.querySelector("#vs-gizmo-box");
+    const svgSel = canvasOverlayEl.querySelector("#vs-gizmo-box-3d");
+    const svgAxes = canvasOverlayEl.querySelector("#vs-gizmo-axes-3d");
     if (!selObj || !match || match.hidden) {
       if (existing) existing.remove();
+      if (svgSel) svgSel.innerHTML = "";
+      if (svgAxes) svgAxes.innerHTML = "";
       return;
     }
     const { left, top, width, height } = boxInCanvas(match.uv, 2);
@@ -501,12 +886,19 @@ export function createVisualEditor({
       renderCanvasOverlay();
       return;
     }
+    const has3d = Boolean(match.is_3d && match.box3d);
+    existing.classList.toggle("is-3d", has3d);
     existing.style.left = `${left}%`;
     existing.style.top = `${top}%`;
     existing.style.width = `${width}%`;
     existing.style.height = `${height}%`;
+    if (svgSel) svgSel.innerHTML = has3d ? box3DEdgesMarkup(match.box3d, "vs-box3d-sel-edge") : "";
+    if (svgAxes) {
+      svgAxes.innerHTML = axisHandlesMarkup(match);
+      bindAxisHandleEvents(svgAxes, existing, selObj, targetExpr);
+    }
     const tag = existing.querySelector(".vs-gizmo-tag");
-    if (tag) tag.textContent = `${targetExpr} (${match.center[0]}, ${match.center[1]})`;
+    if (tag) tag.textContent = `${multiSelected.length > 3 ? `${multiSelected.length} selected` : targetExpr} (${formatCenterCoords(match.center, match.is_3d)})`;
   }
 
   function setPlayingState(playing, busy = Boolean(isSceneRunning?.())) {
@@ -554,7 +946,7 @@ export function createVisualEditor({
     const py = getPyodide();
     if (!py) return;
     try {
-      const wantLayout = detailed || selected.type === "object" || Boolean(hoveredHit);
+      const wantLayout = detailed || isActive;
       const raw = getLiveTickFn(py)(wantLayout, liveLayoutSignature, detailed);
       const res = JSON.parse(String(raw));
       liveLayoutSignature = res.signature || "";
@@ -589,6 +981,10 @@ export function createVisualEditor({
     } catch (_) {}
   }
 
+  let lastHoverUV = null;
+  let canvasPointerDownPos = null;
+  let canvasDidDrag = false;
+
   function startLiveTracking() {
     if (liveTrackRaf) return;
     const tick = (now) => {
@@ -597,14 +993,19 @@ export function createVisualEditor({
         return;
       }
       liveTrackRaf = requestAnimationFrame(tick);
-      if (liveTrackBusy || isDraggingGizmo || wheelScaleTarget !== null || wheelRotTarget !== null || (now - lastLiveTrackMs) < 100) return;
+      if (liveTrackBusy || isDraggingGizmo || wheelScaleTarget !== null || wheelRotTarget !== null || (now - lastLiveTrackMs) < 33) return;
       lastLiveTrackMs = now;
       liveTrackBusy = true;
       // A still scene is looked at in detail again now and then, for what changes it without
       // its clock, its camera or its mobjects changing, the scene's own mouse handling say
       refreshLiveLayout({ detailed: (now - lastDetailedLayoutMs) > 1500 && !isTimelinePlaying })
         .then(() => {
-          if (isActive && !isDraggingGizmo) updateGizmoInPlace();
+          if (isActive && !isDraggingGizmo) {
+            updateGizmoInPlace();
+            if (lastHoverUV && !dragPayload && !pendingTargetPick) {
+              updateHoverBox(hitTestLiveAtUV(lastHoverUV.u, lastHoverUV.v));
+            }
+          }
         })
         .finally(() => { liveTrackBusy = false; });
     };
@@ -1182,22 +1583,23 @@ export function createVisualEditor({
     });
   }
 
-  function flushLiveScalePreview(mobRef) {
+  function flushLiveScalePreview(mobRef, axis = "ALL") {
     if (livePreviewBusy || Math.abs(pendingLiveScale - 1.0) < 1e-4) return;
     const py = getPyodide();
     if (!py) return;
     const step = pendingLiveScale;
+    const ax = pendingLiveScaleAxis || axis || "ALL";
     pendingLiveScale = 1.0;
     livePreviewBusy = true;
     py.runPythonAsync(
       "from datacut.scene.timeline import active_timeline\n" +
       "from datacut.utils.visual_editor import preview_live_object_scale\n" +
       "_tl = active_timeline()\n" +
-      `if _tl is not None: preview_live_object_scale(_tl.scene, ${JSON.stringify(mobRef)}, ${Number(step)})`
+      `if _tl is not None: preview_live_object_scale(_tl.scene, ${JSON.stringify(mobRef)}, ${Number(step)}, ${JSON.stringify(ax)})`
     ).catch(() => {}).finally(() => {
       livePreviewBusy = false;
-      if (Math.abs(pendingLiveScale - 1.0) >= 1e-4 && wheelScaleMobIdx !== null) {
-        flushLiveScalePreview(wheelScaleMobIdx);
+      if (Math.abs(pendingLiveScale - 1.0) >= 1e-4 && mobRef !== null) {
+        flushLiveScalePreview(mobRef, pendingLiveScaleAxis);
       }
     });
   }
@@ -1233,13 +1635,23 @@ export function createVisualEditor({
     return { deg: Math.round(norm * 2) / 2, snapped: false };
   }
 
-  function getExistingObjectScale(varName) {
+  function getExistingObjectScale(varName, axis = "ALL") {
     if (!model?.steps?.length) return 1.0;
+    const ax = String(axis || "ALL").toUpperCase();
+    const dimMap = { X: 0, Y: 1, Z: 2 };
+    const wantDim = dimMap[ax];
     for (let i = model.steps.length - 1; i >= 0; i--) {
       const st = model.steps[i];
-      if (st.kind === "method_call" && st.target === varName && st.method === "scale" && st.args?.length === 1) {
-        const v = Number(st.args[0]);
-        if (Number.isFinite(v) && v > 0) return v;
+      if (wantDim === undefined) {
+        if (st.kind === "method_call" && st.target === varName && st.method === "scale" && st.args?.length === 1) {
+          const v = Number(st.args[0]);
+          if (Number.isFinite(v) && v > 0) return v;
+        }
+      } else {
+        if (st.kind === "method_call" && st.target === varName && st.method === "stretch" && st.args?.length === 2 && Number(st.args[1]) === wantDim) {
+          const v = Number(st.args[0]);
+          if (Number.isFinite(v) && v > 0) return v;
+        }
       }
     }
     return 1.0;
@@ -1268,6 +1680,154 @@ export function createVisualEditor({
     return 0.0;
   }
 
+  function bindAxisHandleEvents(svgAxes, gizmoBox, selObj, targetExpr) {
+    if (!svgAxes || !gizmoBox || !selObj) return;
+    svgAxes.querySelectorAll("[data-axis-handle]").forEach(handle => {
+      handle.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
+      handle.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const axisKey = handle.dataset.axisHandle;
+        const meta = AXIS_META[axisKey];
+        if (!meta) return;
+        isDraggingGizmo = true;
+        if (canvasOverlayEl) canvasOverlayEl.style.pointerEvents = "auto";
+        const activeMatch = findLiveMatchForSelected();
+        const mobRef = activeMatch?.liveRef || null;
+        const origCenter = activeMatch?.center ? [...activeMatch.center] : [0, 0, 0];
+        const origBbMin = activeMatch?.bb_min ? [...activeMatch.bb_min] : null;
+        const origBbMax = activeMatch?.bb_max ? [...activeMatch.bb_max] : null;
+        const fixed = Boolean(activeMatch?.fixed_in_frame);
+        const coordsEl = bottomDockEl?.querySelector("#vs-hud-coords");
+        const tagEl = gizmoBox.querySelector(".vs-gizmo-tag");
+        const svgSel = canvasOverlayEl?.querySelector("#vs-gizmo-box-3d");
+        const svgGuide = canvasOverlayEl?.querySelector("#vs-gizmo-guide-3d");
+
+        const rect = canvasEl.getBoundingClientRect();
+        const startU = (e.clientX - rect.left) / Math.max(rect.width, 1);
+        const startV = (e.clientY - rect.top) / Math.max(rect.height, 1);
+        const startRay = screenUVToWorldRay(startU, startV);
+        const startHit = closestPointOnAxisFromRay(startRay, origCenter, meta.vec);
+        const startT = startHit ? startHit.t : 0;
+
+        // Draw subtle guide line along the active 3D axis
+        if (svgGuide) {
+          const gA = projectWorldPointToUV([origCenter[0] - meta.vec[0] * 12, origCenter[1] - meta.vec[1] * 12, origCenter[2] - meta.vec[2] * 12], fixed);
+          const gB = projectWorldPointToUV([origCenter[0] + meta.vec[0] * 12, origCenter[1] + meta.vec[1] * 12, origCenter[2] + meta.vec[2] * 12], fixed);
+          if (gA && gB) {
+            svgGuide.innerHTML = `<line class="vs-box3d-guide" x1="${(gA[0]*100).toFixed(2)}" y1="${(gA[1]*100).toFixed(2)}" x2="${(gB[0]*100).toFixed(2)}" y2="${(gB[1]*100).toFixed(2)}" stroke="${meta.color}"/>`;
+          }
+        }
+
+        if (gizmoMode === "scale") {
+          // Per-axis stretch drag along X, Y, or Z
+          const baseScale = getExistingObjectScale(targetExpr, axisKey);
+          const halfExt = origBbMin && origBbMax ? Math.max(0.25, Math.abs(origBbMax[meta.dim] - origBbMin[meta.dim]) * 0.5) : 0.8;
+          let appliedAccum = 1.0;
+          let finalAccum = 1.0;
+          const onMove = (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const r = canvasEl.getBoundingClientRect();
+            const u = (ev.clientX - r.left) / Math.max(r.width, 1);
+            const v = (ev.clientY - r.top) / Math.max(r.height, 1);
+            const ray = screenUVToWorldRay(u, v);
+            const hit = closestPointOnAxisFromRay(ray, origCenter, meta.vec);
+            if (!hit) return;
+            const deltaT = hit.t - startT;
+            let rawAccum = Math.max(0.1, Math.min(10.0, 1.0 + deltaT / Math.max(halfExt, 0.5)));
+            let total = baseScale * rawAccum;
+            let snappedOne = false;
+            if (snapGrid && Math.abs(total - 1.0) <= 0.06) {
+              total = 1.0;
+              rawAccum = 1.0 / baseScale;
+              snappedOne = true;
+            }
+            const step = rawAccum / appliedAccum;
+            appliedAccum = rawAccum;
+            finalAccum = rawAccum;
+            if (mobRef && Math.abs(step - 1.0) > 1e-4) {
+              pendingLiveScaleAxis = axisKey;
+              pendingLiveScale *= step;
+              flushLiveScalePreview(mobRef, axisKey);
+            }
+            if (svgSel && origBbMin && origBbMax && activeMatch?.is_3d) {
+              const sMin = [...origBbMin], sMax = [...origBbMax];
+              sMin[meta.dim] = origCenter[meta.dim] + (origBbMin[meta.dim] - origCenter[meta.dim]) * rawAccum;
+              sMax[meta.dim] = origCenter[meta.dim] + (origBbMax[meta.dim] - origCenter[meta.dim]) * rawAccum;
+              const b3d = projectBox3DFromMinMax(sMin, sMax, fixed);
+              if (b3d) svgSel.innerHTML = box3DEdgesMarkup(b3d, "vs-box3d-sel-edge");
+            }
+            const lbl = `Stretch ${axisKey} ×${total.toFixed(2)}${snappedOne ? " [snap 1×]" : ""}`;
+            if (tagEl) tagEl.textContent = `${targetExpr} · ${lbl}`;
+            if (coordsEl) coordsEl.textContent = `${lbl} (${targetExpr})`;
+          };
+          const onUp = () => {
+            isDraggingGizmo = false;
+            if (canvasOverlayEl) canvasOverlayEl.style.pointerEvents = "";
+            if (svgGuide) svgGuide.innerHTML = "";
+            pendingLiveScale = 1.0;
+            window.removeEventListener("pointermove", onMove, true);
+            window.removeEventListener("pointerup", onUp, true);
+            if (Math.abs(finalAccum - 1.0) > 0.005) {
+              applyOp({ op: "set_object_scale", target: targetExpr, factor: finalAccum, axis: axisKey });
+            }
+          };
+          window.addEventListener("pointermove", onMove, true);
+          window.addEventListener("pointerup", onUp, true);
+        } else {
+          // 3D Axis-constrained translation along X, Y, or Z
+          let lastPos = null;
+          const onMove = (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const r = canvasEl.getBoundingClientRect();
+            const u = (ev.clientX - r.left) / Math.max(r.width, 1);
+            const v = (ev.clientY - r.top) / Math.max(r.height, 1);
+            const ray = screenUVToWorldRay(u, v);
+            const hit = closestPointOnAxisFromRay(ray, origCenter, meta.vec);
+            if (!hit) return;
+            const deltaT = hit.t - startT;
+            const nextPos = [...origCenter];
+            nextPos[meta.dim] = snapWorldCoord(origCenter[meta.dim] + deltaT);
+            lastPos = nextPos;
+            const d = [nextPos[0] - origCenter[0], nextPos[1] - origCenter[1], nextPos[2] - origCenter[2]];
+            const cUV = projectWorldPointToUV(nextPos, fixed);
+            if (cUV) {
+              gizmoBox.style.left = `${(cUV[0] * 100) - parseFloat(gizmoBox.style.width) / 2}%`;
+              gizmoBox.style.top = `${(cUV[1] * 100) - parseFloat(gizmoBox.style.height) / 2}%`;
+            }
+            if (svgSel && origBbMin && origBbMax && activeMatch?.is_3d) {
+              const sMin = [origBbMin[0] + d[0], origBbMin[1] + d[1], origBbMin[2] + d[2]];
+              const sMax = [origBbMax[0] + d[0], origBbMax[1] + d[1], origBbMax[2] + d[2]];
+              const b3d = projectBox3DFromMinMax(sMin, sMax, fixed);
+              if (b3d) svgSel.innerHTML = box3DEdgesMarkup(b3d, "vs-box3d-sel-edge");
+            }
+            if (tagEl) tagEl.textContent = `${targetExpr} (${formatCenterCoords(nextPos, true)})`;
+            if (coordsEl) coordsEl.textContent = `Move ${targetExpr} [${axisKey}] → (${formatCenterCoords(nextPos, true)})`;
+            if (mobRef) {
+              pendingLiveMove = { ref: mobRef, pos: nextPos };
+              flushLiveMovePreview();
+            }
+          };
+          const onUp = () => {
+            isDraggingGizmo = false;
+            if (canvasOverlayEl) canvasOverlayEl.style.pointerEvents = "";
+            if (svgGuide) svgGuide.innerHTML = "";
+            pendingLiveMove = null;
+            window.removeEventListener("pointermove", onMove, true);
+            window.removeEventListener("pointerup", onUp, true);
+            if (lastPos) {
+              applyOp({ op: "set_object_position", target: targetExpr, position: lastPos });
+            }
+          };
+          window.addEventListener("pointermove", onMove, true);
+          window.addEventListener("pointerup", onUp, true);
+        }
+      });
+    });
+  }
+
   // -------------------------------------------------------------------------
   // 2. CANVAS OVERLAY — Direct Drop Zone + Interactive Transform Gizmo
   // -------------------------------------------------------------------------
@@ -1276,27 +1836,44 @@ export function createVisualEditor({
     const selObj = getSelectedObject();
     const targetExpr = getSelectedTargetExpr();
     let gizmoHtml = "";
+    let selBox3dSvg = "";
+    let selAxesSvg = "";
     const match = findLiveMatchForSelected();
     if (selObj && match && !match.hidden) {
       const { left, top, width, height } = boxInCanvas(match.uv, 2);
+      const has3d = Boolean(match.is_3d && match.box3d);
+      if (has3d) selBox3dSvg = box3DEdgesMarkup(match.box3d, "vs-box3d-sel-edge");
+      selAxesSvg = axisHandlesMarkup(match);
       gizmoHtml = `
-        <div class="vs-gizmo-box" id="vs-gizmo-box" style="left:${left}%;top:${top}%;width:${width}%;height:${height}%" data-mob="${escHtml(targetExpr)}">
+        <div class="vs-gizmo-box${has3d ? " is-3d" : ""}" id="vs-gizmo-box" style="left:${left}%;top:${top}%;width:${width}%;height:${height}%" data-mob="${escHtml(targetExpr)}">
           <div class="vs-gizmo-rot-bar">
+            <div class="vs-axis-pills" title="3D Axis Handle Mode: Move or Stretch (X/Y/Z)">
+              <button type="button" class="vs-axis-btn vs-ax-all${gizmoMode === "move" ? " active" : ""}" data-gizmo-mode="move" title="Move along X/Y/Z axes">Move</button>
+              <button type="button" class="vs-axis-btn vs-ax-all${gizmoMode === "scale" ? " active" : ""}" data-gizmo-mode="scale" title="Stretch along X/Y/Z axes">Scale</button>
+            </div>
             <div class="vs-gizmo-rot" id="vs-gizmo-rot" title="Drag to rotate around ${rotAxis} (Alt+X/Y/Z+Wheel also rotates)">${UI_ICONS.rotate}</div>
             <div class="vs-axis-pills">
               <button type="button" class="vs-axis-btn vs-ax-x${rotAxis === "X" ? " active" : ""}" data-rot-axis="X" title="Rotate around X axis (Alt+X+Wheel)">X</button>
               <button type="button" class="vs-axis-btn vs-ax-y${rotAxis === "Y" ? " active" : ""}" data-rot-axis="Y" title="Rotate around Y axis (Alt+Y+Wheel)">Y</button>
               <button type="button" class="vs-axis-btn vs-ax-z${rotAxis === "Z" ? " active" : ""}" data-rot-axis="Z" title="Rotate around Z axis (Alt+Z+Wheel / Alt+Wheel)">Z</button>
             </div>
+            <button type="button" class="vs-axis-btn vs-ax-all" id="vs-gizmo-deselect" title="Deselect (Esc)" style="background:rgba(15,23,42,0.85);border:1px solid rgba(148,163,184,0.35);border-radius:99px;color:#cbd5e1;">×</button>
           </div>
-          <div class="vs-gizmo-tag">${escHtml(targetExpr)} (${match.center[0]}, ${match.center[1]})</div>
-          <div class="vs-gizmo-move" id="vs-gizmo-move" title="Drag to move · Click to drill into submobjects · Shift+Wheel scale · Alt+(X/Y/Z)+Wheel rotate">${UI_ICONS.move}</div>
+          <div class="vs-gizmo-tag">${escHtml(multiSelected.length > 3 ? `${multiSelected.length} selected` : targetExpr)} (${formatCenterCoords(match.center, match.is_3d)})</div>
+          <div class="vs-gizmo-move" id="vs-gizmo-move" title="Drag to move in 3D (hold X/Y/Z to lock axis) · Click to drill into submobjects · Shift+(X/Y/Z)+Wheel scale/stretch · Alt+(X/Y/Z)+Wheel rotate">${UI_ICONS.move}</div>
+          <div class="vs-gizmo-scale-corner" id="vs-gizmo-scale-all" title="Drag to scale uniformly (all axes)"></div>
         </div>`;
     }
 
     const pick = pendingTargetPick;
     canvasOverlayEl.innerHTML = `
       <div class="vs-drop-crosshair" id="vs-drop-crosshair" hidden></div>
+      <svg class="vs-box3d-svg" id="vs-box3d-svg" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <g id="vs-hover-box-3d"></g>
+        <g id="vs-gizmo-guide-3d"></g>
+        <g id="vs-gizmo-box-3d">${pick ? "" : selBox3dSvg}</g>
+        <g id="vs-gizmo-axes-3d">${pick ? "" : selAxesSvg}</g>
+      </svg>
       <div class="vs-hover-box" id="vs-hover-box" hidden><div class="vs-hover-tag"></div></div>
       ${pick ? "" : gizmoHtml}
       ${cssPanel.overlayHtml(inspectorSection === "css" && !pick && Boolean(selObj))}
@@ -1331,9 +1908,37 @@ export function createVisualEditor({
       });
     }
 
-    // Interactive drag-to-move on the canvas gizmo
-    const moveHandle = canvasOverlayEl.querySelector("#vs-gizmo-move");
+    // Bind 3D X/Y/Z axis handles (Move or Stretch)
     const gizmoBox = canvasOverlayEl.querySelector("#vs-gizmo-box");
+    const svgAxes = canvasOverlayEl.querySelector("#vs-gizmo-axes-3d");
+    if (svgAxes && gizmoBox && selObj) {
+      bindAxisHandleEvents(svgAxes, gizmoBox, selObj, targetExpr);
+    }
+
+    // Gizmo deselect button
+    const deselBtn = canvasOverlayEl.querySelector("#vs-gizmo-deselect");
+    if (deselBtn) {
+      deselBtn.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
+      deselBtn.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); });
+      deselBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        clearObjectSelection();
+      });
+    }
+
+    // Gizmo mode buttons (Move / Scale)
+    canvasOverlayEl.querySelectorAll("[data-gizmo-mode]").forEach(btn => {
+      btn.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
+      btn.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); });
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        gizmoMode = btn.dataset.gizmoMode === "scale" ? "scale" : "move";
+        renderCanvasOverlay();
+      });
+    });
+
+    // Interactive drag-to-move on the canvas gizmo (true 3D camera-plane drag, or X/Y/Z key lock)
+    const moveHandle = canvasOverlayEl.querySelector("#vs-gizmo-move");
     if (moveHandle && gizmoBox && selObj) {
       moveHandle.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
       moveHandle.addEventListener("pointerdown", (e) => {
@@ -1343,25 +1948,77 @@ export function createVisualEditor({
         if (canvasOverlayEl) canvasOverlayEl.style.pointerEvents = "auto";
         const activeMatch = findLiveMatchForSelected();
         const mobRef = activeMatch?.liveRef || null;
-        const origZ = activeMatch?.center?.[2] ?? 0;
+        const origCenter = activeMatch?.center ? [...activeMatch.center] : [0, 0, 0];
+        const origBbMin = activeMatch?.bb_min ? [...activeMatch.bb_min] : null;
+        const origBbMax = activeMatch?.bb_max ? [...activeMatch.bb_max] : null;
+        const fixed = Boolean(activeMatch?.fixed_in_frame);
         const coordsEl = bottomDockEl?.querySelector("#vs-hud-coords");
         const tagEl = gizmoBox.querySelector(".vs-gizmo-tag");
+        const svgSel = canvasOverlayEl?.querySelector("#vs-gizmo-box-3d");
         const startX = e.clientX, startY = e.clientY;
+        const startRect = canvasEl.getBoundingClientRect();
+        const startU = (e.clientX - startRect.left) / Math.max(startRect.width, 1);
+        const startV = (e.clientY - startRect.top) / Math.max(startRect.height, 1);
+        const startRay = screenUVToWorldRay(startU, startV);
+        const planeNormal = startRay ? startRay.camForward : [0, 0, -1];
+        const startPlanePt = intersectRayPlane(startRay, origCenter, planeNormal) || origCenter;
         let didDrag = false;
-        let lastWorld = null;
+        let lastPos = null;
         const onMove = (ev) => {
           ev.preventDefault();
           ev.stopPropagation();
           if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 4) didDrag = true;
           if (!didDrag) return;
-          const w = clientToManimWorld(ev.clientX, ev.clientY);
-          lastWorld = w;
-          gizmoBox.style.left = `${(w.u * 100) - parseFloat(gizmoBox.style.width) / 2}%`;
-          gizmoBox.style.top = `${(w.v * 100) - parseFloat(gizmoBox.style.height) / 2}%`;
-          if (tagEl) tagEl.textContent = `${targetExpr} (${w.x.toFixed(2)}, ${w.y.toFixed(2)})`;
-          if (coordsEl) coordsEl.textContent = `Move ${targetExpr} → (${w.x.toFixed(2)}, ${w.y.toFixed(2)})`;
+          const r = canvasEl.getBoundingClientRect();
+          const u = (ev.clientX - r.left) / Math.max(r.width, 1);
+          const v = (ev.clientY - r.top) / Math.max(r.height, 1);
+          let nextPos;
+          const lockKey = heldAxisKeys.has("x") ? "X" : (heldAxisKeys.has("y") ? "Y" : (heldAxisKeys.has("z") ? "Z" : null));
+          const ray = screenUVToWorldRay(u, v);
+          if (lockKey && ray) {
+            const meta = AXIS_META[lockKey];
+            const sHit = closestPointOnAxisFromRay(startRay, origCenter, meta.vec);
+            const cHit = closestPointOnAxisFromRay(ray, origCenter, meta.vec);
+            if (sHit && cHit) {
+              nextPos = [...origCenter];
+              nextPos[meta.dim] = snapWorldCoord(origCenter[meta.dim] + (cHit.t - sHit.t));
+            }
+          }
+          if (!nextPos && ray && !fixed) {
+            const hitPt = intersectRayPlane(ray, origCenter, planeNormal);
+            if (hitPt) {
+              nextPos = [
+                snapWorldCoord(origCenter[0] + (hitPt[0] - startPlanePt[0])),
+                snapWorldCoord(origCenter[1] + (hitPt[1] - startPlanePt[1])),
+                snapWorldCoord(origCenter[2] + (hitPt[2] - startPlanePt[2])),
+              ];
+            }
+          }
+          if (!nextPos) {
+            const w = clientToManimWorld(ev.clientX, ev.clientY);
+            nextPos = [w.x, w.y, origCenter[2]];
+          }
+          lastPos = nextPos;
+          const d = [nextPos[0] - origCenter[0], nextPos[1] - origCenter[1], nextPos[2] - origCenter[2]];
+          const cUV = projectWorldPointToUV(nextPos, fixed);
+          if (cUV) {
+            gizmoBox.style.left = `${(cUV[0] * 100) - parseFloat(gizmoBox.style.width) / 2}%`;
+            gizmoBox.style.top = `${(cUV[1] * 100) - parseFloat(gizmoBox.style.height) / 2}%`;
+          } else {
+            gizmoBox.style.left = `${(u * 100) - parseFloat(gizmoBox.style.width) / 2}%`;
+            gizmoBox.style.top = `${(v * 100) - parseFloat(gizmoBox.style.height) / 2}%`;
+          }
+          if (svgSel && origBbMin && origBbMax && activeMatch?.is_3d) {
+            const sMin = [origBbMin[0] + d[0], origBbMin[1] + d[1], origBbMin[2] + d[2]];
+            const sMax = [origBbMax[0] + d[0], origBbMax[1] + d[1], origBbMax[2] + d[2]];
+            const b3d = projectBox3DFromMinMax(sMin, sMax, fixed);
+            if (b3d) svgSel.innerHTML = box3DEdgesMarkup(b3d, "vs-box3d-sel-edge");
+          }
+          const coordText = formatCenterCoords(nextPos, activeMatch?.is_3d || Math.abs(nextPos[2]) > 1e-3);
+          if (tagEl) tagEl.textContent = `${targetExpr} (${coordText})`;
+          if (coordsEl) coordsEl.textContent = `Move ${targetExpr}${lockKey ? ` [${lockKey}]` : ""} → (${coordText})`;
           if (mobRef) {
-            pendingLiveMove = { ref: mobRef, pos: [w.x, w.y, origZ] };
+            pendingLiveMove = { ref: mobRef, pos: nextPos };
             flushLiveMovePreview();
           }
         };
@@ -1371,18 +2028,99 @@ export function createVisualEditor({
           pendingLiveMove = null;
           window.removeEventListener("pointermove", onMove, true);
           window.removeEventListener("pointerup", onUp, true);
-          if (didDrag && lastWorld) {
-            applyOp({ op: "set_object_position", target: targetExpr, position: [lastWorld.x, lastWorld.y, origZ] });
+          if (didDrag && lastPos) {
+            applyOp({ op: "set_object_position", target: targetExpr, position: lastPos });
           } else {
-            // Simple click on selected gizmo -> select the deepest child/submobject under cursor!
+            // Simple click on selected gizmo -> Shift/Ctrl+Click toggles/deselects; plain click drills into submobject!
             const w = clientToManimWorld(ev.clientX, ev.clientY);
             const hit = hitTestLiveAtUV(w.u, w.v);
-            if (hit) {
+            if (ev.shiftKey || ev.ctrlKey || ev.metaKey) {
+              if (hit && !hit.liveOnly && hit.varName) {
+                toggleObjectSelection(hit.varName, hit.subPath || []);
+              } else if (selObj) {
+                toggleObjectSelection(selObj.var, selectedSubPath);
+              }
+            } else if (hit && !hit.liveOnly && hit.varName) {
+              multiSelected = [];
               selected = { type: "object", id: hit.varName };
               selectedSubPath = hit.subPath || [];
               if (inspectorSection === "script") inspectorSection = "style";
               renderAll();
             }
+          }
+        };
+        window.addEventListener("pointermove", onMove, true);
+        window.addEventListener("pointerup", onUp, true);
+      });
+    }
+
+    // Corner handle: uniform scaling (All axes)
+    const scaleAllHandle = canvasOverlayEl.querySelector("#vs-gizmo-scale-all");
+    if (scaleAllHandle && gizmoBox && selObj) {
+      scaleAllHandle.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
+      scaleAllHandle.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        isDraggingGizmo = true;
+        if (canvasOverlayEl) canvasOverlayEl.style.pointerEvents = "auto";
+        const activeMatch = findLiveMatchForSelected();
+        const mobRef = activeMatch?.liveRef || null;
+        const origCenter = activeMatch?.center ? [...activeMatch.center] : [0, 0, 0];
+        const origBbMin = activeMatch?.bb_min ? [...activeMatch.bb_min] : null;
+        const origBbMax = activeMatch?.bb_max ? [...activeMatch.bb_max] : null;
+        const fixed = Boolean(activeMatch?.fixed_in_frame);
+        const boxRect = gizmoBox.getBoundingClientRect();
+        const cx = boxRect.left + boxRect.width / 2;
+        const cy = boxRect.top + boxRect.height / 2;
+        const startDist = Math.max(16, Math.hypot(e.clientX - cx, e.clientY - cy));
+        const baseScale = getExistingObjectScale(targetExpr, "ALL");
+        const coordsEl = bottomDockEl?.querySelector("#vs-hud-coords");
+        const tagEl = gizmoBox.querySelector(".vs-gizmo-tag");
+        const svgSel = canvasOverlayEl?.querySelector("#vs-gizmo-box-3d");
+        let appliedAccum = 1.0;
+        let finalAccum = 1.0;
+
+        const onMove = (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const curDist = Math.max(4, Math.hypot(ev.clientX - cx, ev.clientY - cy));
+          let rawAccum = Math.max(0.1, Math.min(10.0, curDist / startDist));
+          let total = baseScale * rawAccum;
+          let snappedOne = false;
+          if (snapGrid && Math.abs(total - 1.0) <= 0.06) {
+            total = 1.0;
+            rawAccum = 1.0 / baseScale;
+            snappedOne = true;
+          }
+          const step = rawAccum / appliedAccum;
+          appliedAccum = rawAccum;
+          finalAccum = rawAccum;
+          if (mobRef && Math.abs(step - 1.0) > 1e-4) {
+            pendingLiveScaleAxis = "ALL";
+            pendingLiveScale *= step;
+            flushLiveScalePreview(mobRef, "ALL");
+          }
+          if (svgSel && origBbMin && origBbMax && activeMatch?.is_3d) {
+            const sMin = [0, 1, 2].map(d => origCenter[d] + (origBbMin[d] - origCenter[d]) * rawAccum);
+            const sMax = [0, 1, 2].map(d => origCenter[d] + (origBbMax[d] - origCenter[d]) * rawAccum);
+            const b3d = projectBox3DFromMinMax(sMin, sMax, fixed);
+            if (b3d) svgSel.innerHTML = box3DEdgesMarkup(b3d, "vs-box3d-sel-edge");
+          } else {
+            gizmoBox.style.transform = `scale(${rawAccum.toFixed(3)})`;
+          }
+          const lbl = `Scale ×${total.toFixed(2)}${snappedOne ? " [snap 1×]" : ""}`;
+          if (tagEl) tagEl.textContent = `${targetExpr} · ${lbl}`;
+          if (coordsEl) coordsEl.textContent = `${lbl} (${targetExpr})`;
+        };
+        const onUp = () => {
+          isDraggingGizmo = false;
+          if (canvasOverlayEl) canvasOverlayEl.style.pointerEvents = "";
+          gizmoBox.style.transform = "";
+          pendingLiveScale = 1.0;
+          window.removeEventListener("pointermove", onMove, true);
+          window.removeEventListener("pointerup", onUp, true);
+          if (Math.abs(finalAccum - 1.0) > 0.005) {
+            applyOp({ op: "set_object_scale", target: targetExpr, factor: finalAccum, axis: "ALL" });
           }
         };
         window.addEventListener("pointermove", onMove, true);
@@ -2773,7 +3511,7 @@ export function createVisualEditor({
     }
 
     const trackRowsHtml = tracks.map(tr => {
-      const isSel = (selected.type === "object" && selected.id === tr.id) || (selected.type === "camera" && tr.id === "self.frame");
+      const isSel = (tr.kind === "object" && isTrackSelected(tr.id)) || (selected.type === "camera" && tr.id === "self.frame");
       const clips = stepsByTrack.get(tr.id) || [];
       const { placed, numLanes } = assignSubLanes(clips);
       const rowHeight = Math.max(30, numLanes * 26 + 4);
@@ -2962,6 +3700,11 @@ export function createVisualEditor({
           completeTargetPick(id);
           return;
         }
+        if (kind === "object" && (e.shiftKey || e.ctrlKey || e.metaKey)) {
+          toggleObjectSelection(id, []);
+          return;
+        }
+        multiSelected = [];
         selectedSubPath = [];
         if (kind === "camera") { selected = { type: "camera", id: "self.frame" }; inspectorSection = "style"; }
         else if (id === "__scene__") { selected = { type: "script", id: "new" }; inspectorSection = "script"; }
@@ -3262,14 +4005,21 @@ export function createVisualEditor({
       return;
     }
 
-    // Shift + Wheel -> Continuous Scaling with magnet at 1.0 (which cancels .scale())
+    // Shift + (optional X/Y/Z) + Wheel -> Continuous Scaling (All) or Stretch (X/Y/Z) with magnet at 1.0
+    const scaleAxis = heldAxisKeys.has("x") ? "X" : (heldAxisKeys.has("y") ? "Y" : (heldAxisKeys.has("z") ? "Z" : "ALL"));
     const step = delta < 0 ? 1.06 : 1 / 1.06;
-    if (wheelScaleTarget !== targetExpr) {
+    if (wheelScaleTarget !== targetExpr || wheelScaleAxis !== scaleAxis) {
+      if (wheelScaleTimer) { clearTimeout(wheelScaleTimer); wheelScaleTimer = 0; }
+      if (wheelScaleTarget && Math.abs(wheelScaleAccum - 1.0) > 0.005) {
+        applyOp({ op: "set_object_scale", target: wheelScaleTarget, factor: wheelScaleAccum, axis: wheelScaleAxis });
+      }
       wheelScaleTarget = targetExpr;
       wheelScaleMobIdx = liveRef;
-      wheelScaleBase = getExistingObjectScale(targetExpr);
+      wheelScaleAxis = scaleAxis;
+      wheelScaleBase = getExistingObjectScale(targetExpr, scaleAxis);
       wheelScaleAccum = 1.0;
       pendingLiveScale = 1.0;
+      pendingLiveScaleAxis = scaleAxis;
     }
     let nextAccum = Math.max(0.1, Math.min(10.0, wheelScaleAccum * step));
     let totalScale = wheelScaleBase * nextAccum;
@@ -3283,31 +4033,38 @@ export function createVisualEditor({
     wheelScaleAccum = nextAccum;
 
     if (wheelScaleMobIdx !== null && Math.abs(appliedStep - 1.0) > 1e-4) {
+      pendingLiveScaleAxis = scaleAxis;
       pendingLiveScale *= appliedStep;
-      flushLiveScalePreview(wheelScaleMobIdx);
+      flushLiveScalePreview(wheelScaleMobIdx, scaleAxis);
     }
 
     const gizmoBox = canvasOverlayEl?.querySelector("#vs-gizmo-box");
-    if (gizmoBox) {
-      gizmoBox.style.transform = `scale(${wheelScaleAccum.toFixed(3)})`;
+    if (gizmoBox && !match.is_3d) {
+      if (scaleAxis === "X") gizmoBox.style.transform = `scaleX(${wheelScaleAccum.toFixed(3)})`;
+      else if (scaleAxis === "Y") gizmoBox.style.transform = `scaleY(${wheelScaleAccum.toFixed(3)})`;
+      else if (scaleAxis === "ALL") gizmoBox.style.transform = `scale(${wheelScaleAccum.toFixed(3)})`;
     }
     const coordsEl = bottomDockEl?.querySelector("#vs-hud-coords");
     if (coordsEl) {
-      coordsEl.textContent = `Scale ${targetExpr} ×${totalScale.toFixed(2)}${snappedOne ? " [snap 1×]" : ""}`;
+      const prefix = scaleAxis === "ALL" ? "Scale" : `Stretch ${scaleAxis}`;
+      coordsEl.textContent = `${prefix} ${targetExpr} ×${totalScale.toFixed(2)}${snappedOne ? " [snap 1×]" : ""}`;
     }
 
     if (wheelScaleTimer) clearTimeout(wheelScaleTimer);
     wheelScaleTimer = setTimeout(() => {
       const target = wheelScaleTarget;
       const factor = wheelScaleAccum;
+      const commitAxis = wheelScaleAxis;
       wheelScaleTarget = null;
       wheelScaleMobIdx = null;
+      wheelScaleAxis = "ALL";
       wheelScaleAccum = 1.0;
       pendingLiveScale = 1.0;
+      pendingLiveScaleAxis = "ALL";
       wheelScaleTimer = 0;
       if (gizmoBox) gizmoBox.style.transform = "";
       if (target && Math.abs(factor - 1.0) > 0.005) {
-        applyOp({ op: "set_object_scale", target, factor });
+        applyOp({ op: "set_object_scale", target, factor, axis: commitAxis });
       }
     }, 420);
   }
@@ -3315,7 +4072,7 @@ export function createVisualEditor({
   function onStudioKeyUp(e) {
     const k = (e.key || "").toLowerCase();
     if (k === "x" || k === "y" || k === "z") heldAxisKeys.delete(k);
-    if (k === "alt") heldAxisKeys.clear();
+    if (k === "alt" || k === "shift") heldAxisKeys.clear();
   }
 
   function onStudioBlur() {
@@ -3335,9 +4092,7 @@ export function createVisualEditor({
       }
       if (penTool.handleKey(e)) return;
       if (selected && selected.type !== "camera") {
-        selected = { type: "camera", id: "camera" };
-        selectedSubPath = [];
-        renderAll();
+        clearObjectSelection();
         e.preventDefault();
         return;
       }
@@ -3348,7 +4103,7 @@ export function createVisualEditor({
     const key = e.key;
     const lowerKey = key.toLowerCase();
 
-    if (e.altKey && (lowerKey === "x" || lowerKey === "y" || lowerKey === "z")) {
+    if ((e.altKey || e.shiftKey || isDraggingGizmo) && (lowerKey === "x" || lowerKey === "y" || lowerKey === "z")) {
       heldAxisKeys.add(lowerKey);
       e.preventDefault();
       return;
@@ -3399,9 +4154,21 @@ export function createVisualEditor({
     renderBottomDock();
   }
 
+  function onCanvasPointerDown(e) {
+    if (e.button !== 0) return;
+    canvasPointerDownPos = { x: e.clientX, y: e.clientY };
+    canvasDidDrag = false;
+  }
+
   function onCanvasHoverMove(e) {
+    if (canvasPointerDownPos && (e.buttons & 1)) {
+      if (Math.hypot(e.clientX - canvasPointerDownPos.x, e.clientY - canvasPointerDownPos.y) > 4) {
+        canvasDidDrag = true;
+      }
+    }
     if (pendingTargetPick) return;
     if (!isActive || isDraggingGizmo || dragPayload) {
+      lastHoverUV = null;
       updateHoverBox(null);
       return;
     }
@@ -3410,14 +4177,20 @@ export function createVisualEditor({
     const u = (e.clientX - rect.left) / rect.width;
     const v = (e.clientY - rect.top) / rect.height;
     if (u < 0 || u > 1 || v < 0 || v > 1) {
+      lastHoverUV = null;
       updateHoverBox(null);
       return;
     }
+    lastHoverUV = { u, v };
     const hit = hitTestLiveAtUV(u, v);
     updateHoverBox(hit);
   }
 
   function onCanvasClickSelect(e) {
+    const wasDrag = canvasDidDrag;
+    canvasPointerDownPos = null;
+    canvasDidDrag = false;
+    if (wasDrag) return;
     if (!isActive || isDraggingGizmo || dragPayload || pendingTargetPick || e.button !== 0) return;
     if (e.target && e.target.closest && e.target.closest("#vs-gizmo-box")) return;
     const rect = canvasEl.getBoundingClientRect();
@@ -3425,19 +4198,23 @@ export function createVisualEditor({
     const u = (e.clientX - rect.left) / rect.width;
     const v = (e.clientY - rect.top) / rect.height;
     const hit = hitTestLiveAtUV(u, v);
-    if (hit) {
-      selected = { type: "object", id: hit.varName };
-      selectedSubPath = hit.subPath || [];
-      if (inspectorSection === "script") inspectorSection = "style";
-      renderAll();
-    } else if (selected && selected.type !== "camera") {
-      selected = { type: "camera", id: "camera" };
-      selectedSubPath = [];
-      renderAll();
+    if (hit && !hit.liveOnly && hit.varName) {
+      if (e.shiftKey || e.ctrlKey || e.metaKey) {
+        toggleObjectSelection(hit.varName, hit.subPath || []);
+      } else {
+        multiSelected = [];
+        selected = { type: "object", id: hit.varName };
+        selectedSubPath = hit.subPath || [];
+        if (inspectorSection === "script") inspectorSection = "style";
+        renderAll();
+      }
+    } else if (!e.shiftKey && !e.ctrlKey && !e.metaKey && (multiSelected.length || (selected && selected.type !== "camera"))) {
+      clearObjectSelection();
     }
   }
 
   function onCanvasLeave() {
+    lastHoverUV = null;
     updateHoverBox(null);
   }
 
@@ -3459,6 +4236,7 @@ export function createVisualEditor({
       window.addEventListener("keydown", onStudioKeyDown, true);
       window.addEventListener("keyup", onStudioKeyUp, true);
       window.addEventListener("blur", onStudioBlur);
+      canvasEl?.addEventListener("pointerdown", onCanvasPointerDown);
       canvasEl?.addEventListener("pointermove", onCanvasHoverMove);
       canvasOverlayEl?.addEventListener("pointermove", onCanvasHoverMove);
       canvasEl?.addEventListener("pointerleave", onCanvasLeave);
@@ -3488,6 +4266,7 @@ export function createVisualEditor({
       window.removeEventListener("keydown", onStudioKeyDown, true);
       window.removeEventListener("keyup", onStudioKeyUp, true);
       window.removeEventListener("blur", onStudioBlur);
+      canvasEl?.removeEventListener("pointerdown", onCanvasPointerDown);
       canvasEl?.removeEventListener("pointermove", onCanvasHoverMove);
       canvasOverlayEl?.removeEventListener("pointermove", onCanvasHoverMove);
       canvasEl?.removeEventListener("pointerleave", onCanvasLeave);

@@ -2592,6 +2592,71 @@
     .vs-axis-btn.vs-ax-x.active { background: #ef4444; color: #fff; }
     .vs-axis-btn.vs-ax-y.active { background: #22c55e; color: #fff; }
     .vs-axis-btn.vs-ax-z.active { background: #3b82f6; color: #fff; }
+    .vs-axis-btn.vs-ax-all { width: auto; padding: 0 5px; }
+    .vs-axis-btn.vs-ax-all.active { background: #0284c7; color: #fff; }
+    .vs-gizmo-box.is-3d {
+      border-color: transparent;
+      background: transparent;
+      box-shadow: none;
+    }
+    .vs-hover-box.is-3d {
+      border-color: transparent;
+      background: transparent;
+      box-shadow: none;
+    }
+    .vs-box3d-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      pointer-events: none;
+      z-index: 4;
+    }
+    .vs-box3d-hover-edge {
+      stroke: rgba(56, 189, 248, 0.9);
+      stroke-width: 1.5;
+      vector-effect: non-scaling-stroke;
+      filter: drop-shadow(0 0 3px rgba(56, 189, 248, 0.55));
+    }
+    .vs-box3d-sel-edge {
+      stroke: #38bdf8;
+      stroke-width: 1.6;
+      stroke-dasharray: 5 3;
+      vector-effect: non-scaling-stroke;
+      filter: drop-shadow(0 0 2px rgba(2, 6, 23, 0.85));
+    }
+    .vs-box3d-guide {
+      stroke-width: 1.4;
+      stroke-dasharray: 4 3;
+      opacity: 0.85;
+      vector-effect: non-scaling-stroke;
+    }
+    .vs-axis-hit {
+      pointer-events: auto;
+      cursor: grab;
+    }
+    .vs-axis-hit:active { cursor: grabbing; }
+    .vs-axis-hit:hover .vs-axis-shaft,
+    .vs-axis-hit:hover .vs-axis-tip {
+      filter: brightness(1.28) drop-shadow(0 0 4px rgba(255, 255, 255, 0.45));
+    }
+    .vs-gizmo-scale-corner {
+      position: absolute;
+      right: -6px;
+      bottom: -6px;
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      background: #0ea5e9;
+      border: 1.5px solid #e0f2fe;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+      cursor: nwse-resize;
+      pointer-events: auto;
+      z-index: 6;
+    }
+    .vs-gizmo-scale-corner:hover { background: #38bdf8; transform: scale(1.18); }
+    .vs-gizmo-scale-corner:active { cursor: grabbing; }
 
     /* Docks & Tabs */
     .vs-dock-tabs {
@@ -2991,7 +3056,8 @@
       height: 30px;
       border-bottom: 1px solid rgba(148, 163, 184, 0.08);
     }
-    .vs-track-row.selected .vs-track-head { background: rgba(82, 139, 255, 0.16); color: #fff; }
+    .vs-track-row.selected .vs-track-head { background: #16233d; color: #fff; }
+    .vs-track-row.selected .vs-track-head:hover { background: #1d2e50; }
     .vs-track-row.is-hidden .vs-track-head { opacity: 0.55; }
     .vs-track-head {
       width: 170px;
@@ -3009,7 +3075,7 @@
       font-size: 11px;
       overflow: hidden;
     }
-    .vs-track-head:hover { background: rgba(148, 163, 184, 0.1); }
+    .vs-track-head:hover { background: #19202d; }
     .vs-eye-btn {
       width: 18px;
       height: 18px;
@@ -4903,8 +4969,10 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
                 label: item.label,
                 kind: CompletionItemKind[item.kind] ?? CompletionItemKind.Variable,
                 detail: item.detail || "",
-                // Keyword arguments (`radius=`): their editor metadata, listed before other names
+                // Keyword arguments (`radius=`) & method overrides: listed before other names
                 ...(item.documentation ? { documentation: { value: item.documentation } } : {}),
+                ...(item.filterText ? { filterText: item.filterText } : {}),
+                ...(item.isSnippet ? { insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet } : {}),
                 ...(item.insertText ? { insertText: item.insertText, sortText: "00" + item.label } : {}),
               })),
             };
@@ -5003,6 +5071,8 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
                     label, kind: CompletionItemKind.Method, detail: "Mobject",
                   }));
                 }
+              } else if (smart && smart.mode === "override") {
+                candidates = smart.items;
               } else if (smart && smart.mode === "global") {
                 candidates = [...smart.items, ...snippetItems];
               } else if (memberMatch || anyDotMatch) {
@@ -5037,18 +5107,33 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
             }
 
             const prefix = String(word.word || "").toLowerCase();
+            const stmtLeadMatch = linePrefix.match(/^(\s*)((?:(?:async\s+)?def|class)\s+[A-Za-z_0-9]*)$/);
+            const stmtLeadPrefix = stmtLeadMatch ? stmtLeadMatch[2].toLowerCase() : "";
+            const stmtLeadRange = stmtLeadMatch
+              ? new monaco.Range(position.lineNumber, stmtLeadMatch[1].length + 1, position.lineNumber, word.endColumn)
+              : null;
             const seen = new Set();
             const suggestions = [];
             for (const item of candidates) {
               const label = typeof item.label === "string" ? item.label : item.label?.label;
-              if (typeof label !== "string" || !label || seen.has(label) || !label.toLowerCase().startsWith(prefix)) continue;
+              if (typeof label !== "string" || !label || seen.has(label)) continue;
+              const lowerLabel = label.toLowerCase();
+              let itemRange = range;
+              let itemFilter = typeof item.filterText === "string" ? item.filterText : label;
+              if (stmtLeadRange && (lowerLabel.startsWith("def ") || lowerLabel.startsWith("async def ") || lowerLabel.startsWith("class "))) {
+                const matchAgainst = itemFilter.toLowerCase();
+                if (!matchAgainst.startsWith(stmtLeadPrefix) && !lowerLabel.startsWith(stmtLeadPrefix)) continue;
+                itemRange = stmtLeadRange;
+              } else if (!lowerLabel.startsWith(prefix)) {
+                continue;
+              }
               seen.add(label);
               suggestions.push({
                 ...item,
                 label,
-                filterText: typeof item.filterText === "string" ? item.filterText : label,
+                filterText: itemFilter,
                 insertText: typeof item.insertText === "string" ? item.insertText : label,
-                range,
+                range: itemRange,
                 sortText: typeof item.sortText === "string" ? item.sortText : "0" + label,
               });
             }
@@ -10380,6 +10465,7 @@ sys.modules["datacut.utils.browser_completions"] = _cmod
             "camera/camera.py",
             "scene/scene.py",
             "scene/timeline.py",
+            "utils/visual_editor.py",
           ];
           const fetched = await Promise.all(liveRelPaths.map(async rel => {
             const url = new URL("../datacut/" + rel, document.baseURI);

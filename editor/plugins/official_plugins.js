@@ -25,7 +25,7 @@ const SYMCUT_PY = `"""SymCut — Official Symbolic Math & Calculus Mobjects for 
 from __future__ import annotations
 
 __editor_category__ = "SymCut"
-__all__ = ["RiemannSumPlot", "TaylorApproxPlot", "SymPyExpr", "_sympy_to_typst"]
+__all__ = ["RiemannSumPlot", "TaylorApproxPlot", "SymPyExpr", "_sympy_to_typst", "step_by_step"]
 
 from typing import Annotated
 import numpy as np
@@ -103,6 +103,273 @@ def _sympy_to_typst(expr) -> str:
         args = ", ".join(_sympy_to_typst(a) for a in expr.args)
         return f"{fname}({args})"
     return str(expr).replace("**", "^").replace("*", " ")
+
+
+def _parse_expr_or_eq(expr_str: str, x):
+    """Parse either an expression f(x) or an equation 'lhs = rhs' into (lhs, rhs, is_eq)."""
+    s = str(expr_str or "x**2").strip()
+    if "=" in s and "==" not in s and "!=" not in s and "<=" not in s and ">=" not in s:
+        left_s, right_s = s.split("=", 1)
+        return sp.sympify(left_s.strip()), sp.sympify(right_s.strip()), True
+    return sp.sympify(s), sp.Integer(0), False
+
+
+def _non_const_factors(factored, x):
+    """Return non-constant factors of a factored SymPy expression (without multiplicities)."""
+    factors = []
+    args = factored.args if isinstance(factored, sp.Mul) else (factored,)
+    for arg in args:
+        base = arg.base if isinstance(arg, sp.Pow) else arg
+        if base.has(x):
+            factors.append(base)
+    return factors
+
+
+def _common_factor_poly(poly_expr, x):
+    """Return (g, reduced_expr) when a polynomial has a nontrivial integer/rational common factor."""
+    try:
+        p = sp.Poly(poly_expr, x)
+        coeffs = p.all_coeffs()
+        if not coeffs:
+            return sp.Integer(1), poly_expr
+        g = coeffs[0]
+        for c in coeffs[1:]:
+            g = sp.gcd(g, c)
+        if coeffs[0].is_negative and g.is_positive:
+            g = -g
+        if g != 1 and g != 0:
+            reduced = sp.expand(poly_expr / g)
+            return g, reduced
+    except Exception:
+        pass
+    return sp.Integer(1), poly_expr
+
+
+def step_by_step(expr_str: str, op: str = "solve", var: str = "x", verbosity: str = "detailed") -> list[dict]:
+    """Generate step-by-step symbolic solutions as Typst + plain text steps.
+
+    verbosity: 'concise' | 'standard' | 'detailed'
+    """
+    level = str(verbosity or "detailed").strip().lower()
+    if level not in ("concise", "standard", "detailed"):
+        level = "detailed"
+    x = sp.Symbol(var)
+    lhs, rhs, is_eq = _parse_expr_or_eq(expr_str, x)
+    expr = sp.simplify(lhs - rhs) if (is_eq and op == "solve") else lhs
+    steps: list[dict] = []
+
+    def add_step(title: str, typst: str, text: str = ""):
+        steps.append({"title": title, "typst": typst, "text": text or typst})
+
+    if op == "solve":
+        if is_eq:
+            add_step("Original equation", f"{_sympy_to_typst(lhs)} = {_sympy_to_typst(rhs)}", f"{lhs} = {rhs}")
+            if rhs != 0:
+                moved = sp.expand(lhs - rhs)
+                if level != "concise":
+                    add_step("Move terms to one side", f"{_sympy_to_typst(moved)} = 0", f"{moved} = 0")
+            else:
+                moved = sp.expand(lhs)
+        else:
+            moved = sp.expand(lhs)
+            add_step("Set equal to zero", f"{_sympy_to_typst(lhs)} = 0", f"{lhs} = 0")
+            if moved != lhs and level != "concise":
+                add_step("Expand", f"{_sympy_to_typst(moved)} = 0", f"{moved} = 0")
+
+        poly = None
+        try:
+            poly = sp.Poly(moved, x)
+        except Exception:
+            poly = None
+
+        if poly is not None and poly.degree() == 1:
+            a, b = poly.all_coeffs()
+            sol = sp.simplify(-b / a)
+            if b != 0 and level != "concise":
+                add_step("Isolate variable term", f"{_sympy_to_typst(a * x)} = {_sympy_to_typst(-b)}", f"{a*x} = {-b}")
+            if a != 1 and level == "detailed":
+                add_step("Divide by coefficient", f"{var} = ({_sympy_to_typst(-b)})/({_sympy_to_typst(a)})", f"{var} = ({-b})/({a})")
+            add_step("Solution", f"{var} = {_sympy_to_typst(sol)}", f"{var} = {sol}")
+        elif poly is not None and poly.degree() == 2:
+            a, b, c = poly.all_coeffs()
+            g, reduced = _common_factor_poly(moved, x)
+            factored = sp.factor(moved)
+            is_factored = factored != moved and isinstance(factored, sp.Mul) and len(_non_const_factors(factored, x)) >= 1
+            if is_factored:
+                if g != 1 and reduced != moved and level in ("standard", "detailed"):
+                    add_step(
+                        "Factor common terms",
+                        f"{_sympy_to_typst(g)} ({_sympy_to_typst(reduced)}) = 0",
+                        f"{g}*({reduced}) = 0",
+                    )
+                try:
+                    is_monic_reduced = sp.Poly(reduced, x).LC() == 1
+                except Exception:
+                    is_monic_reduced = False
+                fac_title = (
+                    "Factor monic quadratic trinomial"
+                    if (level == "detailed" and is_monic_reduced)
+                    else "Factor quadratic"
+                )
+                add_step(fac_title, f"{_sympy_to_typst(factored)} = 0", f"{factored} = 0")
+                if level == "detailed":
+                    nf = _non_const_factors(factored, x)
+                    if nf:
+                        zpp_typst = ", quad ".join(f"{_sympy_to_typst(f)} = 0" for f in nf)
+                        zpp_text = ", ".join(f"{f} = 0" for f in nf)
+                        add_step("Zero product property", zpp_typst, zpp_text)
+            else:
+                work_poly = poly
+                if g != 1 and reduced != moved and level in ("standard", "detailed"):
+                    add_step(
+                        "Factor common terms",
+                        f"{_sympy_to_typst(g)} ({_sympy_to_typst(reduced)}) = 0",
+                        f"{g}*({reduced}) = 0",
+                    )
+                    work_poly = sp.Poly(reduced, x)
+                wa, wb, wc = work_poly.all_coeffs()
+                disc = sp.simplify(wb**2 - 4 * wa * wc)
+                if level == "detailed":
+                    add_step(
+                        "Identify coefficients",
+                        f"a = {_sympy_to_typst(wa)}, quad b = {_sympy_to_typst(wb)}, quad c = {_sympy_to_typst(wc)}",
+                        f"a = {wa}, b = {wb}, c = {wc}",
+                    )
+                if level in ("standard", "detailed"):
+                    add_step(
+                        "Compute discriminant",
+                        f"Delta = ({_sympy_to_typst(wb)})^2 - 4({_sympy_to_typst(wa)})({_sympy_to_typst(wc)}) = {_sympy_to_typst(disc)}",
+                        f"Delta = {disc}",
+                    )
+                add_step(
+                    "Apply quadratic formula",
+                    f"{var} = ({_sympy_to_typst(-wb)} plus.minus sqrt({_sympy_to_typst(disc)}))/({_sympy_to_typst(2 * wa)})",
+                    f"{var} = ({-wb} +/- sqrt({disc})) / ({2*wa})",
+                )
+            sols = sp.solve(moved, x)
+            if sols:
+                sol_typst = ", quad ".join(f"{var} = {_sympy_to_typst(s)}" for s in sols)
+                add_step("Solutions", sol_typst, ", ".join(f"{var} = {s}" for s in sols))
+            else:
+                add_step("No solutions", 'text("No real/symbolic solutions")', "No solutions")
+        else:
+            g, reduced = _common_factor_poly(moved, x)
+            if g != 1 and reduced != moved and level in ("standard", "detailed"):
+                add_step(
+                    "Factor common terms",
+                    f"{_sympy_to_typst(g)} ({_sympy_to_typst(reduced)}) = 0",
+                    f"{g}*({reduced}) = 0",
+                )
+            factored = sp.factor(moved)
+            if factored != moved:
+                add_step("Factor expression", f"{_sympy_to_typst(factored)} = 0", f"{factored} = 0")
+                if level == "detailed":
+                    nf = _non_const_factors(factored, x)
+                    if len(nf) > 1:
+                        add_step(
+                            "Zero product property",
+                            ", quad ".join(f"{_sympy_to_typst(f)} = 0" for f in nf),
+                            ", ".join(f"{f} = 0" for f in nf),
+                        )
+            sols = sp.solve(moved, x)
+            if sols:
+                sol_typst = ", quad ".join(f"{var} = {_sympy_to_typst(s)}" for s in sols)
+                add_step("Solutions", sol_typst, ", ".join(f"{var} = {s}" for s in sols))
+            else:
+                add_step("No closed-form solution", 'text("No closed-form solution")', "No closed-form solution")
+        return steps
+
+    if op == "diff":
+        add_step("Differentiate", f"d/(d {var}) ({_sympy_to_typst(expr)})", f"d/d{var} ({expr})")
+        if level != "concise":
+            if isinstance(expr, sp.Add):
+                terms = list(expr.as_ordered_terms())
+                rule_parts = [f"d/(d {var}) ({_sympy_to_typst(t)})" for t in terms]
+                add_step("Apply sum rule", " + ".join(rule_parts), " + ".join(f"d/d{var}({t})" for t in terms))
+                if level == "detailed":
+                    d_terms = [sp.diff(t, x) for t in terms]
+                    d_non_zero = [f"({_sympy_to_typst(dt)})" if dt != 0 else "0" for dt in d_terms]
+                    add_step("Differentiate each term", " + ".join(d_non_zero), " + ".join(str(dt) for dt in d_terms))
+            elif isinstance(expr, sp.Mul):
+                coeff, rest = expr.as_coeff_Mul()
+                if coeff != 1 and rest != 1:
+                    add_step("Constant multiple rule", f"{_sympy_to_typst(coeff)} dot d/(d {var}) ({_sympy_to_typst(rest)})", f"{coeff} * d/d{var}({rest})")
+                elif len(expr.args) == 2:
+                    u, v = expr.args
+                    du, dv = sp.diff(u, x), sp.diff(v, x)
+                    if level == "detailed":
+                        add_step("Product rule setup", f"d/(d {var})({_sympy_to_typst(u)}) dot ({_sympy_to_typst(v)}) + ({_sympy_to_typst(u)}) dot d/(d {var})({_sympy_to_typst(v)})", f"d/d{var}({u})*({v}) + ({u})*d/d{var}({v})")
+                    add_step("Apply product rule", f"({_sympy_to_typst(du)})({_sympy_to_typst(v)}) + ({_sympy_to_typst(u)})({_sympy_to_typst(dv)})", f"({du})*({v}) + ({u})*({dv})")
+            elif isinstance(expr, sp.Pow) and expr.args[0] != x and expr.args[0].has(x):
+                u, n = expr.args
+                du = sp.diff(u, x)
+                add_step("Apply chain & power rule", f"{_sympy_to_typst(n)} ({_sympy_to_typst(u)})^({_sympy_to_typst(n - 1)}) dot ({_sympy_to_typst(du)})", f"{n}*({u})**({n-1}) * ({du})")
+            elif isinstance(expr, sp.Function) and len(expr.args) == 1 and expr.args[0] != x:
+                u = expr.args[0]
+                du = sp.diff(u, x)
+                u_sym = sp.Symbol("_u")
+                outer_d = sp.diff(expr.func(u_sym), u_sym).subs(u_sym, u)
+                add_step("Apply chain rule", f"({_sympy_to_typst(outer_d)}) dot ({_sympy_to_typst(du)})", f"({outer_d}) * ({du})")
+        res = sp.simplify(sp.diff(expr, x))
+        add_step("Simplify result", f"= {_sympy_to_typst(res)}", str(res))
+        return steps
+
+    if op == "integrate":
+        add_step("Indefinite integral", f"integral ({_sympy_to_typst(expr)}) dif {var}", f"integral({expr}, {var})")
+        if level != "concise":
+            if isinstance(expr, sp.Add):
+                terms = list(expr.as_ordered_terms())
+                add_step("Apply linearity (sum rule)", " + ".join(f"integral ({_sympy_to_typst(t)}) dif {var}" for t in terms), " + ".join(f"int({t})" for t in terms))
+                if level == "detailed":
+                    i_terms = [sp.integrate(t, x) for t in terms]
+                    add_step("Integrate each term", " + ".join(f"({_sympy_to_typst(it)})" for it in i_terms) + " + C", " + ".join(str(it) for it in i_terms) + " + C")
+            elif isinstance(expr, sp.Mul):
+                coeff, rest = expr.as_coeff_Mul()
+                if coeff != 1 and rest != 1:
+                    add_step("Pull out constant", f"{_sympy_to_typst(coeff)} integral ({_sympy_to_typst(rest)}) dif {var}", f"{coeff} * int({rest})")
+        res = sp.simplify(sp.integrate(expr, x))
+        add_step("Final antiderivative", f"= {_sympy_to_typst(res)} + C", f"{res} + C")
+        return steps
+
+    if op == "factor":
+        add_step("Original expression", _sympy_to_typst(expr), str(expr))
+        exp_e = sp.expand(expr)
+        if exp_e != expr and level != "concise":
+            add_step("Expand first", f"= {_sympy_to_typst(exp_e)}", str(exp_e))
+        g, reduced = _common_factor_poly(exp_e, x)
+        fac = sp.factor(exp_e)
+        if g != 1 and reduced != exp_e and level in ("standard", "detailed") and sp.factor(reduced) != reduced:
+            add_step("Factor common terms", f"= {_sympy_to_typst(g)} ({_sympy_to_typst(reduced)})", f"{g}*({reduced})")
+        add_step("Factored form", f"= {_sympy_to_typst(fac)}", str(fac))
+        return steps
+
+    if op == "expand":
+        add_step("Original expression", _sympy_to_typst(expr), str(expr))
+        exp_e = sp.expand(expr)
+        add_step("Expanded form", f"= {_sympy_to_typst(exp_e)}", str(exp_e))
+        return steps
+
+    if op == "taylor":
+        add_step("Function", f"f({var}) = {_sympy_to_typst(expr)}", f"f({var}) = {expr}")
+        if level == "detailed":
+            add_step("Taylor series formula", f"P_5({var}) = sum_(k=0)^5 (f^((k))(0))/(k!) {var}^k", "P_5(x) = sum_{k=0}^5 f^(k)(0)/k! * x^k")
+        if level != "concise":
+            deriv_parts = []
+            for k in range(4):
+                dk = sp.diff(expr, x, k).subs(x, 0)
+                if k == 0:
+                    deriv_parts.append(f"f(0) = {_sympy_to_typst(dk)}")
+                else:
+                    primes = "'" * k
+                    deriv_parts.append(f"f{primes}(0) = {_sympy_to_typst(dk)}")
+            add_step("Derivatives at 0", ", quad ".join(deriv_parts), ", ".join(deriv_parts))
+        poly = sp.series(expr, x, 0, 6).removeO()
+        add_step("Taylor polynomial (order 5)", f"P_5({var}) = {_sympy_to_typst(poly)}", str(poly))
+        return steps
+
+    res = sp.simplify(expr)
+    add_step("Result", _sympy_to_typst(res), str(res))
+    return steps
 
 
 class RiemannSumPlot(VGroup):
@@ -237,44 +504,82 @@ export const symCutPlugin = {
       icon,
       description: "Compute derivatives, integrals, Taylor series, and factorizations in SymPy and insert them into your scene.",
       mount(body) {
-        const exprIn = el("input", { class: "adc-input", value: "x**3 - 3*x + 1", placeholder: "SymPy expression in x", "aria-label": "SymPy expression" });
-        const outBox = el("div", { class: "adc-output" }, "Result will appear here…");
+        const exprIn = el("input", { class: "adc-input", value: "2*x**2 - 10*x + 12 = 0", placeholder: "Expression f(x) or equation lhs = rhs", "aria-label": "SymPy expression or equation" });
+        const verbSel = el("select", { class: "adc-input", "aria-label": "Step verbosity" },
+          el("option", { value: "concise", text: "Concise (key steps)" }),
+          el("option", { value: "standard", text: "Standard" }),
+          el("option", { value: "detailed", text: "Detailed (expanded)", selected: true }),
+        );
+        verbSel.value = "detailed";
+        const outBox = el("div", { class: "adc-output", style: "max-height:190px;overflow-y:auto;white-space:pre-wrap;line-height:1.45;" }, "Click an operation to see step-by-step solution…");
         const ops = [
+          ["Solve = 0", "solve"],
           ["Diff d/dx", "diff"],
           ["Integrate ∫", "integrate"],
           ["Factor", "factor"],
           ["Expand", "expand"],
           ["Taylor (5)", "taylor"],
-          ["Solve = 0", "solve"],
         ];
         const btnGrid = el("div", { class: "adc-grid-3" });
+        let lastSteps = [];
         let lastTypst = "";
-        let lastPy = "";
+        let lastOp = null;
+
+        async function runStepOp(op) {
+          lastOp = op;
+          const expr = exprIn.value.trim() || "x**2";
+          const verbosity = verbSel.value || "detailed";
+          try {
+            const raw = await api.runPython(`
+import json
+from symcut import step_by_step
+steps = step_by_step(${JSON.stringify(expr)}, ${JSON.stringify(op)}, verbosity=${JSON.stringify(verbosity)})
+json.dumps(steps)
+`);
+            const steps = JSON.parse(String(raw));
+            lastSteps = Array.isArray(steps) ? steps : [];
+            lastTypst = lastSteps.length ? lastSteps[lastSteps.length - 1].typst : "";
+            outBox.textContent = lastSteps.length
+              ? lastSteps.map((s, i) => `${i + 1}. ${s.title}\n   ${s.text}`).join("\n\n")
+              : "No steps generated.";
+          } catch (err) {
+            lastSteps = [];
+            outBox.textContent = "Error: " + (err?.message || err);
+          }
+        }
+
+        verbSel.addEventListener("change", () => {
+          if (lastOp) runStepOp(lastOp);
+        });
+
         for (const [lbl, op] of ops) {
           const b = el("button", { class: "adc-btn", type: "button", text: lbl });
-          b.addEventListener("click", async () => {
-            const expr = exprIn.value.trim() || "x**2";
-            try {
-              const raw = await api.runPython(`
-import json, sympy as sp
-from symcut import _sympy_to_typst
-x = sp.Symbol("x")
-e = sp.sympify(${JSON.stringify(expr)})
-op = ${JSON.stringify(op)}
-res = sp.diff(e, x) if op=="diff" else (sp.integrate(e, x) if op=="integrate" else (sp.factor(e) if op=="factor" else (sp.expand(e) if op=="expand" else (sp.series(e, x, 0, 6).removeO() if op=="taylor" else sp.solve(e, x)))))
-json.dumps({"text": str(res), "typst": _sympy_to_typst(res)})
-`);
-              const data = JSON.parse(String(raw));
-              lastPy = data.text;
-              lastTypst = data.typst;
-              outBox.textContent = data.text;
-            } catch (err) {
-              outBox.textContent = "Error: " + (err?.message || err);
-            }
-          });
+          b.addEventListener("click", () => runStepOp(op));
           btnGrid.append(b);
         }
-        const insBtn = el("button", { class: "adc-btn primary full", type: "button", text: "+ Insert Result as Typst" });
+        const insStepsBtn = el("button", { class: "adc-btn primary full", type: "button", text: "+ Insert Step-by-Step (Typst)" });
+        insStepsBtn.addEventListener("click", async () => {
+          if (!lastSteps.length) {
+            await runStepOp(lastOp || "solve");
+          }
+          if (!lastSteps.length) return;
+          const lines = [];
+          const vars = [];
+          lastSteps.forEach((st, i) => {
+            const v = `step_${i + 1}`;
+            vars.push(v);
+            const col = i === lastSteps.length - 1 ? '"#5EEAD4"' : "WHITE";
+            lines.push(`${v} = Typst(${JSON.stringify(st.typst)}, font_size=36, color=${col})`);
+          });
+          lines.push(`steps_group = VGroup(${vars.join(", ")}).arrange(DOWN, aligned_edge=LEFT, buff=0.35).move_to(ORIGIN)`);
+          vars.forEach((v, i) => {
+            lines.push(`self.play(Write(${v}), run_time=0.8)`);
+            if (i < vars.length - 1) lines.push("self.wait(0.35)");
+          });
+          api.insertCode(lines.join("\n"));
+          api.showToast(`Inserted ${lastSteps.length} Typst steps into scene.`, 2200);
+        });
+        const insBtn = el("button", { class: "adc-btn full", type: "button", text: "+ Insert Final Result (Typst)" });
         insBtn.addEventListener("click", () => {
           const formula = lastTypst || (exprIn.value.trim() || "x^2").replace(/\*\*/g, "^").replace(/\*/g, " ");
           api.insertCode(`sym_res = Typst(${JSON.stringify(formula)}, font_size=40, color="#5EEAD4")\nself.play(Write(sym_res))`);
@@ -282,19 +587,25 @@ json.dumps({"text": str(res), "typst": _sympy_to_typst(res)})
         });
         const riemannBtn = el("button", { class: "adc-btn full", type: "button", text: "+ Insert RiemannSumPlot" });
         riemannBtn.addEventListener("click", () => {
-          api.insertCode(`from symcut import RiemannSumPlot\nriemann = RiemannSumPlot(${JSON.stringify(exprIn.value.trim() || "x**2")}, a=0, b=2, n=10)\nself.play(FadeIn(riemann))`);
+          const rawExpr = (exprIn.value.trim() || "x**2").split("=")[0].trim() || "x**2";
+          api.insertCode(`from symcut import RiemannSumPlot\nriemann = RiemannSumPlot(${JSON.stringify(rawExpr)}, a=0, b=2, n=10)\nself.play(FadeIn(riemann))`);
           api.showToast("Inserted RiemannSumPlot.", 2000);
         });
         body.append(
           el("div", { class: "adc-field" },
-            el("label", { class: "adc-field-label", text: "Expression f(x)" }),
+            el("label", { class: "adc-field-label", text: "Expression f(x) or Equation" }),
             exprIn,
+          ),
+          el("div", { class: "adc-field" },
+            el("label", { class: "adc-field-label", text: "Verbosity" }),
+            verbSel,
           ),
           btnGrid,
           el("div", { class: "adc-field" },
-            el("label", { class: "adc-field-label", text: "Symbolic Output" }),
+            el("label", { class: "adc-field-label", text: "Step-by-Step Solution" }),
             outBox,
           ),
+          insStepsBtn,
           insBtn,
           riemannBtn,
         );
