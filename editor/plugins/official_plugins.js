@@ -377,7 +377,7 @@ class ODESystemPlot(Group):
                 return [float(fn_x(ti, s[0], s[1])), float(fn_y(ti, s[0], s[1]))]
 
             title_plain = f"dx/dt = {dx_expr},  dy/dt = {dy_expr}"
-            title_typst = f'x\' = {dx_expr.replace("**", "^").replace("*", " ")}, quad y\' = {dy_expr.replace("**", "^").replace("*", " ")}'
+            title_typst = f"x' = {dx_expr.replace('**', '^').replace('*', ' ')}, quad y' = {dy_expr.replace('**', '^').replace('*', ' ')}"
 
         sol = solve_ivp(ode_fn, (0.0, self.duration), [float(x0), float(y0)], t_eval=np.linspace(0.0, self.duration, 240))
         self._ts = sol.t.astype(float)
