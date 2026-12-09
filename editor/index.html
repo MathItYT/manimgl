@@ -6287,6 +6287,40 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
 
       currentOpenFile = "";
       await openProjectFile(preferred);
+      checkActiveProjectPlugins();
+    }
+
+    let pluginsRestored = false;
+
+    function getActiveProjectPythonSources() {
+      const out = [];
+      for (const entry of projectFiles.values()) {
+        if (entry.kind !== "file" || !entry.path.toLowerCase().endsWith(".py")) continue;
+        out.push(getTextContentOfFile(entry.path));
+      }
+      return out;
+    }
+
+    function getRequiredPluginsForProject(project, pySources) {
+      const pm = window.__datacutPlugins;
+      if (pm && typeof pm.detectRequiredPlugins === "function") {
+        return pm.detectRequiredPlugins(pySources, project?.plugins || []);
+      }
+      return Array.isArray(project?.plugins) ? project.plugins : [];
+    }
+
+    function checkActiveProjectPlugins() {
+      const pm = window.__datacutPlugins;
+      if (!pluginsRestored || !activeProject || !pm || typeof pm.promptMissingPlugins !== "function") return;
+      const required = getRequiredPluginsForProject(activeProject, getActiveProjectPythonSources());
+      pm.promptMissingPlugins(required, {
+        onEnabled: async () => {
+          await refreshPythonCompletionIndex();
+          if (!isFilePreviewOpen && currentOpenFile.toLowerCase().endsWith(".py")) {
+            schedulePythonLint(0);
+          }
+        },
+      });
     }
 
     let projectDirty = false;
@@ -6601,11 +6635,17 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
         }))
         .filter(entry => entry.path && entry.path !== PROJECT_MANIFEST_NAME && !LEGACY_PROJECT_MANIFEST_NAMES.includes(entry.path))
         .sort((a, b) => a.path.localeCompare(b.path));
+      const pyDecoder = new TextDecoder();
+      const pySources = entries
+        .filter(e => !e.dir && e.path.toLowerCase().endsWith(".py"))
+        .map(e => pyDecoder.decode(e.bytes));
+      const requiredPlugins = getRequiredPluginsForProject(activeProject, pySources);
       const manifest = {
         format: "datacut-project",
         version: 1,
         name: activeProject.name,
         activeFile: activeProject.activeFile || "main.py",
+        ...(requiredPlugins.length ? { plugins: requiredPlugins } : {}),
         exportedAt: new Date().toISOString(),
       };
       entries.unshift({
@@ -6692,11 +6732,13 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
         ? new TextDecoder().decode(files.find(e => e.path === pyPath).bytes)
         : DEFAULT_SOURCE;
 
+      const importedPlugins = Array.isArray(manifest.plugins) ? manifest.plugins : [];
       const project = {
         id,
         name: name.trim() || defaultName,
         source,
         activeFile,
+        ...(importedPlugins.length ? { plugins: importedPlugins } : {}),
         updatedAt: Date.now(),
       };
       await saveProject(project);
@@ -9205,7 +9247,7 @@ _editor_mode`;
 
     // A new project holding `files` ({ path: text }); the one open now is saved, with a snapshot
     // in its History, first
-    async function createProjectFromTextFiles(name, files, { activeFile = null, scene = null } = {}) {
+    async function createProjectFromTextFiles(name, files, { activeFile = null, scene = null, plugins = [] } = {}) {
       if (activeProject) {
         await persistActiveProject({ onlyIfDirty: true });
         await projectHistory?.snapshot("import").catch(() => {});
@@ -9224,7 +9266,15 @@ _editor_mode`;
       const active = paths.includes(activeFile) ? activeFile
         : (paths.includes("main.py") ? "main.py" : (paths.find(p => p.endsWith(".py")) || paths[0]));
       const pyPath = active?.endsWith(".py") ? active : paths.find(p => p.endsWith(".py"));
-      const project = { id, name: String(name || "").trim() || "Untitled Project", source: pyPath ? String(files[pyPath]) : DEFAULT_SOURCE, activeFile: active, updatedAt: Date.now() };
+      const projectPlugins = Array.isArray(plugins) && plugins.length ? plugins : [];
+      const project = {
+        id,
+        name: String(name || "").trim() || "Untitled Project",
+        source: pyPath ? String(files[pyPath]) : DEFAULT_SOURCE,
+        activeFile: active,
+        ...(projectPlugins.length ? { plugins: projectPlugins } : {}),
+        updatedAt: Date.now(),
+      };
       await saveProject(project);
       activeProject = project;
       localStorage.setItem(ACTIVE_PROJECT_KEY, project.id);
@@ -9268,9 +9318,13 @@ _editor_mode`;
           if (isTextFilePath(entry.path)) files[entry.path] = getTextContentOfFile(entry.path);
           else binaryPaths.push(entry.path);
         }
-        return { name: activeProject?.name, scene: selectedSceneName, activeFile: currentOpenFile, files, binaryPaths };
+        const pySources = Object.entries(files)
+          .filter(([p]) => p.toLowerCase().endsWith(".py"))
+          .map(([, text]) => text);
+        const plugins = getRequiredPluginsForProject(activeProject, pySources);
+        return { name: activeProject?.name, scene: selectedSceneName, activeFile: currentOpenFile, files, binaryPaths, plugins };
       },
-      openShared: payload => createProjectFromTextFiles(`${payload.name || "Project"} (shared)`, payload.files,{ activeFile: payload.activeFile, scene: payload.scene }),
+      openShared: payload => createProjectFromTextFiles(`${payload.name || "Project"} (shared)`, payload.files, { activeFile: payload.activeFile, scene: payload.scene, plugins: payload.plugins }),
       exportZip: () => document.getElementById("project-export")?.click(),
       setStatus,
       showToast,
@@ -10367,6 +10421,7 @@ if _pkg_spec and _pkg_spec.submodule_search_locations:
         } catch (err) {
           console.warn("[plugins restore]", err);
         }
+        pluginsRestored = true;
         await refreshPythonCompletionIndex();
 
         setLoading(true, "Syncing project files…");
@@ -10394,6 +10449,7 @@ if _pkg_spec and _pkg_spec.submodule_search_locations:
           runScene({ keepTime: false, queue: true });
         }
         await transformOnly();
+        checkActiveProjectPlugins();
       } catch (error) {
         showError(error);
         setLoading(false);

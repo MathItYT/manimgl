@@ -61,12 +61,36 @@ export function parseGistId(input) {
   return m ? m[1] : null;
 }
 
+function normalizeSharedPlugins(list) {
+  if (!Array.isArray(list)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const item of list.slice(0, 50)) {
+    if (typeof item === "string") {
+      const id = item.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "-");
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      out.push({ id, name: id });
+    } else if (item && typeof item === "object" && item.id) {
+      const id = String(item.id).trim().toLowerCase().replace(/[^a-z0-9_-]/g, "-");
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      const entry = { id, name: String(item.name || id).slice(0, 80) };
+      if (typeof item.manifestUrl === "string" && item.manifestUrl.trim()) {
+        entry.manifestUrl = item.manifestUrl.trim().slice(0, 500);
+      }
+      out.push(entry);
+    }
+  }
+  return out;
+}
+
 /**
- * What a link carries: { v, name, scene, activeFile, files: { path: text }, omitted: [path] }.
+ * What a link carries: { v, name, scene, activeFile, files: { path: text }, omitted: [path], plugins?: [...] }.
  * `files` are the project's text files, `binaryPaths` its other files (only named).
  * When `activeOnly` is true, only `activeFile` (or the first `.py` file) is kept.
  */
-export function buildSharePayload({ name, scene, activeFile, files, binaryPaths = [], activeOnly = false }) {
+export function buildSharePayload({ name, scene, activeFile, files, binaryPaths = [], plugins = [], activeOnly = false }) {
   const kept = {};
   const omitted = [...binaryPaths];
   let total = 0;
@@ -96,6 +120,8 @@ export function buildSharePayload({ name, scene, activeFile, files, binaryPaths 
   if (scene) payload.scene = scene;
   if (activeFile && kept[activeFile] !== undefined) payload.activeFile = activeFile;
   if (omitted.length) payload.omitted = omitted.sort();
+  const normPlugins = normalizeSharedPlugins(plugins);
+  if (normPlugins.length) payload.plugins = normPlugins;
   return payload;
 }
 
@@ -121,6 +147,7 @@ export function normalizePayload(data) {
     activeFile: typeof data.activeFile === "string" ? safeSharedPath(data.activeFile) : null,
     files,
     omitted: Array.isArray(data.omitted) ? data.omitted.map(String).slice(0, 200) : [],
+    plugins: normalizeSharedPlugins(data.plugins),
   };
 }
 

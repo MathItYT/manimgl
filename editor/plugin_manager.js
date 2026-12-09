@@ -2,7 +2,7 @@
 // custom Mobjects/Animations (automatically exposed in Visual Mode's Shelf & Monaco),
 // and custom editor UI (sidebar panels, inspector widgets, file previewers, example scenes).
 
-import { injectStyle, el } from "./editor_dialog.js";
+import { injectStyle, el, showBanner } from "./editor_dialog.js";
 
 const ENABLED_PLUGINS_KEY = "datacut.plugins.enabled.v1";
 const CUSTOM_PLUGINS_KEY = "datacut.plugins.custom.v1";
@@ -337,6 +337,7 @@ importlib.invalidate_caches()
 
       loadingMsg.delete(pluginId);
       emitCatalog();
+      refreshMissingPluginsBanner();
       refreshCompletions?.().catch(() => {});
       if (!silent) {
         showToast(`Plugin “${def.name}” enabled!`, 2600);
@@ -468,8 +469,13 @@ importlib.invalidate_caches()
     return { url: trimmed, manifest, sourceLabel: new URL(trimmed).hostname };
   }
 
-  async function hydrateExternalPlugin(manifest, baseUrl, sourceLabel) {
-    const hydrated = { ...manifest, sourceUrl: baseUrl || null, sourceLabel: sourceLabel || "Custom JSON" };
+  async function hydrateExternalPlugin(manifest, baseUrl, sourceLabel, manifestUrl = null) {
+    const hydrated = {
+      ...manifest,
+      sourceUrl: baseUrl || null,
+      manifestUrl: manifestUrl || manifest.manifestUrl || null,
+      sourceLabel: sourceLabel || "Custom JSON",
+    };
     // Resolve external python_entry (.py file) relative to manifest URL
     if (!hydrated.pythonModule && hydrated.python_entry && baseUrl) {
       const pyUrl = new URL(hydrated.python_entry, baseUrl).href;
@@ -525,6 +531,7 @@ importlib.invalidate_caches()
       category: raw.category || "Community",
       sourceLabel: raw.sourceLabel || "Community",
       sourceUrl: raw.sourceUrl || null,
+      manifestUrl: raw.manifestUrl || null,
       description: String(raw.description || "Community DataCut plugin."),
       pythonPackages: Array.isArray(raw.python_packages || raw.pythonPackages) ? (raw.python_packages || raw.pythonPackages) : [],
       pythonModule: raw.pythonModule || (raw.python_module ? { name: raw.python_module.name, code: raw.python_module.code } : null),
@@ -693,7 +700,7 @@ importlib.invalidate_caches()
           msg.textContent = "Resolving plugin manifest…";
           const { url, manifest, sourceLabel } = await resolveGitHubManifestUrl(u);
           msg.textContent = "Loading plugin assets…";
-          const hydrated = await hydrateExternalPlugin(manifest, resolveManifestBase(url), sourceLabel);
+          const hydrated = await hydrateExternalPlugin(manifest, resolveManifestBase(url), sourceLabel, url);
           const def = registerCustomManifest(hydrated);
           msg.textContent = `Registered “${def.name}”. Enabling…`;
           await enable(def.id);
@@ -795,6 +802,218 @@ importlib.invalidate_caches()
 
   render();
 
+  // ---- Project Plugin Manifest & Missing-Plugin Prompt ----
+  let missingPluginsBanner = null;
+  let missingPluginIds = [];
+
+  function dismissMissingPluginsBanner() {
+    if (missingPluginsBanner) {
+      missingPluginsBanner.close();
+      missingPluginsBanner = null;
+    }
+    missingPluginIds = [];
+  }
+
+  function refreshMissingPluginsBanner() {
+    if (!missingPluginsBanner || !missingPluginIds.length) return;
+    const stillMissing = missingPluginIds.filter(id => !activeState.has(id));
+    if (!stillMissing.length) dismissMissingPluginsBanner();
+  }
+
+  function normalizePluginSpec(entry) {
+    if (typeof entry === "string") {
+      const id = entry.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "-");
+      if (!id) return null;
+      const def = registry.get(id);
+      const out = { id, name: def?.name || id };
+      if (def?.manifestUrl) out.manifestUrl = def.manifestUrl;
+      return out;
+    }
+    if (entry && typeof entry === "object" && entry.id) {
+      const id = String(entry.id).trim().toLowerCase().replace(/[^a-z0-9_-]/g, "-");
+      if (!id) return null;
+      const def = registry.get(id);
+      const out = { id, name: String(entry.name || def?.name || id) };
+      const mUrl = entry.manifestUrl || def?.manifestUrl || null;
+      if (mUrl && typeof mUrl === "string") out.manifestUrl = mUrl;
+      return out;
+    }
+    return null;
+  }
+
+  function extractImportedModules(pyCode) {
+    const mods = new Set();
+    const lines = String(pyCode || "").split(/\r?\n/);
+    for (const rawLine of lines) {
+      const line = rawLine.replace(/#.*$/, "");
+      const fromMatch = /^\s*from\s+([A-Za-z_][A-Za-z0-9_]*)(?:\.[A-Za-z0-9_]+)*\s+import\b/.exec(line);
+      if (fromMatch) {
+        mods.add(fromMatch[1]);
+        continue;
+      }
+      const impMatch = /^\s*import\s+(.+)$/.exec(line);
+      if (impMatch) {
+        for (const part of impMatch[1].split(",")) {
+          const m = /^\s*([A-Za-z_][A-Za-z0-9_]*)/.exec(part);
+          if (m) mods.add(m[1]);
+        }
+      }
+    }
+    return mods;
+  }
+
+  function detectRequiredPlugins(pySources = [], declaredPlugins = []) {
+    const byId = new Map();
+    const addSpec = (raw) => {
+      const spec = normalizePluginSpec(raw);
+      if (!spec) return;
+      const prev = byId.get(spec.id);
+      if (!prev) {
+        byId.set(spec.id, spec);
+      } else {
+        if (!prev.manifestUrl && spec.manifestUrl) prev.manifestUrl = spec.manifestUrl;
+        if (prev.name === prev.id && spec.name !== spec.id) prev.name = spec.name;
+      }
+    };
+
+    if (Array.isArray(declaredPlugins)) {
+      for (const item of declaredPlugins) addSpec(item);
+    }
+
+    const modToDef = new Map();
+    for (const def of registry.values()) {
+      if (def.pythonModule?.name) {
+        modToDef.set(def.pythonModule.name, def);
+      }
+    }
+
+    const sources = Array.isArray(pySources)
+      ? pySources
+      : (pySources && typeof pySources === "object" ? Object.values(pySources) : []);
+    for (const code of sources) {
+      for (const modName of extractImportedModules(code)) {
+        const def = modToDef.get(modName);
+        if (def) addSpec(def.id);
+      }
+    }
+
+    return [...byId.values()].map(spec => {
+      const def = registry.get(spec.id);
+      const out = { id: spec.id, name: def?.name || spec.name || spec.id };
+      const mUrl = spec.manifestUrl || def?.manifestUrl || null;
+      if (mUrl) out.manifestUrl = mUrl;
+      return out;
+    });
+  }
+
+  async function installFromUrl(urlInput) {
+    const { url, manifest, sourceLabel } = await resolveGitHubManifestUrl(urlInput);
+    const hydrated = await hydrateExternalPlugin(manifest, resolveManifestBase(url), sourceLabel, url);
+    const def = registerCustomManifest(hydrated);
+    await enable(def.id);
+    return def;
+  }
+
+  function promptMissingPlugins(requiredPlugins, { onEnabled = null } = {}) {
+    dismissMissingPluginsBanner();
+    const normalized = (Array.isArray(requiredPlugins) ? requiredPlugins : [])
+      .map(normalizePluginSpec)
+      .filter(Boolean);
+    const seen = new Set();
+    const missing = [];
+    for (const spec of normalized) {
+      if (seen.has(spec.id) || activeState.has(spec.id)) continue;
+      seen.add(spec.id);
+      missing.push(spec);
+    }
+    if (!missing.length) return { missing: [], canAutoEnable: [], manualOnly: [] };
+
+    const canAutoEnable = missing.filter(s => registry.has(s.id) || Boolean(s.manifestUrl));
+    const manualOnly = missing.filter(s => !registry.has(s.id) && !s.manifestUrl);
+    missingPluginIds = missing.map(s => s.id);
+
+    const content = document.createElement("span");
+    const names = missing.map(s => {
+      const external = !registry.has(s.id) && s.manifestUrl;
+      return external ? `${s.name} (community)` : s.name;
+    });
+    content.append(
+      `This project uses ${missing.length === 1 ? "a plugin" : "plugins"} not currently enabled: `,
+      el("strong", { text: names.join(", ") }),
+      ".",
+    );
+    if (manualOnly.length) {
+      content.append(
+        " ",
+        el("span", {
+          class: "dc-note",
+          text: `Not installed: ${manualOnly.map(s => s.name).join(", ")} (install in Plugins → Community).`,
+        }),
+      );
+    }
+
+    const actions = [];
+    if (canAutoEnable.length) {
+      const label = canAutoEnable.length === 1
+        ? `Enable ${canAutoEnable[0].name}`
+        : `Enable plugins (${canAutoEnable.length})`;
+      actions.push({
+        label,
+        primary: true,
+        onClick: async () => {
+          const enabledNow = [];
+          const failed = [];
+          for (const spec of canAutoEnable) {
+            try {
+              if (registry.has(spec.id)) {
+                const ok = await enable(spec.id);
+                if (ok) enabledNow.push(spec.id);
+                else failed.push(spec.name);
+              } else if (spec.manifestUrl) {
+                setStatus(`Installing plugin “${spec.name}”…`);
+                const def = await installFromUrl(spec.manifestUrl);
+                enabledNow.push(def.id);
+              }
+            } catch (err) {
+              console.warn(`[plugins] Failed to enable ${spec.id}:`, err);
+              failed.push(spec.name);
+            }
+          }
+          if (enabledNow.length) {
+            await onEnabled?.(enabledNow);
+          }
+          if (failed.length) {
+            showToast(`Could not enable: ${failed.join(", ")}.`, 4200);
+          }
+          missingPluginsBanner = null;
+          missingPluginIds = [];
+        },
+      });
+    }
+    if (manualOnly.length) {
+      actions.push({
+        label: "Open Plugins",
+        onClick: () => {
+          activeTab = "custom";
+          render();
+          onToggleSidebar("plugins-panel");
+          missingPluginsBanner = null;
+          missingPluginIds = [];
+        },
+      });
+    }
+    actions.push({
+      label: "Dismiss",
+      onClick: () => {
+        missingPluginsBanner = null;
+        missingPluginIds = [];
+      },
+    });
+
+    missingPluginsBanner = showBanner({ content, actions });
+    return { missing, canAutoEnable, manualOnly };
+  }
+
   function getPluginPythonSources() {
     const out = {};
     for (const id of activeState.keys()) {
@@ -815,6 +1034,10 @@ importlib.invalidate_caches()
     getPluginCatalog,
     getPluginPythonSources,
     registerCustomManifest,
+    detectRequiredPlugins,
+    promptMissingPlugins,
+    dismissMissingPluginsBanner,
+    installFromUrl,
     isEnabled: (id) => activeState.has(id),
     listPlugins: () => [...registry.values()],
     render,
