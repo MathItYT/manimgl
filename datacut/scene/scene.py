@@ -964,11 +964,17 @@ class Scene(object):
     def live_scene_moves(self) -> bool:
         """
         Whether the scene left running after construct changes by itself: as
-        should_update_mobjects, but leaving out mobjects that follow the clock with nothing more
-        to show (is_idle), the subtitles once the narration is over say, so that the clock stops
-        and a scene with subtitles is still once it is done
+        should_update_mobjects, plus any unfinished scheduled/async tasks or camera
+        frame updaters, while leaving out mobjects that follow the clock with nothing
+        more to show (is_idle), the subtitles once the narration is over say, so that
+        the clock stops and a scene with subtitles is still once it is done.
         """
         if self.always_update_mobjects:
+            return True
+        if any(not getattr(task, "done", False) for task in getattr(self, "tasks", None) or ()):
+            return True
+        frame = getattr(self, "frame", None)
+        if frame is not None and frame.has_updaters():
             return True
         for mob in self.mobjects:
             if not mob.has_updaters():

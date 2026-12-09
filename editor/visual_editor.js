@@ -620,22 +620,45 @@ export function createVisualEditor({
   }
 
   function allMobjects() {
-    return [...(pluginCatalog.mobjects || []), ...(customClasses.mobjects || []), ...(catalog?.mobjects || [])];
+    const seen = new Set();
+    const out = [];
+    for (const m of [...(customClasses.mobjects || []), ...(pluginCatalog.mobjects || []), ...(catalog?.mobjects || [])]) {
+      if (!m?.name || seen.has(m.name)) continue;
+      seen.add(m.name);
+      out.push(m);
+    }
+    return out;
   }
   function allAnimations() {
-    return [...(pluginCatalog.animations || []), ...(customClasses.animations || []), ...(catalog?.animations || [])];
+    const seen = new Set();
+    const out = [];
+    for (const a of [...(customClasses.animations || []), ...(pluginCatalog.animations || []), ...(catalog?.animations || [])]) {
+      if (!a?.name || seen.has(a.name)) continue;
+      seen.add(a.name);
+      out.push(a);
+    }
+    return out;
   }
   function allVfx() {
-    return [...(customClasses.vfx || []), ...(catalog?.vfx || [])];
+    const seen = new Set();
+    const out = [];
+    for (const v of [...(customClasses.vfx || []), ...(pluginCatalog.vfx || []), ...(catalog?.vfx || [])]) {
+      if (!v?.name || seen.has(v.name)) continue;
+      seen.add(v.name);
+      out.push(v);
+    }
+    return out;
   }
 
   async function refreshCustomClasses() {
     const py = getPyodide();
     if (!py) return;
     try {
-      const sourcesByPath = typeof getProjectPythonSources === "function"
+      const baseSources = typeof getProjectPythonSources === "function"
         ? getProjectPythonSources()
         : { [typeof getActiveFilePath === "function" ? getActiveFilePath() : "main.py"]: getSource() };
+      const pluginSources = window.__datacutPlugins?.getPluginPythonSources?.() || {};
+      const sourcesByPath = { ...pluginSources, ...baseSources };
       const activePath = typeof getActiveFilePath === "function" ? getActiveFilePath() : "main.py";
       const raw = await py.runPythonAsync(
         "import json\n" +
@@ -3487,13 +3510,15 @@ export function createVisualEditor({
     },
     setPlayingState,
     setPluginCatalog(cat) {
-      pluginCatalog = cat || { mobjects: [], animations: [], inspectorWidgets: [] };
+      pluginCatalog = cat || { mobjects: [], animations: [], vfx: [], updaters: [], inspectorWidgets: [] };
       for (const m of pluginCatalog.mobjects || []) {
-        if (m.name && m.thumbnail) MOBJECT_THUMBNAILS[m.name] = m.thumbnail;
+        if (m.name && m.thumbnail) MOBJECT_THUMBNAILS.set(m.name, m.thumbnail);
       }
       if (isActive) {
-        renderLeftDock();
-        renderRightDock();
+        refreshCustomClasses().then(() => {
+          renderLeftDock();
+          renderRightDock();
+        });
       }
     },
     isActive: () => isActive,

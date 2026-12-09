@@ -133,6 +133,46 @@ export function formatPyDict(entries) {
   return `dict(${Object.entries(entries).map(([k, v]) => `${k}=${v}`).join(", ")})`;
 }
 
+// A Python list/tuple/varargs literal -> array of element sources; null for variables/expressions
+export function parsePySequence(src, container = "list") {
+  const t = String(src ?? "").trim();
+  if (!t || t === "None") return [];
+  if (container === "varargs") {
+    return splitTopLevel(t).map(s => s.trim()).filter(Boolean);
+  }
+  if ((t.startsWith("[") && wrapsWhole(t, 0)) || (t.startsWith("(") && wrapsWhole(t, 0))) {
+    const body = t.slice(1, -1).trim();
+    if (!body) return [];
+    return splitTopLevel(body).map(s => s.trim()).filter(Boolean);
+  }
+  return null;
+}
+
+export function formatPySequence(items, container = "list") {
+  const clean = (items || []).map(s => String(s ?? "").trim()).filter(Boolean);
+  if (container === "varargs") return clean.join(", ");
+  if (container === "tuple") return clean.length === 1 ? `(${clean[0]},)` : `(${clean.join(", ")})`;
+  return `[${clean.join(", ")}]`;
+}
+
+function defaultListItem(itemSpec) {
+  if (!itemSpec) return "0";
+  if (itemSpec.example) return itemSpec.example;
+  if (itemSpec.enum?.length) return itemSpec.enum[0];
+  switch (itemSpec.widget) {
+    case "color": return "WHITE";
+    case "bool": return "True";
+    case "int": return String(itemSpec.min ?? 0);
+    case "float": return String(itemSpec.min ?? 0.0);
+    case "str": case "compilable_text": case "file": return '""';
+    case "point3": return "ORIGIN";
+    case "point2": return "(0, 0)";
+    case "angle": return "0";
+    case "mobject": return "";
+    default: return itemSpec.placeholder || "0";
+  }
+}
+
 function angleDegOf(src) {
   const s = String(src ?? "").trim();
   let m = s.match(DEG_RE);
@@ -265,9 +305,14 @@ export function createParamInspector(ctx) {
         continue;
       }
       if (c?.kw) kwargs[name] = value;
-      else if (c?.rest) { args.length = c.index; args.push(value); }
+      else if (c?.rest) {
+        args.length = c.index;
+        for (const part of splitTopLevel(String(value ?? "")).map(s => s.trim()).filter(Boolean)) args.push(part);
+      }
       else if (c && c.index !== undefined) args[c.index] = value;
-      else if (spec.kind === "var_positional") args.push(value);
+      else if (spec.kind === "var_positional") {
+        for (const part of splitTopLevel(String(value ?? "")).map(s => s.trim()).filter(Boolean)) args.push(part);
+      }
       else if (spec.kind === "positional" && spec.required) {
         // A required positional the code lacks: in its place
         const pos = specs.filter(s => s.kind === "positional").indexOf(spec);
@@ -438,6 +483,10 @@ export function createParamInspector(ctx) {
     const text = (extra = "") => `<input class="vs-input vs-p-src${errCls}" data-${scope}-src="${n}" value="${esc(src)}" placeholder="${esc(spec.placeholder || spec.example || "")}" spellcheck="false"${extra}>`;
     const w = spec.widget;
 
+    if (window.__datacutParamWidgets?.has(w)) {
+      return `<div class="vs-p-row" data-row="${n}">${head}<div class="vs-p-custom-widget" data-${scope}-custom-widget="${n}" data-widget-kind="${esc(w)}" data-widget-src="${esc(src)}"></div>${err ? `<div class="vs-p-err">${esc(err)}</div>` : ""}</div>`;
+    }
+
     if (w === "float" || w === "int") {
       const hasRange = spec.min !== null && spec.min !== undefined && spec.max !== null && spec.max !== undefined;
       const num = NUM_RE.test(String(src).trim()) ? Number(src) : null;
@@ -528,6 +577,28 @@ export function createParamInspector(ctx) {
       }
       return `<div class="vs-p-row" data-row="${n}">${head}${text()}</div>`; // a variable: edited as code
     }
+    if (w === "list" && spec.options?.item_spec) {
+      const container = spec.options.container || "list";
+      const items = parsePySequence(src, container);
+      if (items !== null) {
+        const sub = `${scope}l`;
+        const itemSpec = spec.options.item_spec;
+        const rowsHtml = items.map((itemVal, idx) => {
+          const inner = widgetInner(
+            { ...itemSpec, name: `${spec.name}[${idx}]`, label: `#${idx + 1}`, one_of: null, required: false, default: null },
+            itemVal,
+            { scope: sub, drafted: false, isSet: false, selfVar },
+          );
+          return `<div class="vs-p-list-item" data-list-idx="${idx}" style="display:flex;align-items:flex-start;gap:4px;margin-bottom:4px;"><div style="flex:1;min-width:0;">${inner}</div><button type="button" class="vs-mini" data-${scope}-list-del="${n}" data-idx="${idx}" title="Remove item" style="margin-top:18px;color:#f87171;padding:2px 6px;">×</button></div>`;
+        }).join("");
+        const summaryCount = items.length ? `${items.length} item${items.length === 1 ? "" : "s"}` : "empty";
+        return `<div class="vs-p-row" data-row="${n}"><details class="vs-p-kw" data-list="${n}" data-list-scope="${esc(scope)}" data-list-container="${esc(container)}" data-list-src="${esc(src)}"${items.length <= 6 ? " open" : ""}>
+          <summary title="${tip}">${label}${spec.required ? " *" : ""} <small class="vs-p-list-count">${summaryCount}</small>${mark}${reset}</summary>
+          <div class="vs-p-kw-body" data-list-body="${n}">${rowsHtml || `<div class="vs-hint">No items yet.</div>`}<button type="button" class="vs-mini" data-${scope}-list-add="${n}" style="margin-top:4px;">+ Add item</button></div>
+        </details></div>`;
+      }
+      return `<div class="vs-p-row" data-row="${n}">${head}${text()}</div>`;
+    }
     if (w === "mobject") {
       return `<div class="vs-p-row" data-row="${n}">${head}<div class="vs-p-num">${text()}<select class="vs-select" data-${scope}-mob="${n}" style="width:110px"><option value="">object…</option>${sceneObjectOptions(String(src).trim(), selfVar)}</select></div></div>`;
     }
@@ -561,6 +632,23 @@ export function createParamInspector(ctx) {
       return err;
     };
     const emit = (name, value) => onValue(name, value, markError(name, value));
+
+    root.querySelectorAll(`[data-${scope}-custom-widget]`).forEach(container => {
+      const name = container.dataset[`${scope}CustomWidget`];
+      const kind = container.dataset.widgetKind;
+      const mountFn = window.__datacutParamWidgets?.get(kind);
+      if (typeof mountFn === "function") {
+        try {
+          mountFn(container, {
+            spec: specOf(name),
+            value: container.dataset.widgetSrc || "",
+            commit: nextSrc => emit(name, String(nextSrc ?? "").trim()),
+          });
+        } catch (err) {
+          container.textContent = `Widget "${kind}" error: ${err?.message || err}`;
+        }
+      }
+    });
 
     root.querySelectorAll(`[data-${scope}-src]`).forEach(inp => {
       inp.addEventListener("input", () => {
@@ -646,6 +734,75 @@ export function createParamInspector(ctx) {
         onReset(btn.dataset[`${scope}Reset`]);
       });
     });
+
+    // Wire generic typed arrays (list[T], tuple[T, ...], Sequence[T], *args: T) reusing scalar widgets
+    const lists = {};
+    for (const s of specs) {
+      if (s.widget !== "list" || !s.options?.item_spec) continue;
+      const listEl = root.querySelector(`[data-list="${CSS.escape(s.name)}"][data-list-scope="${CSS.escape(scope)}"]`);
+      if (!listEl) continue;
+      const container = listEl.dataset.listContainer || s.options.container || "list";
+      const items = parsePySequence(listEl.dataset.listSrc, container);
+      if (items !== null) lists[s.name] = { el: listEl, items, spec: s, container };
+    }
+    const listNames = Object.keys(lists);
+    if (listNames.length) {
+      const subScope = `${scope}l`;
+      const emitList = parent => {
+        const st = lists[parent];
+        const formatted = formatPySequence(st.items, st.container);
+        st.el.dataset.listSrc = formatted;
+        const cnt = st.el.querySelector(".vs-p-list-count");
+        if (cnt) cnt.textContent = st.items.length ? `${st.items.length} item${st.items.length === 1 ? "" : "s"}` : "empty";
+        emit(parent, formatted);
+      };
+      const rerenderList = parent => {
+        const st = lists[parent];
+        const body = st.el.querySelector(`[data-list-body="${CSS.escape(parent)}"]`);
+        if (!body) return;
+        const itemSpec = st.spec.options.item_spec;
+        const rowsHtml = st.items.map((itemVal, idx) => {
+          const inner = widgetInner(
+            { ...itemSpec, name: `${parent}[${idx}]`, label: `#${idx + 1}`, one_of: null, required: false, default: null },
+            itemVal,
+            { scope: subScope, drafted: false, isSet: false, selfVar: "" },
+          );
+          return `<div class="vs-p-list-item" data-list-idx="${idx}" style="display:flex;align-items:flex-start;gap:4px;margin-bottom:4px;"><div style="flex:1;min-width:0;">${inner}</div><button type="button" class="vs-mini" data-${scope}-list-del="${esc(parent)}" data-idx="${idx}" title="Remove item" style="margin-top:18px;color:#f87171;padding:2px 6px;">×</button></div>`;
+        }).join("");
+        body.innerHTML = `${rowsHtml || `<div class="vs-hint">No items yet.</div>`}<button type="button" class="vs-mini" data-${scope}-list-add="${esc(parent)}" style="margin-top:4px;">+ Add item</button>`;
+        wireSingleList(parent);
+      };
+      const wireSingleList = parent => {
+        const st = lists[parent];
+        const itemSpec = st.spec.options.item_spec;
+        const itemSpecs = st.items.map((_, idx) => ({ ...itemSpec, name: `${parent}[${idx}]`, one_of: null }));
+        wireWidgets(st.el, subScope, itemSpecs, (q, value) => {
+          const m = /^(.*)\[(\d+)\]$/.exec(q);
+          if (!m || m[1] !== parent) return;
+          const idx = Number(m[2]);
+          if (idx >= 0 && idx < st.items.length) {
+            st.items[idx] = value === RESET ? defaultListItem(itemSpec) : value;
+            emitList(parent);
+          }
+        }, () => {});
+        st.el.querySelectorAll(`[data-${scope}-list-del="${CSS.escape(parent)}"]`).forEach(btn => {
+          btn.addEventListener("click", () => {
+            const idx = Number(btn.dataset.idx);
+            if (idx >= 0 && idx < st.items.length) {
+              st.items.splice(idx, 1);
+              emitList(parent);
+              rerenderList(parent);
+            }
+          });
+        });
+        st.el.querySelector(`[data-${scope}-list-add="${CSS.escape(parent)}"]`)?.addEventListener("click", () => {
+          st.items.push(defaultListItem(itemSpec));
+          emitList(parent);
+          rerenderList(parent);
+        });
+      };
+      for (const name of listNames) wireSingleList(name);
+    }
 
     const configs = {};
     for (const s of specs) {

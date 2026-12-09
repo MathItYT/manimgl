@@ -596,10 +596,21 @@ def _redirect_of(call: ast.Call, receiver_class_of=None) -> dict[str, Any] | Non
     if "." in full:
         receiver = full.rsplit(".", 1)[0]
         recv_cls = receiver_class_of(receiver) if receiver_class_of else None
+        is_class_receiver = recv_cls is None and bool(receiver) and receiver[:1].isupper() and "." not in receiver
+        lookup_cls = recv_cls or (receiver if is_class_receiver else None)
         try:
-            owner = redirect_owner(leaf, recv_cls, is_method=True)
+            owner = redirect_owner(leaf, lookup_cls, is_method=True)
         except Exception:
             owner = None
+        if owner is None and is_class_receiver and leaf.startswith("from_"):
+            return {
+                "owner": receiver,
+                "via": f"{receiver}.{leaf}",
+                "callable": leaf,
+                "receiver": receiver,
+                "receiver_class": receiver,
+                "live_class": receiver,
+            }
         if owner is None:
             return None
         return {
@@ -607,8 +618,8 @@ def _redirect_of(call: ast.Call, receiver_class_of=None) -> dict[str, Any] | Non
             "via": f"{receiver}.{leaf}",
             "callable": leaf,
             "receiver": receiver,
-            "receiver_class": recv_cls,
-            "live_class": redirect_return_class(owner, leaf, recv_cls),
+            "receiver_class": lookup_cls,
+            "live_class": redirect_return_class(owner, leaf, lookup_cls),
         }
     try:
         owner = redirect_owner(leaf, None, is_method=False)
@@ -4903,7 +4914,21 @@ def _extract_init_params(cls_node: ast.ClassDef) -> tuple[list[str], dict[str, s
     return [], defaults_map, params_list
 
 
-def _custom_init_specs(cls_node: ast.ClassDef) -> dict[str, Any]:
+def _module_type_aliases(tree: ast.Module) -> dict[str, str]:
+    """Collect module-level type aliases like `TabularData = Annotated[Any, Widget("tabular_data")]`."""
+    aliases: dict[str, str] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            name = node.targets[0].id
+            if name.startswith("_"):
+                continue
+            val = node.value
+            if isinstance(val, ast.Subscript) and isinstance(val.value, ast.Name) and val.value.id in ("Annotated", "Literal", "Union", "Optional"):
+                aliases[name] = ast.unparse(val)
+    return aliases
+
+
+def _custom_init_specs(cls_node: ast.ClassDef, aliases: dict[str, str] | None = None) -> dict[str, Any]:
     """Editor specs of a project class's own __init__ parameters, read from its source."""
     from datacut.utils.editor_signatures import specs_from_source_function
     init_fn = next(
@@ -4913,7 +4938,7 @@ def _custom_init_specs(cls_node: ast.ClassDef) -> dict[str, Any]:
     if init_fn is None:
         return {"param_specs": [], "passes_kwargs": True, "super_kwargs": [], "super_positional": 0}
     try:
-        specs, extra = specs_from_source_function(init_fn, cls_node.name)
+        specs, extra = specs_from_source_function(init_fn, cls_node.name, aliases=aliases)
     except Exception:
         return {"param_specs": [], "passes_kwargs": True, "super_kwargs": [], "super_positional": 0}
     return {"param_specs": specs, **extra}
@@ -4985,7 +5010,11 @@ def _decorator_name(dec: ast.AST) -> str:
     return _unparse(target).split(".")[-1]
 
 
-def _custom_class_editor_meta(node: ast.ClassDef) -> dict[str, Any]:
+def _custom_class_editor_meta(
+    node: ast.ClassDef,
+    aliases: dict[str, ast.expr] | None = None,
+    init_specs: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     """
     What a project class says to the editor in its source, as datacut's own do:
     `editor_category`, `@init_redirect(...)` and methods marked `@editor_method`.
@@ -4995,6 +5024,7 @@ def _custom_class_editor_meta(node: ast.ClassDef) -> dict[str, Any]:
     doc = ast.get_docstring(node)
     if doc:
         out["doc"] = doc.split("\n\n")[0][:300]
+    methods_by_name: dict[str, ast.FunctionDef | ast.AsyncFunctionDef] = {}
     for item in node.body:
         if isinstance(item, ast.Assign) and len(item.targets) == 1 and isinstance(item.targets[0], ast.Name):
             if item.targets[0].id == "editor_category":
@@ -5002,12 +5032,13 @@ def _custom_class_editor_meta(node: ast.ClassDef) -> dict[str, Any]:
                 if isinstance(val, str):
                     out["category"] = val
         elif isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            methods_by_name[item.name] = item
             dec = next((d for d in item.decorator_list if _decorator_name(d) == "editor_method"), None)
             if dec is None:
                 continue
             kw = {k.arg: _literal_or_none(k.value) for k in getattr(dec, "keywords", []) if k.arg}
             try:
-                specs, _ = specs_from_source_function(item, node.name)
+                specs, _ = specs_from_source_function(item, node.name, aliases=aliases)
             except Exception:
                 specs = []
             fdoc = ast.get_docstring(item) or ""
@@ -5028,12 +5059,38 @@ def _custom_class_editor_meta(node: ast.ClassDef) -> dict[str, Any]:
         via = args[0] if args else kw.get("via")
         if not isinstance(via, str):
             continue
+        receiver = via.rsplit(".", 1)[0] if "." in via else None
+        callable_name = via.rsplit(".", 1)[-1]
+        arg_map = kw.get("arg_map") or {}
+        exclude = set(kw.get("exclude") or ())
+        static = False
+        redir_params: list[dict[str, Any]] = []
+        if receiver == node.name and callable_name in methods_by_name:
+            fn = methods_by_name[callable_name]
+            static = any(_decorator_name(d) in ("classmethod", "staticmethod") for d in fn.decorator_list)
+            try:
+                own, has_varkw = specs_from_source_function(fn, via, aliases=aliases)
+                redir_params = list(own)
+                if has_varkw and init_specs:
+                    seen_names = {s["name"] for s in redir_params}
+                    mapped_back = set(arg_map.values())
+                    for s in init_specs:
+                        if s["name"] in seen_names or s["name"] in exclude or s["name"] in arg_map or s["name"] in mapped_back:
+                            continue
+                        if s.get("kind") == "var_positional" or s.get("required"):
+                            continue
+                        redir_params.append(dict(s, kind="keyword"))
+            except Exception:
+                redir_params = []
         out["redirects"].append({
             "via": via,
             "label": (args[1] if len(args) > 1 else kw.get("label")) or via,
-            "receiver": via.rsplit(".", 1)[0] if "." in via else None,
-            "callable": via.rsplit(".", 1)[-1],
-            "arg_map": kw.get("arg_map") or {},
+            "receiver": receiver,
+            "static": static,
+            "callable": callable_name,
+            "arg_map": arg_map,
+            "returns": node.name,
+            "params": redir_params,
         })
     return out
 
@@ -5101,6 +5158,7 @@ def discover_custom_classes(
             continue
         mod_name = _path_to_module(path)
         mod_meta = _module_editor_meta(tree)
+        mod_aliases = _module_type_aliases(tree)
         for node in tree.body:
             if not isinstance(node, ast.ClassDef):
                 continue
@@ -5113,8 +5171,8 @@ def discover_custom_classes(
                 elif isinstance(b, ast.Attribute):
                     bases.append(b.attr)
             pos_args, defaults, params = _extract_init_params(node)
-            spec_info = _custom_init_specs(node)
-            class_meta = _custom_class_editor_meta(node)
+            spec_info = _custom_init_specs(node, aliases=mod_aliases)
+            class_meta = _custom_class_editor_meta(node, aliases=mod_aliases, init_specs=spec_info.get("param_specs"))
             try:
                 from datacut.utils.editor_signatures import _required_args
                 pos_args = _required_args(spec_info.get("param_specs") or [])

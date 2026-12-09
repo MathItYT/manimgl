@@ -60,14 +60,13 @@ All official plotting plugins support an optional **`use_typst=True`** parameter
 
 | Mobject | Description | Key Parameters |
 | --- | --- | --- |
-| `DataFrameTable` | Styled Pandas DataFrame table with column/row highlight helpers (`highlight_column`, `highlight_row`) | `data`, `max_rows=6`, `max_cols=6`, `title=None` |
-| `RegressionPlot` | Polynomial regression (`np.polyfit`) with connected L-axes, gridlines, numeric ticks, residuals, and $R^2$ | `data=None`, `x=None`, `y=None`, `degree=1`, `show_residuals=True`, `use_typst=False` |
-| `ClusterScatterPlot` | Fast vectorized K-Means clustering scatter plot with crosshair+ring centroids | `X=None`, `n_clusters=3`, `use_typst=False` |
+| `DataFrameTable` | Styled Pandas DataFrame table (`from_csv`, `highlight_column`, `highlight_row`) | `data`, `max_rows=6`, `max_cols=6`, `title="Dataset"` |
+| `RegressionPlot` | Polynomial regression (`np.polyfit`) with connected L-axes, gridlines, numeric ticks, residuals, $R^2$, and `from_csv` | `data=None`, `x=None`, `y=None`, `degree=1`, `show_residuals=True`, `use_typst=False` |
+| `ClusterScatterPlot` | Fast vectorized K-Means clustering scatter plot on any 2D array, DataFrame, or CSV (`from_csv`) | `X=None`, `x=None`, `y=None`, `n_clusters=3`, `use_typst=False` |
 | `DistributionPlot` | Histogram + `scipy.stats.gaussian_kde` smooth curve + mean line | `values=None`, `bins=14`, `show_kde=True`, `title="Distribution"`, `use_typst=False` |
-| `CorrelationHeatmap` | Annotated correlation matrix heatmap for numeric DataFrame columns | `data=None`, `title="Correlation Matrix"` |
-| `ConfusionMatrixPlot` | Annotated classification confusion matrix | `cm=None`, `labels=None`, `title="Confusion Matrix"` |
-| `ROCCurvePlot` | ROC curve with AUC score and diagonal baseline | `y_true=None`, `y_score=None`, `title="ROC Curve"` |
-| `FeatureImportancePlot` | Horizontal sorted feature importance bar chart | `names=None`, `scores=None`, `title="Feature Importance"` |
+| `CorrelationHeatmap` | Annotated correlation matrix heatmap for numeric DataFrame/CSV columns (`from_csv`) | `data=None`, `title="Correlation Matrix"`, `use_typst=False` |
+| `ConfusionMatrixPlot` | Annotated scikit-learn classification confusion matrix | `y_true=None`, `y_pred=None`, `labels=None`, `title="Confusion Matrix"`, `use_typst=False` |
+| `ROCCurvePlot` | scikit-learn ROC curve with AUC score and diagonal baseline | `y_true=None`, `y_score=None`, `title="ROC Curve"`, `use_typst=False` |
 
 ```python
 from datacut import *
@@ -141,17 +140,20 @@ class GeoExample(Scene):
 | Symbol | Description | Key Parameters |
 | --- | --- | --- |
 | `PhysicsWorld3D` | 6-DOF 3D rigid-body physics world (`+Z` up) powered by Rapier3D WASM (`add_ground`, `add_sphere`, `add_box`, `attach_mobject`, `step`, `sync_mobjects`) | `gravity=(0.0, 0.0, -9.81)` |
-| `RigidBodyTower3D` | Live 3D simulation of a heavy golden sphere smashing a 6-cube 3D pyramid + bouncing emerald sphere on a gridded floor (`sim.start()` / `sim.stop()`) | `floor_z=-1.5` |
-| `ProjectileMotion` | Exact trajectory with quadratic air drag integrated via `scipy.integrate.solve_ivp` | `v0=18.0`, `angle_deg=48.0`, `g=9.81`, `drag=0.02`, `use_typst=False` |
-| `SpringMassOscillator` | Damped harmonic oscillator integrated via SciPy | `k=12.0`, `m=1.0`, `damping=0.45`, `x0=2.0`, `use_typst=False` |
+| `RigidBodySimulation3D` | General-purpose live 3D Rapier3D rigid-body simulation for **any** user-supplied Mobjects (`*mobjects`), with `add_body()`, `remove_body()`, `apply_impulse()`, `set_velocity()`, `start()`/`stop()`, and full timeline scrubbing support | `floor_z=-1.5`, `gravity=-9.81` |
+| `ODESystemPlot` | General-purpose animated 2D ODE system solver (`scipy.integrate.solve_ivp` + SymPy) for any `dx/dt`, `dy/dt` expressions or custom `rhs(t, y)` callable, with live particle, trail, velocity vector & timeline scrubbing | `dx_expr="y"`, `dy_expr="-4.0 * x - 0.35 * y"`, `mode="phase"`, `auto_play=True`, `use_typst=False` |
+| `RunODE` | `Animation` subclass that drives any `ODESystemPlot` across its integrated duration | `mobject`, `run_time=3.5` |
 
 ```python
 from datacut import *
-from physicscut import RigidBodyTower3D
+from physicscut import RigidBodySimulation3D
 
 class PhysicsExample(Scene):
     def construct(self):
-        sim = RigidBodyTower3D(floor_z=-1.5)
+        cubes = [Cube(side_length=0.7, color=BLUE).move_to((1.2, y, -1.1)) for y in (-0.8, 0, 0.8)]
+        ball = Sphere(radius=0.5, color=YELLOW).move_to((-3.0, 0, -0.2))
+        sim = RigidBodySimulation3D(*cubes, floor_z=-1.5)
+        sim.add_body(ball, velocity=(6.8, 0, 1.4), density=4.5)
         self.frame.reorient(26, 68, 0)
         self.add(sim)
         sim.start()
@@ -199,13 +201,14 @@ class PhysicsExample(Scene):
 - **Plugin ID**: `signalcut`
 - **Python Module**: `signalcut`
 - **Packages**: `scipy`
-- **Sidebar Panel**: **Signal & DSP** — configure composite sine frequencies `f1`, `f2` (Hz), toggle `use_typst=True`, and insert a real SciPy FFT `SpectrumBarsPlot`.
+- **Sidebar Panel**: **Signal & DSP** — enter any 1D signal expression `f(t)` (or pass any NumPy array / list / callable in Python), toggle `use_typst=True`, and insert a `SignalWaveform` (with optional Butterworth filter) or `FFTSpectrum`.
 
 **Exported Mobjects:**
 
 | Mobject | Description | Key Parameters |
 | --- | --- | --- |
-| `SpectrumBarsPlot` | Real `scipy.fft.rfft` magnitude spectrum bar chart highlighting dominant peaks | `freq1=3.0`, `freq2=8.0`, `n_bars=24`, `use_typst=False` |
+| `SignalWaveform` | Time-domain 1D signal plotter for any array, callable, or `f(t)` expression, with optional real SciPy Butterworth filter (`lowpass` / `highpass`) | `signal`, `sample_rate=256.0`, `duration=1.0`, `filter_type="none"`, `cutoff_hz=6.0`, `use_typst=False` |
+| `FFTSpectrum` | Real `scipy.fft.rfft` magnitude spectrum bar chart for any 1D signal (array, callable, or `f(t)` expression) | `signal`, `sample_rate=128.0`, `duration=1.0`, `max_bins=24`, `use_typst=False` |
 
 ---
 
@@ -271,36 +274,108 @@ A community plugin is a single **`datacut-plugin.json`** manifest (optionally re
 | `pythonModule` | No* | Inline alternative to `python_entry`: `{ "name": "my_plugin", "code": "..." }`. |
 | `ui_entry` | No | Relative path or URL to a JS ES module exporting `export default function setup(api) { ... }` (or named `export function setup(api)`). |
 | `uiCode` | No | Inline JS alternative to `ui_entry` (body of `async function(api) { ... }`). |
-| `mobjects` | No | Array of Mobject descriptors surfaced in Visual Mode's Shelf and Monaco (`name`, `category`, `positional`, `defaults`, `desc`, `is_vmobject`). |
+| `mobjects` | No | Array of Mobject descriptors surfaced in Visual Mode's Shelf and Monaco (`name`, `category`, `positional`, `defaults`, `desc`, `is_vmobject`, `thumbnail`). |
+| `animations` | No | Array of custom `Animation` class descriptors surfaced in Visual Mode's Animations catalog (also auto-discovered from `class MyAnim(Animation)` in your Python module). |
+| `vfx` | No | Array of custom `PostProcessEffect` / `VFX` descriptors surfaced in Visual Mode's VFX catalog (also auto-discovered from `PostProcessEffect` subclasses in your Python module). |
+| `updaters` | No | Array of custom updater presets (`{ id, label, desc, template, params }`). |
 | `exampleScene` | No | Full Python scene string loaded and run when the user clicks **Load Demo**. |
 
-### Writing the Python Module
+### Writing the Python Module (Visual Editor Standards)
 
-Write **100% ordinary, synchronous DataCut Python**:
+Every plugin Mobject **must be a real class** subclassing `VGroup` (2D/vector) or `Group` (3D/mixed) — never a plain factory function — and declare full `datacut.typing` annotations so DataCut's **Visual Mode** automatically builds a complete typed Inspector (sliders, color pickers, dropdowns, toggles, inherited methods, and custom widgets):
 
 ```python
 # my_plugin.py
-from datacut import RoundedRectangle, Text, Typst, VGroup, WHITE
+from __future__ import annotations
 
-def NeonBadge(label: str = "Hello", color: str = "#5EEAD4", use_typst: bool = False, **kwargs):
-    mob = VGroup(**kwargs)
-    bg = RoundedRectangle(
-        width=4.4,
-        height=1.2,
-        corner_radius=0.22,
-        fill_color="#0F172A",
-        fill_opacity=0.92,
-        stroke_color=color,
-        stroke_width=2.5,
-    )
-    txt = Typst(f'bold("{label}")', font_size=36, color=WHITE) if use_typst else Text(label, font_size=26, color=WHITE, weight="BOLD")
-    txt.move_to(bg)
-    mob.add(bg, txt)
-    return mob
+__editor_category__ = "My Plugin"
+__all__ = ["NeonBadge", "BadgeStyle"]
+
+from typing import Annotated, Literal
+from datacut import RoundedRectangle, Text, Typst, VGroup, WHITE
+from datacut.typing import Label, ManimColor, Range, Widget, editor_method
+
+# Custom typed parameter backed by a dedicated Visual Inspector widget
+BadgeStyle = Annotated[str, Widget("badge_style"), Label("Style Preset")]
+
+
+class NeonBadge(VGroup):
+    """Glowing rounded badge with optional Typst typography."""
+
+    def __init__(
+        self,
+        label: Annotated[str, Label("Label")] = "Hello",
+        color: ManimColor = "#5EEAD4",
+        width: Annotated[float, Range(2.0, 8.0, 0.2), Label("Width")] = 4.4,
+        style: BadgeStyle = "neon",
+        use_typst: Annotated[bool, Label("Typst Labels")] = False,
+        **kwargs,
+    ):
+        super().__init__(**kwargs)
+        bg = RoundedRectangle(
+            width=width,
+            height=1.2,
+            corner_radius=0.22,
+            fill_color="#0F172A",
+            fill_opacity=0.92,
+            stroke_color=color,
+            stroke_width=2.5,
+        )
+        txt = Typst(f'bold("{label}")', font_size=36, color=WHITE) if use_typst else Text(label, font_size=26, color=WHITE, weight="BOLD")
+        txt.move_to(bg)
+        self.add(bg, txt)
+
+    @editor_method(category="Style", label="Set Accent")
+    def set_accent(self, color: ManimColor = "#F472B6"):
+        self[0].set_stroke(color)
+        return self
 ```
 
-- **No manual `async`/`await` needed!** When a scene imports your module from `/assets/_datacut_plugins/`, DataCut's `browser_code_transform.py` automatically discovers every function and custom class whose `__init__` or methods call async browser primitives (`Text`, `Typst`, `Table`, etc.) and promotes them automatically.
+- **No manual `async`/`await` needed!** When a scene imports your module from `/assets/_datacut_plugins/`, DataCut's `browser_code_transform.py` automatically discovers every function and custom class whose `__init__` or methods call async browser primitives (`Text`, `Typst`, `Table`, etc.) and promotes them automatically (`@classmethod async def create`).
+- **Every parameter must be typed** (`Annotated[..., Range(...), Label(...)]`, `ManimColor`, `Literal[...]`, `bool`, `str`, or a custom `Annotated[Any, Widget("<kind>"), Label(...)]`). Any internal/non-editable parameter should use `Annotated[Any, Hidden()]`.
+- **File-based initialization (`@init_redirect`)**: For Mobjects that can also load from data files (CSV, TSV, JSON, JSONL, Parquet, etc.), follow DataCut's `Table` standard: annotate the file path with `Widget("file", accept=".csv,.tsv,.json,.jsonl,.txt")`, add `@classmethod def from_csv(cls, path, **kwargs)` (plus `from_csv_async` for browser async compatibility), and decorate the class with `@init_redirect("MyTable.from_csv", label="From a CSV / JSON file", arg_map={"data": "path"})` so Visual Mode automatically exposes a **Construction** switcher (see `DataFrameTable` in ActualDataCut).
+- **Every custom type MUST register its own Visual Inspector UI** via `api.registerParamWidget("<kind>", mountFn)`!
 - Note that DataCut's `Typst(...)` is **already in math mode** (do not wrap expressions in outer `$ ... $`).
+
+### Custom Parameter Types & Visual Inspector Widgets (`api.registerParamWidget`)
+
+Plugins can define domain-specific parameter types (such as `TabularData` for editable spreadsheets, `GraphPreset` for NetworkX graphs, `CountryList` for map highlights, etc.) and register a dedicated Visual Inspector widget for each type:
+
+1. **Declare the type alias in Python** using `datacut.typing.Widget`:
+   ```python
+   from typing import Annotated, Any
+   from datacut.typing import Label, Widget
+
+   TabularData = Annotated[Any, Widget("tabular_data"), Label("Data Table")]
+   ```
+   DataCut's `discover_custom_classes` automatically resolves module-level `Annotated[...]` type aliases when inspecting your Mobject classes.
+2. **Register the widget renderer in JS `setup(api)`**:
+   ```js
+   api.registerParamWidget("tabular_data", (container, { spec, value, commit }) => {
+     // `container` is the DOM element inside the Visual Inspector row
+     // `value` is the current Python source string for this argument
+     // Call `commit(nextPythonSource)` whenever the user edits the value
+     const input = document.createElement("input");
+     input.className = "adc-input";
+     input.value = value || "";
+     input.addEventListener("change", () => commit(input.value));
+     container.append(input);
+   });
+   ```
+
+**Custom types & widgets shipped by Official Plugins:**
+
+| Plugin | Python Type Alias | Widget Kind | Visual Inspector UI |
+| --- | --- | --- | --- |
+| **ActualDataCut** | `TabularData` | `"tabular_data"` | Interactive editable mini-spreadsheet (`+ Row`, `+ Col`, delete rows, editable headers & cells, live Python dict commit) |
+| **ActualDataCut** | `NumericSeries` | `"numeric_series"` | Comma-separated numeric series editor with `Sample` preset |
+| **ActualDataCut** | `StringList` | `"string_list"` | Interactive removable tag/chip list editor |
+| **ActualDataCut** | `PointCloud2D` | `"point_cloud_2d"` | Interactive `(x, y)` 2D coordinate table editor (`+ Point`, `Clusters` preset) |
+| **SymCut** | `SymPyExpr` | `"sympy_expr"` | Symbolic math expression input with quick-insert function presets (`x**2`, `sin(x)`, `cos(x)`, `exp(-x**2)`) |
+| **AlgoCut** | `GraphPreset` | `"nx_graph"` | NetworkX graph preset dropdown (`Petersen`, `K6`, `Binary Tree`, `3×3 Grid`, `C8`) |
+| **AlgoCut** | `IntList` | `"int_list"` | Interactive integer list editor (for paths, arrays, highlight indices) |
+| **GeoCut** | `CountryList` | `"country_list"` | Natural Earth country picker dropdown + removable country chips |
+| **GeoCut** | `GeoRoutes` | `"geo_routes"` | Interactive city-pair flight route editor (`+ Route`, delete) |
 
 ### Building a Custom Sidebar UI Panel (`PluginAPI`)
 
@@ -343,6 +418,7 @@ export default async function setup(api) {
 | Method | Description |
 | --- | --- |
 | `api.registerSidebarPanel({ id, title, icon, description, mount })` | Adds an Activity Bar button and docked sidebar view. `mount(body)` receives the scrollable flex-column container. |
+| `api.registerParamWidget(kind, mountFn)` | Registers a custom Visual Inspector widget for any parameter annotated with `Widget("<kind>")`. Automatically cleaned up when the plugin is disabled. |
 | `api.runPython(code)` | Runs a Python snippet in Pyodide and returns its result. |
 | `api.getPyodide()` | Returns the active Pyodide instance (e.g. for `py.FS.writeFile` to preload binary assets). |
 | `api.insertCode(snippet)` | Inserts Python code at the cursor in the Monaco editor. |

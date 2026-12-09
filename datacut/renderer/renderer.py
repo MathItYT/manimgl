@@ -507,7 +507,7 @@ class Renderer(object):
         sparing = [e for e in active_frame_effects if getattr(e, "spares_overlays", False)]
         overlays: list[Drawing] = []
         if sparing:
-            overlays = [ldr for ldr in ordered_leaders if self.is_overlay(ldr)]
+            overlays = [ldr for ldr in ordered_leaders if self.is_overlay(ldr)] + list(self.fixed_overlays)
             ordered_leaders = [ldr for ldr in ordered_leaders if not self.is_overlay(ldr)]
         batches: list[tuple[list[Drawing], Mobject | None]] = []
         curr_batch: list[Drawing] = []
@@ -864,6 +864,8 @@ class Renderer(object):
         # What can be seen through, over the scene and under what effects the frame has
         if self.peeled:
             self.peeler.render(encoder, self.peeled, accum_view, scene_depth_view)
+        if self.fixed_overlays and not sparing:
+            self.draw_overlays(encoder, self.fixed_overlays, accum_view)
 
         # -------------------------------------------------------------
         # 3. Final-frame post-processing, resolve, and submit to the GPU
@@ -886,44 +888,64 @@ class Renderer(object):
     def split_peeled(self) -> None:
         """
         Takes out of the frame's leaders what is depth peeled, see DepthPeeler.takes, into
-        self.peeled, drawn after the rest of the frame, see draw_peeled
+        self.peeled, drawn after the rest of the frame, see draw_peeled.
+        When anything is depth peeled, fixed-in-frame overlays are also held aside into
+        self.fixed_overlays so they composite ON TOP of the peeled layers.
         """
         peeled = []
+        fixed_overlays = []
         if self.depth_peeling:
             peeled = [
                 ldr for ldr in self.leaders
-                if DepthPeeler.takes(ldr, ldr._vfx_sig[0] is not None, self.samples)
+                if not self.is_overlay(ldr)
+                and DepthPeeler.takes(ldr, ldr._vfx_sig[0] is not None, self.samples)
             ]
             if peeled:
                 taken = set(map(id, peeled))
+                fixed_overlays = [
+                    ldr for ldr in self.leaders
+                    if id(ldr) not in taken and self.is_overlay(ldr)
+                ]
+                taken.update(map(id, fixed_overlays))
                 self.leaders = [ldr for ldr in self.leaders if id(ldr) not in taken]
         # A bundle replays the leaders it was recorded with
-        key = tuple(map(id, peeled))
-        if key != getattr(self, "_peeled_key", ()):
+        key = (tuple(map(id, peeled)), tuple(map(id, fixed_overlays)))
+        if key != getattr(self, "_peeled_key", ((), ())):
             self._peeled_key = key
             self.bundling.invalidate()
         self.peeled = peeled
+        self.fixed_overlays = fixed_overlays
 
     def draw_peeled(self, attachments: dict) -> None:
-        """The frame's depth peeled surfaces, over what `attachments` hold of it"""
-        if not self.peeled:
+        """The frame's depth peeled surfaces, over what `attachments` hold of it, followed by fixed-in-frame overlays."""
+        if not self.peeled and not self.fixed_overlays:
             return
         color = attachments["color_attachments"][0]
         target = color.get("resolve_target") or color["view"]
         depth = attachments["depth_stencil_attachment"]["view"]
         encoder = self.gpu.device.create_command_encoder()
-        if self.peeler.render(encoder, self.peeled, target, depth):
+        peeled_ran = bool(self.peeled) and self.peeler.render(encoder, self.peeled, target, depth)
+        if self.fixed_overlays:
+            tex = getattr(target, "texture", getattr(target, "_texture", None))
+            if tex is not None:
+                self.post_processor.resize(int(tex.size[0]), int(tex.size[1]))
+            self.draw_overlays(encoder, self.fixed_overlays, target)
+        if peeled_ran or self.fixed_overlays:
             self.gpu.queue.submit([encoder.finish()])
-            self.peeler.submitted()
+            if peeled_ran:
+                self.peeler.submitted()
+
+    @staticmethod
+    def _is_fixed_in_frame(mob) -> bool:
+        return (
+            "is_fixed_in_frame" in mob.uniforms.array.dtype.names
+            and bool(mob.uniforms["is_fixed_in_frame"])
+        )
 
     def is_overlay(self, ldr) -> bool:
         """Fixed in the frame and with no effects of its own: drawn over the scene, not in it"""
         mob = ldr.mobject
-        return (
-            "is_fixed_in_frame" in mob.uniforms.array.dtype.names
-            and bool(mob.uniforms["is_fixed_in_frame"])
-            and self.get_vfx_group(mob) is None
-        )
+        return self._is_fixed_in_frame(mob) and self.get_vfx_group(mob) is None
 
     def overlay_target(self, like_view: Any) -> Any:
         """A texture the size of the frame for effects to go on from, once overlays are drawn"""
@@ -1290,18 +1312,20 @@ class Renderer(object):
                 self.drawings[mob] = drawing
                 drawn.append(drawing)
 
-        # Draw order: by z_index, and among what is tested for depth, what is opaque first, which
-        # writes depth, then what can be seen through, which does not, so that it tints what is
-        # behind it. Nothing is ordered by distance: a see-through surface tested for depth is
+        # Draw order: non-fixed scene objects first, then fixed-in-frame overlays on top;
+        # within each group by z_index, and among what is tested for depth, what is opaque first,
+        # which writes depth, then what can be seen through, which does not, so that it tints what
+        # is behind it. Nothing is ordered by distance: a see-through surface tested for depth is
         # depth peeled, see renderer.depth_peeling, which needs no order, and what is drawn
         # here keeps the order it was added in.
         if len(drawn) > 1:
-            drawn.sort(key=lambda d: d.mobject.z_index)
+            drawn.sort(key=lambda d: (1 if self._is_fixed_in_frame(d.mobject) else 0, d.mobject.z_index))
             if any(d.mobject.depth_test for d in drawn):
                 def depth_sort_key(d: Drawing):
                     mob = d.mobject
+                    is_fixed = 1 if self._is_fixed_in_frame(mob) else 0
                     is_transparent = 0 if getattr(mob, "is_opaque", lambda: True)() else 1
-                    return (mob.z_index, is_transparent)
+                    return (is_fixed, mob.z_index, is_transparent)
 
                 depth_indices = [i for i, d in enumerate(drawn) if d.mobject.depth_test]
                 depth_drawings = [drawn[i] for i in depth_indices]

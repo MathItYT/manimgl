@@ -107,6 +107,9 @@ export function createPluginManager(deps) {
     officialPlugins = [],
   } = deps;
 
+  // Global registry of plugin-defined custom Visual Inspector parameter widgets (Widget("<kind>"))
+  const paramWidgets = (window.__datacutParamWidgets = window.__datacutParamWidgets || new Map());
+
   // Registered plugin definitions by id
   const registry = new Map();
   // Active runtime state by id: { panels: [{panelId, buttonId, panelEl, btnEl}], inspectorWidgets: [], cleanups: [] }
@@ -243,6 +246,11 @@ importlib.invalidate_caches()
       setStatus,
       showToast,
       openSidebarPanel: (panelId) => onToggleSidebar?.(panelId),
+      registerParamWidget(kind, mountFn) {
+        if (!kind || typeof mountFn !== "function") return;
+        paramWidgets.set(String(kind), mountFn);
+        state.paramWidgetKinds.push(String(kind));
+      },
       registerSidebarPanel({ id, title, icon, description = "", mount, onOpen }) {
         const panelId = `plugin-panel-${pluginId}-${id}`;
         const buttonId = `plugin-toggle-${pluginId}-${id}`;
@@ -318,7 +326,7 @@ importlib.invalidate_caches()
       render();
       await writePluginPythonModule(def);
 
-      const state = { panels: [], inspectorWidgets: [], cleanups: [] };
+      const state = { panels: [], inspectorWidgets: [], paramWidgetKinds: [], cleanups: [] };
       const api = createScopedApi(pluginId, state);
       if (typeof def.setup === "function") {
         await def.setup(api);
@@ -349,7 +357,10 @@ importlib.invalidate_caches()
     const def = registry.get(pluginId);
     const state = activeState.get(pluginId);
     if (state) {
-      for (const fn of state.cleanups) {
+      for (const kind of state.paramWidgetKinds || []) {
+      paramWidgets.delete(kind);
+    }
+    for (const fn of state.cleanups) {
         try { fn(); } catch (_) {}
       }
       for (const p of state.panels) {
@@ -370,6 +381,8 @@ importlib.invalidate_caches()
   function getPluginCatalog() {
     const mobjects = [];
     const animations = [];
+    const vfx = [];
+    const updaters = [];
     const inspectorWidgets = [];
     for (const [id, state] of activeState.entries()) {
       const def = registry.get(id);
@@ -392,9 +405,25 @@ importlib.invalidate_caches()
           is_custom: true,
         });
       }
+      for (const v of def.vfx || []) {
+        vfx.push({
+          ...v,
+          plugin_id: id,
+          plugin_name: def.name,
+          import_from: v.import_from || def.pythonModule?.name || null,
+          is_custom: true,
+        });
+      }
+      for (const u of def.updaters || []) {
+        updaters.push({
+          ...u,
+          plugin_id: id,
+          plugin_name: def.name,
+        });
+      }
       inspectorWidgets.push(...state.inspectorWidgets);
     }
-    return { mobjects, animations, inspectorWidgets };
+    return { mobjects, animations, vfx, updaters, inspectorWidgets };
   }
 
   function emitCatalog() {
@@ -502,6 +531,8 @@ importlib.invalidate_caches()
       uiCode: raw.uiCode || raw.ui_code || null,
       mobjects: Array.isArray(raw.mobjects) ? raw.mobjects : [],
       animations: Array.isArray(raw.animations) ? raw.animations : [],
+      vfx: Array.isArray(raw.vfx) ? raw.vfx : [],
+      updaters: Array.isArray(raw.updaters) ? raw.updaters : [],
       exampleScene: raw.exampleScene || raw.example_scene || null,
       setup: raw.uiCode || raw.ui_code ? (api) => runCustomUiCode(def, api) : undefined,
     };
@@ -764,6 +795,17 @@ importlib.invalidate_caches()
 
   render();
 
+  function getPluginPythonSources() {
+    const out = {};
+    for (const id of activeState.keys()) {
+      const def = registry.get(id);
+      if (def?.pythonModule?.name && typeof def.pythonModule.code === "string") {
+        out[`${def.pythonModule.name}.py`] = def.pythonModule.code;
+      }
+    }
+    return out;
+  }
+
   return {
     panelId: "plugins-panel",
     buttonId: "plugins-toggle",
@@ -771,6 +813,7 @@ importlib.invalidate_caches()
     disable,
     restoreEnabled,
     getPluginCatalog,
+    getPluginPythonSources,
     registerCustomManifest,
     isEnabled: (id) => activeState.has(id),
     listPlugins: () => [...registry.values()],

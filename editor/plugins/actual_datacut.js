@@ -29,9 +29,30 @@ const STYLE = `
 const ACTUAL_DATACUT_PY = `"""ActualDataCut — Official Data Science & Machine Learning Mobjects for DataCut."""
 from __future__ import annotations
 
+__editor_category__ = "ActualDataCut"
+__all__ = [
+    "DataFrameTable",
+    "RegressionPlot",
+    "ClusterScatterPlot",
+    "DistributionPlot",
+    "ConfusionMatrixPlot",
+    "ROCCurvePlot",
+    "CorrelationHeatmap",
+]
+
+import inspect
 import math
+import os
+from typing import Annotated, Any
 import numpy as np
 import pandas as pd
+from datacut.typing import Example, Label, ManimColor, Range, Widget, editor_method, init_redirect
+
+TabularData = Annotated[Any, Widget("tabular_data"), Label("Data Table")]
+DataFile = Annotated[str, Widget("file", accept=".csv,.tsv,.json,.jsonl,.parquet,.txt"), Label("Data File"), Example('"data.csv"')]
+NumericSeries = Annotated[Any, Widget("numeric_series"), Label("Values")]
+StringList = Annotated[Any, Widget("string_list"), Label("Labels")]
+PointCloud2D = Annotated[Any, Widget("point_cloud_2d"), Label("2D Points")]
 from datacut import (
     Axes,
     BLUE,
@@ -65,13 +86,18 @@ PALETTE = ["#5EEAD4", "#F472B6", "#FBBF24", "#60A5FA", "#A78BFA", "#34D399", "#F
 def _to_df(data):
     if isinstance(data, pd.DataFrame):
         return data
-    if isinstance(data, str):
-        low = data.lower()
+    if isinstance(data, (str, os.PathLike)):
+        path = os.fspath(data)
+        low = path.lower()
+        if low.endswith(".jsonl") or low.endswith(".ndjson"):
+            return pd.read_json(path, lines=True)
         if low.endswith(".json"):
-            return pd.read_json(data)
+            return pd.read_json(path)
         if low.endswith(".tsv"):
-            return pd.read_csv(data, sep="\\t")
-        return pd.read_csv(data)
+            return pd.read_csv(path, sep="\\t")
+        if low.endswith(".parquet"):
+            return pd.read_parquet(path)
+        return pd.read_csv(path)
     return pd.DataFrame(data)
 
 
@@ -86,111 +112,141 @@ def _fmt_val(v):
     return s if len(s) <= 14 else s[:12] + "…"
 
 
-class _DataFrameTableGroup(VGroup):
-    def highlight_column(self, col_name: str, color: str = "#FBBF24"):
+@init_redirect("DataFrameTable.from_csv", label="From a CSV / JSON file", arg_map={"data": "path"})
+class DataFrameTable(VGroup):
+    """Styled Pandas DataFrame table with column dtype badges and highlight helpers."""
+
+    def __init__(
+        self,
+        data: TabularData = None,
+        max_rows: Annotated[int, Range(2, 12, 1), Label("Max Rows")] = 6,
+        max_cols: Annotated[int, Range(2, 8, 1), Label("Max Cols")] = 6,
+        title: Annotated[str, Label("Title")] = "Dataset",
+        cell_width: Annotated[float, Range(0.8, 2.6, 0.05), Label("Cell Width")] = 1.65,
+        cell_height: Annotated[float, Range(0.28, 0.8, 0.02), Label("Cell Height")] = 0.46,
+        font_size: Annotated[float, Range(12, 32, 1), Label("Font Size")] = 18,
+        header_color: ManimColor = "#1E293B",
+        stripe_color: ManimColor = "#0F172A",
+        border_color: ManimColor = "#334155",
+        **kwargs,
+    ):
+        super().__init__(**kwargs)
+        mob = self
+        if data is None:
+            df = pd.DataFrame({
+                "Feature": ["Alpha", "Beta", "Gamma", "Delta"],
+                "Score": [92.4, 87.1, 95.8, 79.3],
+                "Delta": [+4.2, -1.5, +6.1, +0.8],
+            })
+        else:
+            df = _to_df(data)
+        mob.df = df
+        cols = list(df.columns)[:max_cols]
+        rows = df.iloc[:max_rows]
+        n_cols = max(1, len(cols))
+        n_rows = len(rows)
+        total_w = n_cols * cell_width
+        total_h = (n_rows + 1) * cell_height
+
+        mob.header_cells = VGroup()
+        mob.row_groups = VGroup()
+        mob.col_cells = {str(c): VGroup() for c in cols}
+
+        bg = RoundedRectangle(
+            width=total_w + 0.08,
+            height=total_h + 0.08,
+            corner_radius=0.1,
+            fill_color="#0B1120",
+            fill_opacity=0.95,
+            stroke_color=border_color,
+            stroke_width=1.5,
+        )
+        mob.add(bg)
+
+        y_top = total_h / 2 - cell_height / 2
+        x_left = -total_w / 2 + cell_width / 2
+
+        for j, col in enumerate(cols):
+            cx = x_left + j * cell_width
+            cell_bg = Rectangle(
+                width=cell_width,
+                height=cell_height,
+                fill_color=header_color,
+                fill_opacity=1.0,
+                stroke_color=border_color,
+                stroke_width=1.0,
+            ).move_to([cx, y_top, 0])
+            lbl = Text(str(col)[:13], font_size=font_size, color="#5EEAD4", weight="BOLD")
+            lbl.move_to([cx, y_top + 0.05, 0])
+            dtype_lbl = Text(str(df[col].dtype)[:10], font_size=max(10, font_size * 0.58), color="#94A3B8")
+            dtype_lbl.move_to([cx, y_top - 0.13, 0])
+            grp = VGroup(cell_bg, lbl, dtype_lbl)
+            mob.header_cells.add(grp)
+            mob.col_cells[str(col)].add(grp)
+        mob.add(mob.header_cells)
+
+        for i in range(n_rows):
+            cy = y_top - (i + 1) * cell_height
+            row_grp = VGroup()
+            fill_c = stripe_color if i % 2 == 1 else "#0B1120"
+            for j, col in enumerate(cols):
+                cx = x_left + j * cell_width
+                val = rows.iloc[i][col]
+                cell_bg = Rectangle(
+                    width=cell_width,
+                    height=cell_height,
+                    fill_color=fill_c,
+                    fill_opacity=0.95,
+                    stroke_color=border_color,
+                    stroke_width=0.8,
+                ).move_to([cx, cy, 0])
+                txt_color = "#A5F3FC" if isinstance(val, (int, float, np.number)) else "#E2E8F0"
+                txt = Text(_fmt_val(val), font_size=font_size * 0.92, color=txt_color)
+                txt.move_to([cx, cy, 0])
+                cell_g = VGroup(cell_bg, txt)
+                row_grp.add(cell_g)
+                mob.col_cells[str(col)].add(cell_g)
+            mob.row_groups.add(row_grp)
+        mob.add(mob.row_groups)
+
+        if title:
+            t_mob = Text(f"{title} ({len(df)} × {len(df.columns)})", font_size=font_size * 1.1, color=WHITE, weight="BOLD")
+            t_mob.next_to(bg, UP, buff=0.18)
+            mob.add(t_mob)
+
+    @classmethod
+    def from_csv(
+        cls,
+        path: DataFile,
+        **kwargs,
+    ):
+        """Load a CSV, TSV, JSON, JSONL, or Parquet file into a DataFrameTable."""
+        return cls(path, **kwargs)
+
+    from_file = from_csv
+
+    @classmethod
+    async def from_csv_async(cls, path, **kwargs):
+        create_fn = getattr(cls, "create", cls)
+        mob = create_fn(path, **kwargs)
+        return await mob if inspect.isawaitable(mob) else mob
+
+    from_file_async = from_csv_async
+
+    @editor_method(category="Highlight", label="Highlight Column")
+    def highlight_column(self, col_name: str, color: ManimColor = "#FBBF24"):
         grp = self.col_cells.get(str(col_name))
         if grp is not None:
             for cell in grp:
                 cell[0].set_stroke(color, width=2.4)
         return self
 
-    def highlight_row(self, index: int, color: str = "#5EEAD4"):
+    @editor_method(category="Highlight", label="Highlight Row")
+    def highlight_row(self, index: Annotated[int, Range(0, 10, 1)] = 0, color: ManimColor = "#5EEAD4"):
         if 0 <= index < len(self.row_groups):
             for cell in self.row_groups[index]:
                 cell[0].set_stroke(color, width=2.4)
         return self
-
-
-def DataFrameTable(
-    data,
-    max_rows: int = 6,
-    max_cols: int = 6,
-    title: str | None = None,
-    cell_width: float = 1.65,
-    cell_height: float = 0.46,
-    font_size: float = 18,
-    header_color: str = "#1E293B",
-    stripe_color: str = "#0F172A",
-    border_color: str = "#334155",
-    **kwargs,
-):
-    """Styled Pandas DataFrame table with column dtype badges and highlight helpers."""
-    mob = _DataFrameTableGroup(**kwargs)
-    df = _to_df(data)
-    mob.df = df
-    cols = list(df.columns)[:max_cols]
-    rows = df.iloc[:max_rows]
-    n_cols = max(1, len(cols))
-    n_rows = len(rows)
-    total_w = n_cols * cell_width
-    total_h = (n_rows + 1) * cell_height
-
-    mob.header_cells = VGroup()
-    mob.row_groups = VGroup()
-    mob.col_cells = {str(c): VGroup() for c in cols}
-
-    bg = RoundedRectangle(
-        width=total_w + 0.08,
-        height=total_h + 0.08,
-        corner_radius=0.1,
-        fill_color="#0B1120",
-        fill_opacity=0.95,
-        stroke_color=border_color,
-        stroke_width=1.5,
-    )
-    mob.add(bg)
-
-    y_top = total_h / 2 - cell_height / 2
-    x_left = -total_w / 2 + cell_width / 2
-
-    for j, col in enumerate(cols):
-        cx = x_left + j * cell_width
-        cell_bg = Rectangle(
-            width=cell_width,
-            height=cell_height,
-            fill_color=header_color,
-            fill_opacity=1.0,
-            stroke_color=border_color,
-            stroke_width=1.0,
-        ).move_to([cx, y_top, 0])
-        lbl = Text(str(col)[:13], font_size=font_size, color="#5EEAD4", weight="BOLD")
-        lbl.move_to([cx, y_top + 0.05, 0])
-        dtype_lbl = Text(str(df[col].dtype)[:10], font_size=max(10, font_size * 0.58), color="#94A3B8")
-        dtype_lbl.move_to([cx, y_top - 0.13, 0])
-        grp = VGroup(cell_bg, lbl, dtype_lbl)
-        mob.header_cells.add(grp)
-        mob.col_cells[str(col)].add(grp)
-    mob.add(mob.header_cells)
-
-    for i in range(n_rows):
-        cy = y_top - (i + 1) * cell_height
-        row_grp = VGroup()
-        fill_c = stripe_color if i % 2 == 1 else "#0B1120"
-        for j, col in enumerate(cols):
-            cx = x_left + j * cell_width
-            val = rows.iloc[i][col]
-            cell_bg = Rectangle(
-                width=cell_width,
-                height=cell_height,
-                fill_color=fill_c,
-                fill_opacity=0.95,
-                stroke_color=border_color,
-                stroke_width=0.8,
-            ).move_to([cx, cy, 0])
-            txt_color = "#A5F3FC" if isinstance(val, (int, float, np.number)) else "#E2E8F0"
-            txt = Text(_fmt_val(val), font_size=font_size * 0.92, color=txt_color)
-            txt.move_to([cx, cy, 0])
-            cell_g = VGroup(cell_bg, txt)
-            row_grp.add(cell_g)
-            mob.col_cells[str(col)].add(cell_g)
-        mob.row_groups.add(row_grp)
-    mob.add(mob.row_groups)
-
-    if title:
-        t_mob = Text(f"{title} ({len(df)} × {len(df.columns)})", font_size=font_size * 1.1, color=WHITE, weight="BOLD")
-        t_mob.next_to(bg, UP, buff=0.18)
-        mob.add(t_mob)
-    return mob
 
 
 def _nice_ticks(vmin: float, vmax: float, target: int = 5):
@@ -305,406 +361,465 @@ def _make_plot_frame(xmin: float, xmax: float, ymin: float, ymax: float, width: 
     return frame
 
 
-def RegressionPlot(
-    data=None,
-    x: str | None = None,
-    y: str | None = None,
-    degree: int = 1,
-    show_residuals: bool = True,
-    width: float = 7.4,
-    height: float = 4.2,
-    point_color: str = "#5EEAD4",
-    line_color: str = "#F472B6",
-    use_typst: bool = False,
-    **kwargs,
-):
+@init_redirect("RegressionPlot.from_csv", label="From a CSV / JSON file", arg_map={"data": "path"})
+class RegressionPlot(VGroup):
     """Regression scatter plot with fitted curve, residuals, numeric ticks, R², and optional Typst labels."""
-    mob = VGroup(**kwargs)
-    if data is None:
-        rng = np.random.default_rng(42)
-        xv = np.linspace(0, 10, 28)
-        yv = 1.6 * xv + 2.0 + rng.normal(0, 2.2, size=len(xv))
-        x_name, y_name = "x", "y"
-    else:
-        df = _to_df(data)
-        num_cols = list(df.select_dtypes(include=[np.number]).columns)
-        x_name = x or (num_cols[0] if num_cols else df.columns[0])
-        y_name = y or (num_cols[1] if len(num_cols) > 1 else x_name)
-        sub = df[[x_name, y_name]].dropna()
-        xv = sub[x_name].to_numpy(dtype=float)
-        yv = sub[y_name].to_numpy(dtype=float)
 
-    deg = max(1, int(degree))
-    coeffs = np.polyfit(xv, yv, deg)
-    poly_fn = np.poly1d(coeffs)
-    y_pred = poly_fn(xv)
-    ss_res = float(np.sum((yv - y_pred) ** 2))
-    ss_tot = float(np.sum((yv - np.mean(yv)) ** 2))
-    r2 = 1.0 - ss_res / ss_tot if ss_tot > 1e-12 else 1.0
-    mob.r2 = r2
-    mob.coeffs = coeffs
+    def __init__(
+        self,
+        data: TabularData = None,
+        x: Annotated[str | None, Label("X Column")] = None,
+        y: Annotated[str | None, Label("Y Column")] = None,
+        degree: Annotated[int, Range(1, 5, 1), Label("Polynomial Degree")] = 1,
+        show_residuals: Annotated[bool, Label("Show Residuals")] = True,
+        width: Annotated[float, Range(3.5, 10.0, 0.2), Label("Width")] = 7.4,
+        height: Annotated[float, Range(2.5, 6.5, 0.2), Label("Height")] = 4.2,
+        point_color: ManimColor = "#5EEAD4",
+        line_color: ManimColor = "#F472B6",
+        use_typst: Annotated[bool, Label("Typst Labels")] = False,
+        **kwargs,
+    ):
+        super().__init__(**kwargs)
+        mob = self
+        if data is None:
+            rng = np.random.default_rng(42)
+            xv = np.linspace(0, 10, 28)
+            yv = 1.6 * xv + 2.0 + rng.normal(0, 2.2, size=len(xv))
+            x_name, y_name = "x", "y"
+        else:
+            df = _to_df(data)
+            num_cols = list(df.select_dtypes(include=[np.number]).columns)
+            x_name = x or (num_cols[0] if num_cols else df.columns[0])
+            y_name = y or (num_cols[1] if len(num_cols) > 1 else x_name)
+            sub = df[[x_name, y_name]].dropna()
+            xv = sub[x_name].to_numpy(dtype=float)
+            yv = sub[y_name].to_numpy(dtype=float)
 
-    xmin, xmax = float(np.min(xv)), float(np.max(xv))
-    ymin, ymax = float(np.min(yv)), float(np.max(yv))
-    xpad = max(0.3, (xmax - xmin) * 0.08)
-    ypad = max(0.3, (ymax - ymin) * 0.1)
+        deg = max(1, int(degree))
+        coeffs = np.polyfit(xv, yv, deg)
+        poly_fn = np.poly1d(coeffs)
+        y_pred = poly_fn(xv)
+        ss_res = float(np.sum((yv - y_pred) ** 2))
+        ss_tot = float(np.sum((yv - np.mean(yv)) ** 2))
+        r2 = 1.0 - ss_res / ss_tot if ss_tot > 1e-12 else 1.0
+        mob.r2 = r2
+        mob.coeffs = coeffs
 
-    axes = _make_plot_frame(xmin - xpad, xmax + xpad, ymin - ypad, ymax + ypad, width=width, height=height, x_label=x_name, y_label=y_name, use_typst=use_typst)
-    mob.axes = axes
-    mob.add(axes)
+        xmin, xmax = float(np.min(xv)), float(np.max(xv))
+        ymin, ymax = float(np.min(yv)), float(np.max(yv))
+        xpad = max(0.3, (xmax - xmin) * 0.08)
+        ypad = max(0.3, (ymax - ymin) * 0.1)
 
-    if show_residuals:
-        res_grp = VGroup()
-        for xi, yi, yp in zip(xv, yv, y_pred):
-            res_grp.add(
-                Line(
-                    axes.c2p(xi, yi),
-                    axes.c2p(xi, yp),
-                    stroke_color="#FBBF24",
-                    stroke_width=1.6,
-                    stroke_opacity=0.72,
+        axes = _make_plot_frame(xmin - xpad, xmax + xpad, ymin - ypad, ymax + ypad, width=width, height=height, x_label=x_name, y_label=y_name, use_typst=use_typst)
+        mob.axes = axes
+        mob.add(axes)
+
+        if show_residuals:
+            res_grp = VGroup()
+            for xi, yi, yp in zip(xv, yv, y_pred):
+                res_grp.add(
+                    Line(
+                        axes.c2p(xi, yi),
+                        axes.c2p(xi, yp),
+                        stroke_color="#FBBF24",
+                        stroke_width=1.6,
+                        stroke_opacity=0.72,
+                    )
                 )
-            )
-        mob.residuals = res_grp
-        mob.add(res_grp)
+            mob.residuals = res_grp
+            mob.add(res_grp)
 
-    dots = VGroup(*[
-        Dot(axes.c2p(xi, yi), radius=0.07, fill_color=point_color)
-        for xi, yi in zip(xv, yv)
-    ])
-    mob.dots = dots
-    mob.add(dots)
+        dots = VGroup(*[
+            Dot(axes.c2p(xi, yi), radius=0.07, fill_color=point_color)
+            for xi, yi in zip(xv, yv)
+        ])
+        mob.dots = dots
+        mob.add(dots)
 
-    xs_grid = np.linspace(xmin, xmax, 40)
-    ys_grid = poly_fn(xs_grid)
-    curve = VMobject(stroke_color=line_color, stroke_width=3.6)
-    curve.set_points_as_corners([axes.c2p(float(gx), float(gy)) for gx, gy in zip(xs_grid, ys_grid)])
-    mob.curve = curve
-    mob.add(curve)
-
-    badge = _make_label(
-        f"{y_name} vs {x_name}  ·  R² = {r2:.3f}",
-        f'{_typst_var(y_name)} " vs " {_typst_var(x_name)} quad dot.c quad R^2 = {r2:.3f}',
-        use_typst=use_typst,
-        font_size=22,
-        color=WHITE,
-        weight="BOLD",
-    )
-    badge.next_to(axes, UP, buff=0.16)
-    mob.add(badge)
-    return mob
-
-
-def ClusterScatterPlot(
-    X=None,
-    n_clusters: int = 3,
-    width: float = 7.2,
-    height: float = 4.2,
-    use_typst: bool = False,
-    **kwargs,
-):
-    """Fast vectorized K-Means clustering scatter plot with crisp axes, glowing centroids, and optional Typst labels."""
-    mob = VGroup(**kwargs)
-    k = max(2, int(n_clusters))
-    rng = np.random.default_rng(7)
-    if X is None:
-        centers = np.array([[-2.2, -1.2], [2.0, 1.8], [-1.5, 2.3], [2.4, -1.6]])[:k]
-        X = np.vstack([c + rng.normal(0, 0.72, size=(18, 2)) for c in centers])
-    else:
-        X = np.asarray(X, dtype=float)
-
-    init_idx = rng.choice(len(X), size=min(k, len(X)), replace=False)
-    centroids = X[init_idx].copy()
-    labels = np.zeros(len(X), dtype=int)
-    for _ in range(15):
-        dists = np.linalg.norm(X[:, None, :] - centroids[None, :, :], axis=2)
-        new_labels = np.argmin(dists, axis=1)
-        if np.array_equal(new_labels, labels):
-            break
-        labels = new_labels
-        for ci in range(len(centroids)):
-            pts_c = X[labels == ci]
-            if len(pts_c) > 0:
-                centroids[ci] = pts_c.mean(axis=0)
-    mob.labels_ = labels
-    mob.centroids_ = centroids
-
-    xmin, xmax = float(X[:, 0].min()) - 0.6, float(X[:, 0].max()) + 0.6
-    ymin, ymax = float(X[:, 1].min()) - 0.6, float(X[:, 1].max()) + 0.6
-    axes = _make_plot_frame(xmin, xmax, ymin, ymax, width=width, height=height, x_label="Feature 1", y_label="Feature 2", use_typst=use_typst)
-    mob.axes = axes
-    mob.add(axes)
-
-    pts = VGroup()
-    for pt, lbl in zip(X, labels):
-        col = PALETTE[int(lbl) % len(PALETTE)]
-        pts.add(Dot(axes.c2p(float(pt[0]), float(pt[1])), radius=0.072, fill_color=col))
-    mob.points_group = pts
-    mob.add(pts)
-
-    cents = VGroup()
-    for idx, c in enumerate(centroids):
-        p = axes.c2p(float(c[0]), float(c[1]))
-        col = PALETTE[idx % len(PALETTE)]
-        ring = Dot(p, radius=0.16, fill_color=col, fill_opacity=0.28)
-        core = Dot(p, radius=0.085, fill_color="#FFFFFF")
-        cross1 = Line(p + np.array([-0.08, -0.08, 0]), p + np.array([0.08, 0.08, 0]), stroke_color=col, stroke_width=2.2)
-        cross2 = Line(p + np.array([-0.08, 0.08, 0]), p + np.array([0.08, -0.08, 0]), stroke_color=col, stroke_width=2.2)
-        cents.add(VGroup(ring, core, cross1, cross2))
-    mob.centroids_group = cents
-    mob.add(cents)
-
-    title = _make_label(
-        f"K-Means Clustering (k={k})",
-        f'bold("K-Means Clustering") quad (k = {k})',
-        use_typst=use_typst,
-        font_size=22,
-        color=WHITE,
-        weight="BOLD",
-    )
-    title.next_to(axes, UP, buff=0.16)
-    mob.add(title)
-    return mob
-
-
-def DistributionPlot(
-    values=None,
-    bins: int = 14,
-    show_kde: bool = True,
-    title: str = "Distribution",
-    width: float = 7.2,
-    height: float = 4.0,
-    bar_color: str = "#5EEAD4",
-    kde_color: str = "#F472B6",
-    use_typst: bool = False,
-    **kwargs,
-):
-    """Histogram + scipy.stats gaussian_kde smooth curve + mean line + optional Typst labels."""
-    from scipy.stats import gaussian_kde
-    mob = VGroup(**kwargs)
-    if values is None:
-        rng = np.random.default_rng(12)
-        arr = np.concatenate([rng.normal(-1.2, 0.7, 120), rng.normal(1.5, 0.9, 100)])
-    else:
-        arr = np.asarray(values, dtype=float)
-        arr = arr[~np.isnan(arr)]
-
-    counts, edges = np.histogram(arr, bins=max(4, int(bins)), density=True)
-    xmin, xmax = float(edges[0]), float(edges[-1])
-    ymax = max(0.05, float(np.max(counts)) * 1.2)
-
-    axes = _make_plot_frame(xmin, xmax, 0.0, ymax, width=width, height=height, x_label="Value", y_label="Density", use_typst=use_typst)
-    mob.axes = axes
-    mob.add(axes)
-
-    bars = VGroup()
-    for c, e0, e1 in zip(counts, edges[:-1], edges[1:]):
-        p0 = axes.c2p(float(e0), 0.0)
-        p1 = axes.c2p(float(e1), float(c))
-        bw = max(0.02, abs(p1[0] - p0[0]) * 0.9)
-        bh = max(0.01, abs(p1[1] - p0[1]))
-        rect = Rectangle(
-            width=bw,
-            height=bh,
-            fill_color=bar_color,
-            fill_opacity=0.45,
-            stroke_color=bar_color,
-            stroke_width=1.2,
-        )
-        rect.move_to([(p0[0] + p1[0]) / 2, p0[1] + bh / 2, 0])
-        bars.add(rect)
-    mob.bars = bars
-    mob.add(bars)
-
-    if show_kde and len(arr) > 3 and np.std(arr) > 1e-8:
-        kde = gaussian_kde(arr)
-        xs = np.linspace(xmin, xmax, 60)
-        ys = kde(xs)
-        curve = VMobject(stroke_color=kde_color, stroke_width=3.2)
-        curve.set_points_as_corners([axes.c2p(float(gx), float(min(gy, axes.y_bounds[1]))) for gx, gy in zip(xs, ys)])
-        mob.kde_curve = curve
+        xs_grid = np.linspace(xmin, xmax, 40)
+        ys_grid = poly_fn(xs_grid)
+        curve = VMobject(stroke_color=line_color, stroke_width=3.6)
+        curve.set_points_as_corners([axes.c2p(float(gx), float(gy)) for gx, gy in zip(xs_grid, ys_grid)])
+        mob.curve = curve
         mob.add(curve)
 
-    mean_v = float(np.mean(arr))
-    std_v = float(np.std(arr))
-    mean_line = Line(axes.c2p(mean_v, 0), axes.c2p(mean_v, axes.y_bounds[1] * 0.96), stroke_color="#FBBF24", stroke_width=2.2)
-    mob.add(mean_line)
-
-    hdr = _make_label(
-        f"{title}  (mean={mean_v:.2f}, std={std_v:.2f})",
-        f'bold("{title}") quad (mu = {mean_v:.2f}, space sigma = {std_v:.2f})',
-        use_typst=use_typst,
-        font_size=21,
-        color=WHITE,
-        weight="BOLD",
-    )
-    hdr.next_to(axes, UP, buff=0.16)
-    mob.add(hdr)
-    return mob
-
-
-def ConfusionMatrixPlot(y_true=None, y_pred=None, labels=None, cell_size: float = 0.95, **kwargs):
-    """Annotated confusion matrix with accuracy readout."""
-    from sklearn.metrics import confusion_matrix, accuracy_score
-    mob = VGroup(**kwargs)
-    if y_true is None or y_pred is None:
-        y_true = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2]
-        y_pred = [0, 0, 0, 1, 1, 1, 1, 2, 0, 2, 2, 2]
-        labels = labels or ["Cat", "Dog", "Fox"]
-
-    cm = confusion_matrix(y_true, y_pred)
-    acc = float(accuracy_score(y_true, y_pred))
-    n = cm.shape[0]
-    labels = labels or [f"C{i}" for i in range(n)]
-    vmax = max(1, int(cm.max()))
-
-    grid = VGroup()
-    for i in range(n):
-        for j in range(n):
-            val = int(cm[i, j])
-            alpha = 0.15 + 0.78 * (val / vmax)
-            col = "#14B8A6" if i == j else "#F43F5E"
-            sq = Rectangle(
-                width=cell_size,
-                height=cell_size,
-                fill_color=col,
-                fill_opacity=alpha,
-                stroke_color="#334155",
-                stroke_width=1.4,
-            ).move_to([(j - (n - 1) / 2) * cell_size, ((n - 1) / 2 - i) * cell_size, 0])
-            txt = Text(str(val), font_size=24, color=WHITE, weight="BOLD").move_to(sq)
-            grid.add(VGroup(sq, txt))
-    mob.add(grid)
-
-    for idx, lbl in enumerate(labels[:n]):
-        t_col = Text(str(lbl)[:8], font_size=16, color="#94A3B8")
-        t_col.move_to([(idx - (n - 1) / 2) * cell_size, -(n / 2) * cell_size - 0.25, 0])
-        t_row = Text(str(lbl)[:8], font_size=16, color="#94A3B8")
-        t_row.move_to([-(n / 2) * cell_size - 0.45, ((n - 1) / 2 - idx) * cell_size, 0])
-        mob.add(t_col, t_row)
-
-    hdr = Text(f"Confusion Matrix  |  Acc = {acc * 100:.1f}%", font_size=22, color=WHITE, weight="BOLD")
-    hdr.next_to(grid, UP, buff=0.25)
-    mob.add(hdr)
-    return mob
-
-
-def ROCCurvePlot(y_true=None, y_score=None, width: float = 4.6, height: float = 4.0, **kwargs):
-    """scikit-learn ROC Curve with AUC area fill and diagonal baseline."""
-    from sklearn.metrics import roc_curve, roc_auc_score
-    mob = VGroup(**kwargs)
-    if y_true is None or y_score is None:
-        rng = np.random.default_rng(5)
-        y_true = np.array([0] * 30 + [1] * 30)
-        y_score = np.concatenate([rng.normal(0.3, 0.25, 30), rng.normal(0.75, 0.22, 30)])
-
-    fpr, tpr, _ = roc_curve(y_true, y_score)
-    auc = float(roc_auc_score(y_true, y_score))
-    mob.auc = auc
-
-    axes = Axes(
-        x_range=(0, 1, 0.25),
-        y_range=(0, 1, 0.25),
-        width=width,
-        height=height,
-        axis_config={"stroke_color": "#7C86B0", "stroke_width": 2},
-    )
-    mob.axes = axes
-    mob.add(axes)
-
-    diag = Line(axes.c2p(0, 0), axes.c2p(1, 1), stroke_color="#64748B", stroke_width=1.6)
-    mob.add(diag)
-
-    pts = [axes.c2p(float(x), float(y)) for x, y in zip(fpr, tpr)]
-    poly_pts = [axes.c2p(0, 0), *pts, axes.c2p(1, 0)]
-    area = Polygon(*poly_pts, fill_color="#5EEAD4", fill_opacity=0.22, stroke_width=0)
-    curve = VMobject(stroke_color="#5EEAD4", stroke_width=3.5)
-    curve.set_points_as_corners(pts)
-    mob.add(area, curve)
-
-    hdr = Text(f"ROC Curve  |  AUC = {auc:.3f}", font_size=22, color=WHITE, weight="BOLD")
-    hdr.next_to(axes, UP, buff=0.2)
-    mob.add(hdr)
-    return mob
-
-
-def CorrelationHeatmap(data=None, cell_size: float = 0.85, **kwargs):
-    """Diverging correlation heatmap computed directly from a Pandas DataFrame."""
-    mob = VGroup(**kwargs)
-    if data is None:
-        rng = np.random.default_rng(3)
-        x1 = rng.normal(0, 1, 50)
-        df = pd.DataFrame({
-            "Sales": x1 * 10 + 50,
-            "Ads": x1 * 3 + rng.normal(0, 1.2, 50),
-            "Churn": -x1 * 2 + rng.normal(0, 1.5, 50),
-            "NPS": x1 * 4 + rng.normal(0, 2.0, 50),
-        })
-    else:
-        df = _to_df(data)
-
-    corr = df.corr(numeric_only=True)
-    cols = list(corr.columns)[:6]
-    n = max(1, len(cols))
-    grid = VGroup()
-    for i in range(n):
-        for j in range(n):
-            v = float(corr.iloc[i, j])
-            col = "#14B8A6" if v >= 0 else "#F43F5E"
-            sq = Rectangle(
-                width=cell_size,
-                height=cell_size,
-                fill_color=col,
-                fill_opacity=0.12 + 0.78 * min(1.0, abs(v)),
-                stroke_color="#334155",
-                stroke_width=1.2,
-            ).move_to([(j - (n - 1) / 2) * cell_size, ((n - 1) / 2 - i) * cell_size, 0])
-            txt = Text(f"{v:.2f}", font_size=17, color=WHITE).move_to(sq)
-            grid.add(VGroup(sq, txt))
-    mob.add(grid)
-
-    for idx, name in enumerate(cols):
-        c_lbl = Text(str(name)[:8], font_size=15, color="#94A3B8")
-        c_lbl.move_to([(idx - (n - 1) / 2) * cell_size, -(n / 2) * cell_size - 0.24, 0])
-        r_lbl = Text(str(name)[:8], font_size=15, color="#94A3B8")
-        r_lbl.move_to([-(n / 2) * cell_size - 0.52, ((n - 1) / 2 - idx) * cell_size, 0])
-        mob.add(c_lbl, r_lbl)
-
-    hdr = Text("Correlation Matrix", font_size=22, color=WHITE, weight="BOLD")
-    hdr.next_to(grid, UP, buff=0.22)
-    mob.add(hdr)
-    return mob
-
-
-def FeatureImportanceChart(importances=None, names=None, title: str = "Feature Importance", width: float = 5.4, bar_height: float = 0.42, **kwargs):
-    """Sorted horizontal bar chart for ML model feature importances."""
-    mob = VGroup(**kwargs)
-    if importances is None:
-        importances = [0.42, 0.28, 0.16, 0.09, 0.05]
-        names = names or ["Income", "Age", "Tenure", "Region", "Clicks"]
-    pairs = sorted(zip(names or [f"F{i}" for i in range(len(importances))], importances), key=lambda p: p[1], reverse=True)
-    vmax = max(1e-6, max(v for _, v in pairs))
-    bars = VGroup()
-    for i, (nm, val) in enumerate(pairs[:8]):
-        bw = max(0.08, (float(val) / vmax) * width)
-        y = -i * (bar_height + 0.18)
-        rect = RoundedRectangle(
-            width=bw,
-            height=bar_height,
-            corner_radius=0.06,
-            fill_color=PALETTE[i % len(PALETTE)],
-            fill_opacity=0.85,
-            stroke_width=0,
+        badge = _make_label(
+            f"{y_name} vs {x_name}  ·  R² = {r2:.3f}",
+            f'{_typst_var(y_name)} " vs " {_typst_var(x_name)} quad dot.c quad R^2 = {r2:.3f}',
+            use_typst=use_typst,
+            font_size=22,
+            color=WHITE,
+            weight="BOLD",
         )
-        rect.move_to([-width / 2 + bw / 2, y, 0])
-        lbl = Text(str(nm)[:12], font_size=18, color="#E2E8F0").next_to(rect, LEFT, buff=0.18)
-        val_t = Text(f"{float(val) * 100:.1f}%", font_size=16, color="#94A3B8").next_to(rect, RIGHT, buff=0.14)
-        bars.add(VGroup(rect, lbl, val_t))
-    bars.move_to(ORIGIN)
-    mob.add(bars)
-    hdr = Text(title, font_size=22, color=WHITE, weight="BOLD").next_to(bars, UP, buff=0.25)
-    mob.add(hdr)
-    return mob
+        badge.next_to(axes, UP, buff=0.16)
+        mob.add(badge)
+
+    @classmethod
+    def from_csv(cls, path: DataFile, **kwargs):
+        return cls(path, **kwargs)
+
+    @classmethod
+    async def from_csv_async(cls, path, **kwargs):
+        create_fn = getattr(cls, "create", cls)
+        mob = create_fn(path, **kwargs)
+        return await mob if inspect.isawaitable(mob) else mob
+
+
+@init_redirect("ClusterScatterPlot.from_csv", label="From a CSV / JSON file", arg_map={"X": "path"})
+class ClusterScatterPlot(VGroup):
+    """Fast vectorized K-Means clustering scatter plot on any 2D array, DataFrame, or CSV file."""
+
+    def __init__(
+        self,
+        X: PointCloud2D = None,
+        x: Annotated[str | None, Label("X Column")] = None,
+        y: Annotated[str | None, Label("Y Column")] = None,
+        n_clusters: Annotated[int, Range(2, 6, 1), Label("Clusters (k)")] = 3,
+        width: Annotated[float, Range(3.5, 10.0, 0.2), Label("Width")] = 7.2,
+        height: Annotated[float, Range(2.5, 6.5, 0.2), Label("Height")] = 4.2,
+        use_typst: Annotated[bool, Label("Typst Labels")] = False,
+        **kwargs,
+    ):
+        super().__init__(**kwargs)
+        mob = self
+        k = max(2, int(n_clusters))
+        rng = np.random.default_rng(7)
+        x_label, y_label = "Feature 1", "Feature 2"
+        if X is None:
+            centers = np.array([[-2.2, -1.2], [2.0, 1.8], [-1.5, 2.3], [2.4, -1.6], [0.0, 0.0], [-2.5, 0.5]])[:k]
+            X = np.vstack([c + rng.normal(0, 0.72, size=(18, 2)) for c in centers])
+        elif isinstance(X, (pd.DataFrame, dict, str, os.PathLike)):
+            df = _to_df(X)
+            num_cols = list(df.select_dtypes(include=[np.number]).columns)
+            x_label = x or (num_cols[0] if num_cols else str(df.columns[0]))
+            y_label = y or (num_cols[1] if len(num_cols) > 1 else x_label)
+            X = df[[x_label, y_label]].dropna().to_numpy(dtype=float)
+        else:
+            X = np.asarray(X, dtype=float)
+
+        init_idx = rng.choice(len(X), size=min(k, len(X)), replace=False)
+        centroids = X[init_idx].copy()
+        labels = np.zeros(len(X), dtype=int)
+        for _ in range(15):
+            dists = np.linalg.norm(X[:, None, :] - centroids[None, :, :], axis=2)
+            new_labels = np.argmin(dists, axis=1)
+            if np.array_equal(new_labels, labels):
+                break
+            labels = new_labels
+            for ci in range(len(centroids)):
+                pts_c = X[labels == ci]
+                if len(pts_c) > 0:
+                    centroids[ci] = pts_c.mean(axis=0)
+        mob.labels_ = labels
+        mob.centroids_ = centroids
+
+        xmin, xmax = float(X[:, 0].min()) - 0.6, float(X[:, 0].max()) + 0.6
+        ymin, ymax = float(X[:, 1].min()) - 0.6, float(X[:, 1].max()) + 0.6
+        axes = _make_plot_frame(xmin, xmax, ymin, ymax, width=width, height=height, x_label=x_label, y_label=y_label, use_typst=use_typst)
+        mob.axes = axes
+        mob.add(axes)
+
+        pts = VGroup()
+        for pt, lbl in zip(X, labels):
+            col = PALETTE[int(lbl) % len(PALETTE)]
+            pts.add(Dot(axes.c2p(float(pt[0]), float(pt[1])), radius=0.072, fill_color=col))
+        mob.points_group = pts
+        mob.add(pts)
+
+        cents = VGroup()
+        for idx, c in enumerate(centroids):
+            p = axes.c2p(float(c[0]), float(c[1]))
+            col = PALETTE[idx % len(PALETTE)]
+            ring = Dot(p, radius=0.16, fill_color=col, fill_opacity=0.28)
+            core = Dot(p, radius=0.085, fill_color="#FFFFFF")
+            cross1 = Line(p + np.array([-0.08, -0.08, 0]), p + np.array([0.08, 0.08, 0]), stroke_color=col, stroke_width=2.2)
+            cross2 = Line(p + np.array([-0.08, 0.08, 0]), p + np.array([0.08, -0.08, 0]), stroke_color=col, stroke_width=2.2)
+            cents.add(VGroup(ring, core, cross1, cross2))
+        mob.centroids_group = cents
+        mob.add(cents)
+
+        title = _make_label(
+            f"K-Means Clustering (k={k})",
+            f'bold("K-Means Clustering") quad (k = {k})',
+            use_typst=use_typst,
+            font_size=22,
+            color=WHITE,
+            weight="BOLD",
+        )
+        title.next_to(axes, UP, buff=0.16)
+        mob.add(title)
+
+    @classmethod
+    def from_csv(cls, path: DataFile, **kwargs):
+        return cls(path, **kwargs)
+
+    @classmethod
+    async def from_csv_async(cls, path, **kwargs):
+        create_fn = getattr(cls, "create", cls)
+        mob = create_fn(path, **kwargs)
+        return await mob if inspect.isawaitable(mob) else mob
+
+
+class DistributionPlot(VGroup):
+    """Histogram + scipy.stats gaussian_kde smooth curve + mean line + optional Typst labels."""
+
+    def __init__(
+        self,
+        values: NumericSeries = None,
+        bins: Annotated[int, Range(4, 30, 1), Label("Bins")] = 14,
+        show_kde: Annotated[bool, Label("Show KDE Curve")] = True,
+        title: Annotated[str, Label("Title")] = "Distribution",
+        width: Annotated[float, Range(3.5, 10.0, 0.2), Label("Width")] = 7.2,
+        height: Annotated[float, Range(2.5, 6.5, 0.2), Label("Height")] = 4.0,
+        bar_color: ManimColor = "#5EEAD4",
+        kde_color: ManimColor = "#F472B6",
+        use_typst: Annotated[bool, Label("Typst Labels")] = False,
+        **kwargs,
+    ):
+        from scipy.stats import gaussian_kde
+        super().__init__(**kwargs)
+        mob = self
+        if values is None:
+            rng = np.random.default_rng(12)
+            arr = np.concatenate([rng.normal(-1.2, 0.7, 120), rng.normal(1.5, 0.9, 100)])
+        else:
+            arr = np.asarray(values, dtype=float)
+            arr = arr[~np.isnan(arr)]
+
+        counts, edges = np.histogram(arr, bins=max(4, int(bins)), density=True)
+        xmin, xmax = float(edges[0]), float(edges[-1])
+        ymax = max(0.05, float(np.max(counts)) * 1.2)
+
+        axes = _make_plot_frame(xmin, xmax, 0.0, ymax, width=width, height=height, x_label="Value", y_label="Density", use_typst=use_typst)
+        mob.axes = axes
+        mob.add(axes)
+
+        bars = VGroup()
+        for c, e0, e1 in zip(counts, edges[:-1], edges[1:]):
+            p0 = axes.c2p(float(e0), 0.0)
+            p1 = axes.c2p(float(e1), float(c))
+            bw = max(0.02, abs(p1[0] - p0[0]) * 0.9)
+            bh = max(0.01, abs(p1[1] - p0[1]))
+            rect = Rectangle(
+                width=bw,
+                height=bh,
+                fill_color=bar_color,
+                fill_opacity=0.45,
+                stroke_color=bar_color,
+                stroke_width=1.2,
+            )
+            rect.move_to([(p0[0] + p1[0]) / 2, p0[1] + bh / 2, 0])
+            bars.add(rect)
+        mob.bars = bars
+        mob.add(bars)
+
+        if show_kde and len(arr) > 3 and np.std(arr) > 1e-8:
+            kde = gaussian_kde(arr)
+            xs = np.linspace(xmin, xmax, 60)
+            ys = kde(xs)
+            curve = VMobject(stroke_color=kde_color, stroke_width=3.2)
+            curve.set_points_as_corners([axes.c2p(float(gx), float(min(gy, axes.y_bounds[1]))) for gx, gy in zip(xs, ys)])
+            mob.kde_curve = curve
+            mob.add(curve)
+
+        mean_v = float(np.mean(arr))
+        std_v = float(np.std(arr))
+        mean_line = Line(axes.c2p(mean_v, 0), axes.c2p(mean_v, axes.y_bounds[1] * 0.96), stroke_color="#FBBF24", stroke_width=2.2)
+        mob.add(mean_line)
+
+        hdr = _make_label(
+            f"{title}  (mean={mean_v:.2f}, std={std_v:.2f})",
+            f'bold("{title}") quad (mu = {mean_v:.2f}, space sigma = {std_v:.2f})',
+            use_typst=use_typst,
+            font_size=21,
+            color=WHITE,
+            weight="BOLD",
+        )
+        hdr.next_to(axes, UP, buff=0.16)
+        mob.add(hdr)
+
+
+class ConfusionMatrixPlot(VGroup):
+    """Annotated scikit-learn confusion matrix with accuracy readout and optional Typst labels."""
+
+    def __init__(
+        self,
+        y_true: NumericSeries = None,
+        y_pred: NumericSeries = None,
+        labels: StringList = None,
+        title: Annotated[str, Label("Title")] = "Confusion Matrix",
+        cell_size: Annotated[float, Range(0.5, 1.6, 0.05), Label("Cell Size")] = 0.95,
+        use_typst: Annotated[bool, Label("Typst Labels")] = False,
+        **kwargs,
+    ):
+        from sklearn.metrics import confusion_matrix, accuracy_score
+        super().__init__(**kwargs)
+        mob = self
+        if y_true is None or y_pred is None:
+            y_true = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2]
+            y_pred = [0, 0, 0, 1, 1, 1, 1, 2, 0, 2, 2, 2]
+            labels = labels or ["Cat", "Dog", "Fox"]
+
+        cm = confusion_matrix(y_true, y_pred)
+        acc = float(accuracy_score(y_true, y_pred))
+        n = cm.shape[0]
+        labels = labels or [f"C{i}" for i in range(n)]
+        vmax = max(1, int(cm.max()))
+
+        grid = VGroup()
+        for i in range(n):
+            for j in range(n):
+                val = int(cm[i, j])
+                alpha = 0.15 + 0.78 * (val / vmax)
+                col = "#14B8A6" if i == j else "#F43F5E"
+                sq = Rectangle(
+                    width=cell_size,
+                    height=cell_size,
+                    fill_color=col,
+                    fill_opacity=alpha,
+                    stroke_color="#334155",
+                    stroke_width=1.4,
+                ).move_to([(j - (n - 1) / 2) * cell_size, ((n - 1) / 2 - i) * cell_size, 0])
+                txt = Text(str(val), font_size=24, color=WHITE, weight="BOLD").move_to(sq)
+                grid.add(VGroup(sq, txt))
+        mob.add(grid)
+
+        for idx, lbl in enumerate(labels[:n]):
+            t_col = Text(str(lbl)[:8], font_size=16, color="#94A3B8")
+            t_col.move_to([(idx - (n - 1) / 2) * cell_size, -(n / 2) * cell_size - 0.25, 0])
+            t_row = Text(str(lbl)[:8], font_size=16, color="#94A3B8")
+            t_row.move_to([-(n / 2) * cell_size - 0.45, ((n - 1) / 2 - idx) * cell_size, 0])
+            mob.add(t_col, t_row)
+
+        hdr = _make_label(
+            f"{title}  |  Acc = {acc * 100:.1f}%",
+            f'bold("{title}") quad | quad "Acc" = {acc * 100:.1f}%',
+            use_typst=use_typst,
+            font_size=22,
+            color=WHITE,
+            weight="BOLD",
+        )
+        hdr.next_to(grid, UP, buff=0.25)
+        mob.add(hdr)
+
+
+class ROCCurvePlot(VGroup):
+    """scikit-learn ROC Curve with AUC area fill, diagonal baseline, and optional Typst labels."""
+
+    def __init__(
+        self,
+        y_true: NumericSeries = None,
+        y_score: NumericSeries = None,
+        title: Annotated[str, Label("Title")] = "ROC Curve",
+        width: Annotated[float, Range(3.0, 8.0, 0.2), Label("Width")] = 4.6,
+        height: Annotated[float, Range(2.5, 6.0, 0.2), Label("Height")] = 4.0,
+        use_typst: Annotated[bool, Label("Typst Labels")] = False,
+        **kwargs,
+    ):
+        from sklearn.metrics import roc_curve, roc_auc_score
+        super().__init__(**kwargs)
+        mob = self
+        if y_true is None or y_score is None:
+            rng = np.random.default_rng(5)
+            y_true = np.array([0] * 30 + [1] * 30)
+            y_score = np.concatenate([rng.normal(0.3, 0.25, 30), rng.normal(0.75, 0.22, 30)])
+
+        fpr, tpr, _ = roc_curve(y_true, y_score)
+        auc = float(roc_auc_score(y_true, y_score))
+        mob.auc = auc
+
+        axes = _make_plot_frame(0.0, 1.0, 0.0, 1.0, width=width, height=height, x_label="FPR", y_label="TPR", use_typst=use_typst)
+        mob.axes = axes
+        mob.add(axes)
+
+        diag = Line(axes.c2p(0, 0), axes.c2p(1, 1), stroke_color="#64748B", stroke_width=1.6)
+        mob.add(diag)
+
+        pts = [axes.c2p(float(x), float(y)) for x, y in zip(fpr, tpr)]
+        poly_pts = [axes.c2p(0, 0), *pts, axes.c2p(1, 0)]
+        area = Polygon(*poly_pts, fill_color="#5EEAD4", fill_opacity=0.22, stroke_width=0)
+        curve = VMobject(stroke_color="#5EEAD4", stroke_width=3.5)
+        curve.set_points_as_corners(pts)
+        mob.add(area, curve)
+
+        hdr = _make_label(
+            f"{title}  ·  AUC = {auc:.3f}",
+            f'bold("{title}") quad dot.c quad "AUC" = {auc:.3f}',
+            use_typst=use_typst,
+            font_size=22,
+            color=WHITE,
+            weight="BOLD",
+        )
+        hdr.next_to(axes, UP, buff=0.2)
+        mob.add(hdr)
+
+
+@init_redirect("CorrelationHeatmap.from_csv", label="From a CSV / JSON file", arg_map={"data": "path"})
+class CorrelationHeatmap(VGroup):
+    """Diverging correlation heatmap computed directly from any Pandas DataFrame or CSV file."""
+
+    def __init__(
+        self,
+        data: TabularData = None,
+        title: Annotated[str, Label("Title")] = "Correlation Matrix",
+        cell_size: Annotated[float, Range(0.5, 1.5, 0.05), Label("Cell Size")] = 0.85,
+        use_typst: Annotated[bool, Label("Typst Labels")] = False,
+        **kwargs,
+    ):
+        super().__init__(**kwargs)
+        mob = self
+        if data is None:
+            rng = np.random.default_rng(3)
+            x1 = rng.normal(0, 1, 50)
+            df = pd.DataFrame({
+                "Sales": x1 * 10 + 50,
+                "Ads": x1 * 3 + rng.normal(0, 1.2, 50),
+                "Churn": -x1 * 2 + rng.normal(0, 1.5, 50),
+                "NPS": x1 * 4 + rng.normal(0, 2.0, 50),
+            })
+        else:
+            df = _to_df(data)
+
+        corr = df.corr(numeric_only=True)
+        cols = list(corr.columns)[:6]
+        n = max(1, len(cols))
+        grid = VGroup()
+        for i in range(n):
+            for j in range(n):
+                v = float(corr.iloc[i, j])
+                col = "#14B8A6" if v >= 0 else "#F43F5E"
+                sq = Rectangle(
+                    width=cell_size,
+                    height=cell_size,
+                    fill_color=col,
+                    fill_opacity=0.12 + 0.78 * min(1.0, abs(v)),
+                    stroke_color="#334155",
+                    stroke_width=1.2,
+                ).move_to([(j - (n - 1) / 2) * cell_size, ((n - 1) / 2 - i) * cell_size, 0])
+                txt = Text(f"{v:.2f}", font_size=17, color=WHITE).move_to(sq)
+                grid.add(VGroup(sq, txt))
+        mob.add(grid)
+
+        for idx, name in enumerate(cols):
+            c_lbl = Text(str(name)[:8], font_size=15, color="#94A3B8")
+            c_lbl.move_to([(idx - (n - 1) / 2) * cell_size, -(n / 2) * cell_size - 0.24, 0])
+            r_lbl = Text(str(name)[:8], font_size=15, color="#94A3B8")
+            r_lbl.move_to([-(n / 2) * cell_size - 0.52, ((n - 1) / 2 - idx) * cell_size, 0])
+            mob.add(c_lbl, r_lbl)
+
+        hdr = _make_label(title, f'bold("{title}")', use_typst=use_typst, font_size=22, color=WHITE, weight="BOLD")
+        hdr.next_to(grid, UP, buff=0.22)
+        mob.add(hdr)
+
+    @classmethod
+    def from_csv(cls, path: DataFile, **kwargs):
+        return cls(path, **kwargs)
+
+    @classmethod
+    async def from_csv_async(cls, path, **kwargs):
+        create_fn = getattr(cls, "create", cls)
+        mob = create_fn(path, **kwargs)
+        return await mob if inspect.isawaitable(mob) else mob
 `;
 
 const EXAMPLE_SCENE = `from datacut import *
@@ -858,14 +973,242 @@ export const actualDataCutPlugin = {
     { name: "DistributionPlot", category: "ActualDataCut", positional: [], defaults: { bins: "14", show_kde: "True" }, desc: "Histogram + SciPy KDE density curve", is_vmobject: true, thumbnail: THUMB_DIST },
     { name: "ConfusionMatrixPlot", category: "ActualDataCut", positional: [], defaults: {}, desc: "Annotated sklearn confusion matrix + accuracy", is_vmobject: true, thumbnail: THUMB_HEAT },
     { name: "ROCCurvePlot", category: "ActualDataCut", positional: [], defaults: {}, desc: "sklearn ROC curve + AUC area fill", is_vmobject: true, thumbnail: THUMB_REG },
-    { name: "CorrelationHeatmap", category: "ActualDataCut", positional: [], defaults: {}, desc: "Pandas df.corr() diverging heatmap", is_vmobject: true, thumbnail: THUMB_HEAT },
-    { name: "FeatureImportanceChart", category: "ActualDataCut", positional: [], defaults: {}, desc: "Sorted ML feature importance bar chart", is_vmobject: true, thumbnail: THUMB_DIST },
+    { name: "CorrelationHeatmap", category: "ActualDataCut", positional: [], defaults: {}, desc: "Pandas df.corr() diverging heatmap (DataFrame or CSV)", is_vmobject: true, thumbnail: THUMB_HEAT },
   ],
   animations: [],
   exampleScene: EXAMPLE_SCENE,
 
   async setup(api) {
     injectStyle("actual-datacut-ui-style", STYLE);
+
+    // ---- Custom Visual Inspector Param Widgets for ActualDataCut types ----
+    const parsePyDictTable = (src) => {
+      const s = String(src || "").trim();
+      if (!s || s === "None") return { cols: ["X", "Y"], rows: [["1", "2.5"], ["2", "4.1"], ["3", "6.2"]] };
+      try {
+        const jsonLike = s
+          .replace(/'/g, '"')
+          .replace(/\bTrue\b/g, "true")
+          .replace(/\bFalse\b/g, "false")
+          .replace(/\bNone\b/g, "null");
+        const obj = JSON.parse(jsonLike);
+        if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+          const cols = Object.keys(obj);
+          if (cols.length && Array.isArray(obj[cols[0]])) {
+            const nRows = Math.max(1, ...cols.map(c => (Array.isArray(obj[c]) ? obj[c].length : 0)));
+            const rows = [];
+            for (let r = 0; r < nRows; r++) {
+              rows.push(cols.map(c => {
+                const v = Array.isArray(obj[c]) ? obj[c][r] : "";
+                return v === null || v === undefined ? "" : String(v);
+              }));
+            }
+            return { cols, rows };
+          }
+        }
+      } catch (_) {}
+      return null;
+    };
+
+    const serializePyTable = (cols, rows) => {
+      const fmtCell = (raw) => {
+        const t = String(raw ?? "").trim();
+        if (t === "") return "0";
+        if (/^-?\d+(?:\.\d+)?$/.test(t)) return t;
+        return JSON.stringify(t);
+      };
+      const entries = cols.map((c, ci) => {
+        const vals = rows.map(r => fmtCell(r[ci]));
+        return `${JSON.stringify(c || `C${ci + 1}`)}: [${vals.join(", ")}]`;
+      });
+      return `{${entries.join(", ")}}`;
+    };
+
+    // 1. TabularData -> Interactive Editable Mini-Table Widget
+    api.registerParamWidget("tabular_data", (container, { value, commit }) => {
+      let model = parsePyDictTable(value);
+      const renderTableWidget = () => {
+        container.replaceChildren();
+        if (!model) {
+          const rawIn = el("input", { class: "adc-input", value: String(value || ""), placeholder: "DataFrame var or CSV path" });
+          rawIn.addEventListener("change", () => commit(rawIn.value));
+          const toTbl = el("button", { class: "adc-btn", type: "button", text: "Edit as Table" });
+          toTbl.addEventListener("click", () => {
+            model = { cols: ["X", "Y"], rows: [["1", "2.5"], ["2", "4.1"], ["3", "6.2"]] };
+            commit(serializePyTable(model.cols, model.rows));
+            renderTableWidget();
+          });
+          container.append(el("div", { class: "adc-bar" }, rawIn, toTbl));
+          return;
+        }
+        const wrap = el("div", { class: "adc-table-wrap", style: "max-height:170px;" });
+        const tbl = el("table", { class: "adc-table" });
+        const thead = el("thead");
+        const hr = el("tr");
+        model.cols.forEach((c, ci) => {
+          const hIn = el("input", {
+            value: c,
+            style: "width:54px;background:transparent;border:none;color:#5eead4;font:600 11px ui-monospace,monospace;outline:none;",
+          });
+          hIn.addEventListener("change", () => {
+            model.cols[ci] = hIn.value.trim() || `C${ci + 1}`;
+            commit(serializePyTable(model.cols, model.rows));
+          });
+          const delCol = el("button", {
+            type: "button",
+            text: "×",
+            title: "Delete column",
+            style: `background:none;border:none;color:#f87171;cursor:${model.cols.length > 1 ? "pointer" : "not-allowed"};opacity:${model.cols.length > 1 ? "0.85" : "0.25"};font-size:12px;padding:0 2px;line-height:1;`,
+          });
+          delCol.addEventListener("click", () => {
+            if (model.cols.length <= 1) return;
+            model.cols.splice(ci, 1);
+            model.rows.forEach(r => r.splice(ci, 1));
+            commit(serializePyTable(model.cols, model.rows));
+            renderTableWidget();
+          });
+          hr.append(el("th", {}, el("div", { style: "display:flex;align-items:center;justify-content:space-between;gap:2px;" }, hIn, delCol)));
+        });
+        hr.append(el("th", { style: "width:22px;" }));
+        thead.append(hr);
+        const tbody = el("tbody");
+        model.rows.forEach((row, ri) => {
+          const tr = el("tr");
+          model.cols.forEach((_, ci) => {
+            const cIn = el("input", {
+              value: row[ci] ?? "",
+              style: "width:64px;background:transparent;border:none;color:#e2e8f0;font:11px ui-monospace,monospace;outline:none;",
+            });
+            cIn.addEventListener("change", () => {
+              model.rows[ri][ci] = cIn.value;
+              commit(serializePyTable(model.cols, model.rows));
+            });
+            tr.append(el("td", {}, cIn));
+          });
+          const delRow = el("button", { type: "button", text: "×", title: "Delete row", style: "background:none;border:none;color:#f87171;cursor:pointer;font-size:13px;padding:0 4px;" });
+          delRow.addEventListener("click", () => {
+            if (model.rows.length <= 1) return;
+            model.rows.splice(ri, 1);
+            commit(serializePyTable(model.cols, model.rows));
+            renderTableWidget();
+          });
+          tr.append(el("td", {}, delRow));
+          tbody.append(tr);
+        });
+        tbl.append(thead, tbody);
+        wrap.append(tbl);
+
+        const addRow = el("button", { class: "adc-btn", type: "button", text: "+ Row" });
+        addRow.addEventListener("click", () => {
+          model.rows.push(model.cols.map(() => "0"));
+          commit(serializePyTable(model.cols, model.rows));
+          renderTableWidget();
+        });
+        const addCol = el("button", { class: "adc-btn", type: "button", text: "+ Col" });
+        addCol.addEventListener("click", () => {
+          model.cols.push(`C${model.cols.length + 1}`);
+          model.rows.forEach(r => r.push("0"));
+          commit(serializePyTable(model.cols, model.rows));
+          renderTableWidget();
+        });
+        container.append(wrap, el("div", { class: "adc-actions", style: "margin-top:4px;" }, addRow, addCol));
+      };
+      renderTableWidget();
+    });
+
+    // 2. NumericSeries -> Interactive Number List Editor
+    api.registerParamWidget("numeric_series", (container, { value, commit }) => {
+      const clean = String(value || "").replace(/^\[|\]$/g, "").trim();
+      const inp = el("input", { class: "adc-input", value: clean === "None" ? "" : clean, placeholder: "e.g. 1, 2.5, 4, 7.2" });
+      const apply = () => {
+        const nums = inp.value.split(",").map(s => s.trim()).filter(s => /^-?\d+(?:\.\d+)?$/.test(s));
+        commit(nums.length ? `[${nums.join(", ")}]` : "None");
+      };
+      inp.addEventListener("change", apply);
+      const preset = el("button", { class: "adc-btn", type: "button", text: "Sample" });
+      preset.addEventListener("click", () => {
+        inp.value = "1.2, 2.4, 3.1, 4.8, 5.5, 6.2";
+        apply();
+      });
+      container.append(el("div", { class: "adc-bar" }, inp, preset));
+    });
+
+    // 3. StringList -> Interactive Tag/Label Chip Editor
+    api.registerParamWidget("string_list", (container, { value, commit }) => {
+      let items = [];
+      try {
+        const parsed = JSON.parse(String(value || "[]").replace(/'/g, '"'));
+        if (Array.isArray(parsed)) items = parsed.map(String);
+      } catch (_) {}
+      const renderChips = () => {
+        container.replaceChildren();
+        const row = el("div", { class: "adc-actions" });
+        items.forEach((txt, idx) => {
+          const rm = el("button", { type: "button", text: "×", style: "background:none;border:none;color:#fca5a5;cursor:pointer;margin-left:4px;" });
+          rm.addEventListener("click", () => {
+            items.splice(idx, 1);
+            commit(items.length ? JSON.stringify(items) : "None");
+            renderChips();
+          });
+          row.append(el("span", { class: "plg-pkg", style: "display:inline-flex;align-items:center;" }, el("span", { text: txt }), rm));
+        });
+        const addIn = el("input", { class: "adc-input", placeholder: "Add label + Enter", style: "height:26px;font-size:11px;" });
+        addIn.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" && addIn.value.trim()) {
+            e.preventDefault();
+            items.push(addIn.value.trim());
+            commit(JSON.stringify(items));
+            renderChips();
+          }
+        });
+        container.append(row, addIn);
+      };
+      renderChips();
+    });
+
+    // 4. PointCloud2D -> Interactive (x, y) Coordinate Table Editor
+    api.registerParamWidget("point_cloud_2d", (container, { value, commit }) => {
+      let pts = [];
+      try {
+        const parsed = JSON.parse(String(value || "[]").replace(/\(/g, "[").replace(/\)/g, "]"));
+        if (Array.isArray(parsed)) pts = parsed.filter(p => Array.isArray(p) && p.length >= 2).map(p => [Number(p[0]) || 0, Number(p[1]) || 0]);
+      } catch (_) {}
+      const renderPts = () => {
+        container.replaceChildren();
+        const list = el("div", { style: "display:flex;flex-direction:column;gap:4px;max-height:140px;overflow:auto;" });
+        pts.forEach((pt, idx) => {
+          const xi = el("input", { class: "adc-input", type: "number", step: "0.2", value: String(pt[0]), style: "height:26px;" });
+          const yi = el("input", { class: "adc-input", type: "number", step: "0.2", value: String(pt[1]), style: "height:26px;" });
+          const sync = () => {
+            pts[idx] = [Number(xi.value) || 0, Number(yi.value) || 0];
+            commit(JSON.stringify(pts));
+          };
+          xi.addEventListener("change", sync);
+          yi.addEventListener("change", sync);
+          const del = el("button", { class: "adc-btn", type: "button", text: "×", style: "padding:2px 6px;" });
+          del.addEventListener("click", () => {
+            pts.splice(idx, 1);
+            commit(pts.length ? JSON.stringify(pts) : "None");
+            renderPts();
+          });
+          list.append(el("div", { class: "adc-bar" }, xi, yi, del));
+        });
+        const addBtn = el("button", { class: "adc-btn", type: "button", text: "+ Point" });
+        addBtn.addEventListener("click", () => {
+          pts.push([0, 0]);
+          commit(JSON.stringify(pts));
+          renderPts();
+        });
+        const sampleBtn = el("button", { class: "adc-btn", type: "button", text: "Clusters" });
+        sampleBtn.addEventListener("click", () => {
+          pts = [[-2, -1], [-1.5, -1.4], [2, 1.8], [2.3, 1.2], [-1.4, 2.2], [-1.8, 1.9]];
+          commit(JSON.stringify(pts));
+          renderPts();
+        });
+        container.append(list, el("div", { class: "adc-actions", style: "margin-top:4px;" }, addBtn, sampleBtn));
+      };
+      renderPts();
+    });
 
     let currentTable = null;
     let sortCol = -1;

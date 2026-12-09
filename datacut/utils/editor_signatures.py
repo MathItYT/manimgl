@@ -182,7 +182,13 @@ def _hint_from_runtime(tp: Any) -> _Hint:
     if origin is collections.abc.Callable or tp is typing.Callable:
         return _Hint("callable")
     if origin in (tuple, list, collections.abc.Sequence, collections.abc.Iterable):
-        return _sequence_hint([_hint_from_runtime(a) for a in args if a is not Ellipsis])
+        has_ellipsis = any(a is Ellipsis for a in args)
+        container = "tuple" if origin is tuple else "list"
+        return _sequence_hint(
+            [_hint_from_runtime(a) for a in args if a is not Ellipsis],
+            container=container,
+            is_fixed_tuple=(origin is tuple and not has_ellipsis and len(args) > 0),
+        )
     if tp is typing.Any:
         return _Hint("code")
     if isinstance(tp, typing.TypeVar):
@@ -200,11 +206,49 @@ def _hint_from_runtime(tp: Any) -> _Hint:
     return _Hint("code")
 
 
-def _sequence_hint(elems: list[_Hint]) -> _Hint:
-    if elems and all(e.widget in ("float", "int") for e in elems):
-        h = _Hint("range" if len(elems) in (2, 3) else "code")
+def _hint_to_item_spec(elem: _Hint) -> dict[str, Any]:
+    """Serialize a scalar element _Hint into a mini param spec so the Visual Editor reuses its widget."""
+    return {
+        "name": "item",
+        "label": "",
+        "widget": elem.widget,
+        "options": dict(elem.options),
+        "min": elem.min,
+        "max": elem.max,
+        "step": elem.step,
+        "strict": elem.strict,
+        "lower": elem.lower if elem.lower is not None else (elem.min if elem.strict else None),
+        "upper": elem.upper if elem.upper is not None else (elem.max if elem.strict else None),
+        "exclusive": elem.exclusive,
+        "enum": elem.enum,
+        "nullable": elem.nullable,
+        "accepts_mobject": elem.accepts_mobject,
+        "mobject_base": elem.mobject_base,
+        "example": elem.example,
+        "placeholder": _placeholder(elem, "item"),
+    }
+
+
+def _sequence_hint(
+    elems: list[_Hint],
+    container: str = "list",
+    is_fixed_tuple: bool = False,
+) -> _Hint:
+    # Preserve 2- or 3-element fixed numeric tuples as "range" (e.g. x_range: tuple[float, float, float])
+    if is_fixed_tuple and len(elems) in (2, 3) and all(e.widget in ("float", "int") for e in elems):
+        h = _Hint("range")
         h.options["numeric_tuple"] = len(elems)
         return h
+    # Homogeneous typed arrays: list[T], Sequence[T], Iterable[T], tuple[T, ...]
+    if len(elems) == 1:
+        elem = elems[0]
+        if elem.widget not in ("unknown", "kwargs", "list"):
+            h = _Hint("list")
+            h.options["item_spec"] = _hint_to_item_spec(elem)
+            h.options["container"] = container
+            if elem.widget == "point3":
+                h.options["items"] = "point3"
+            return h
     h = _Hint("code")
     if elems and elems[0].widget == "point3":
         h.options["items"] = "point3"
@@ -284,7 +328,13 @@ def _hint_from_node(node: ast.AST, ns: _Namespace) -> _Hint:
         if base == "Callable":
             return _Hint("callable")
         if base in ("tuple", "Tuple", "list", "List", "Sequence", "Iterable"):
-            return _sequence_hint([_hint_from_node(i, ns) for i in items if not (isinstance(i, ast.Constant) and i.value is Ellipsis)])
+            has_ellipsis = any(isinstance(i, ast.Constant) and i.value is Ellipsis for i in items)
+            container = "tuple" if base in ("tuple", "Tuple") else "list"
+            return _sequence_hint(
+                [_hint_from_node(i, ns) for i in items if not (isinstance(i, ast.Constant) and i.value is Ellipsis)],
+                container=container,
+                is_fixed_tuple=(container == "tuple" and not has_ellipsis and len(items) > 0),
+            )
         if base == "type":
             return _Hint("code")
         return _hint_from_node(node.value, ns)
@@ -685,6 +735,18 @@ def _spec(
     if default_src == "None":
         h.nullable = True
     _soft_range(h, default_src)
+    # *args: T (var_positional) reuses the generic list editor with T's scalar widget
+    if kind == "var_positional" and h.widget not in ("unknown", "kwargs", "list"):
+        item_spec = _hint_to_item_spec(h)
+        wrapped = _Hint("list")
+        wrapped.label = h.label
+        wrapped.one_of = h.one_of
+        wrapped.hidden = h.hidden
+        wrapped.example = h.example
+        wrapped.options = {"item_spec": item_spec, "container": "varargs"}
+        if h.widget == "point3":
+            wrapped.options["items"] = "point3"
+        h = wrapped
     fields = None
     if h.widget == "kwargs":
         opts = h.options
@@ -1066,7 +1128,7 @@ def redirect_owner(
             for recv, owner in candidates:
                 if recv and _is_named_subclass(recv_cls, recv):
                     return owner
-            return None
+        return None
     return candidates[0][1]
 
 
@@ -1598,7 +1660,7 @@ def describe_custom_class(entry: dict[str, Any]) -> dict[str, Any]:
         else:
             func = _resolve_manim_name(r["callable"])
             skip = 0
-        params = _callable_specs(func, r["via"], skip, _module_globals(_unwrap(func)))[0] if func is not None else []
+        params = _callable_specs(func, r["via"], skip, _module_globals(_unwrap(func)))[0] if func is not None else list(r.get("params") or [])
         redirects.append(dict(r, returns=entry.get("name"), params=params))
     return {
         "ok": True,
@@ -1612,10 +1674,16 @@ def describe_custom_class(entry: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def specs_from_source_function(fn: ast.FunctionDef, owner: str, skip_self: bool = True) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+def specs_from_source_function(
+    fn: ast.FunctionDef,
+    owner: str,
+    skip_self: bool = True,
+    aliases: dict[str, str] | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """
     Specs of a function read from user source, as discover_custom_classes reads
-    them: annotations resolve against datacut.typing and datacut.
+    them: annotations resolve against datacut.typing, datacut, and module-level
+    type aliases (e.g. `TabularData = Annotated[Any, Widget("tabular_data")]`).
     """
     a = fn.args
     positional = list(a.posonlyargs) + list(a.args)
@@ -1631,15 +1699,23 @@ def specs_from_source_function(fn: ast.FunctionDef, owner: str, skip_self: bool 
         n_req = len(positional) - len(defaults_all)
     defaults = [None] * n_req + defaults_all
     doc = _parse_doc_params(ast.get_docstring(fn))
+    alias_map = aliases or {}
+
+    def _ann_src(ann: ast.AST | None) -> str | None:
+        if ann is None:
+            return None
+        s = ast.unparse(ann)
+        return alias_map.get(s, s)
+
     specs = []
     for arg, d in zip(positional, defaults):
-        specs.append(_spec(arg.arg, "positional", owner, ast.unparse(arg.annotation) if arg.annotation else None,
+        specs.append(_spec(arg.arg, "positional", owner, _ann_src(arg.annotation),
                            ast.unparse(d) if d is not None else None, "", doc.get(arg.arg, ""), {}))
     if a.vararg is not None:
-        specs.append(_spec(a.vararg.arg, "var_positional", owner, ast.unparse(a.vararg.annotation) if a.vararg.annotation else None,
+        specs.append(_spec(a.vararg.arg, "var_positional", owner, _ann_src(a.vararg.annotation),
                            None, "", doc.get(a.vararg.arg, ""), {}))
     for arg, d in zip(a.kwonlyargs, a.kw_defaults):
-        specs.append(_spec(arg.arg, "keyword", owner, ast.unparse(arg.annotation) if arg.annotation else None,
+        specs.append(_spec(arg.arg, "keyword", owner, _ann_src(arg.annotation),
                            ast.unparse(d) if d is not None else None, "", doc.get(arg.arg, ""), {}))
     extra: dict[str, Any] = {"passes_kwargs": a.kwarg is not None, "super_kwargs": [], "super_positional": 0}
     sc = _super_call_of(fn)

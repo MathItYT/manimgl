@@ -144,8 +144,8 @@ class _BrowserTransformer(ast.NodeTransformer):
         for p in list(sys.path):
             if not p or p in search_roots or not os.path.isdir(p):
                 continue
-            low = p.replace('\\', '/').lower()
-            if 'site-packages' in low or 'lib/python' in low:
+            low = p.replace('\\', '/').lower().rstrip('/')
+            if 'site-packages' in low or 'lib/python' in low or low.endswith('/lib') or low.endswith('/dlls'):
                 continue
             search_roots.append(p)
         for root in search_roots:
@@ -503,7 +503,9 @@ def char_to_mob(self, char: str):
                 for b in cls_node.bases
             )
 
-        def _init_uses_async(init_fn: ast.FunctionDef) -> bool:
+        local_async_funcs: set[str] = set()
+
+        def _body_uses_async(fn_node: ast.FunctionDef) -> bool:
             def _walk_no_nested(node: ast.AST):
                 for child in ast.iter_child_nodes(node):
                     if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
@@ -511,14 +513,18 @@ def char_to_mob(self, char: str):
                     yield child
                     yield from _walk_no_nested(child)
 
-            for sub in _walk_no_nested(init_fn):
+            for sub in _walk_no_nested(fn_node):
                 if isinstance(sub, ast.Await):
                     return True
                 if isinstance(sub, ast.Call):
                     fn = sub.func
                     if self._is_create_mobject_expr(fn):
                         return True
-                    if isinstance(fn, ast.Name) and (fn.id in imported_async_names or fn.id in self.async_helper_functions):
+                    if isinstance(fn, ast.Name) and (
+                        fn.id in imported_async_names
+                        or fn.id in self.async_helper_functions
+                        or fn.id in local_async_funcs
+                    ):
                         return True
                     if isinstance(fn, ast.Attribute):
                         if fn.attr in DIRECT_ASYNC_METHODS or fn.attr in imported_async_methods:
@@ -532,6 +538,18 @@ def char_to_mob(self, char: str):
         promoted_classes: set[str] = set()
         while True:
             promoted_any = False
+            # Also track module-level helper functions that use async primitives so classes
+            # calling them inside __init__ get promoted to `@classmethod async def create(...)`.
+            for top_node in getattr(tree, 'body', ()):
+                if isinstance(top_node, ast.AsyncFunctionDef):
+                    if top_node.name not in local_async_funcs:
+                        local_async_funcs.add(top_node.name)
+                        promoted_any = True
+                elif isinstance(top_node, ast.FunctionDef) and top_node.name not in local_async_funcs:
+                    if _body_uses_async(top_node):
+                        local_async_funcs.add(top_node.name)
+                        promoted_any = True
+
             for node in ast.walk(tree):
                 if not isinstance(node, ast.ClassDef):
                     continue
@@ -548,7 +566,7 @@ def char_to_mob(self, char: str):
                         promoted_any = True
                     continue
                 init_node = next((m for m in node.body if isinstance(m, ast.FunctionDef) and m.name == '__init__'), None)
-                if init_node is None or not _init_uses_async(init_node):
+                if init_node is None or not _body_uses_async(init_node):
                     continue
 
                 self.async_create_mobjects.add(node.name)
