@@ -27,6 +27,7 @@ export const QUICKSTART_STEPS = [
         <li><strong>Projects:</strong> create, rename or switch between multiple independent projects, and share them by exporting or importing a <code>.zip</code>.</li>
         <li><strong>Fonts:</strong> built-in font catalog.</li>
         <li><strong>Packages:</strong> install PyPI packages with <code>micropip</code>.</li>
+        <li><strong>Plugins:</strong> enable official plugins (ActualDataCut, GeoCut, PhysicsCut, SymCut, AlgoCut, SignalCut) or install community plugins from GitHub, URL, or JSON.</li>
         <li><strong>History:</strong> snapshots of your code taken on every Run and while you edit, with a diff against now and one-click restore.</li>
         <li><strong>Render Queue:</strong> queue several exports (scenes, chapters, ranges, PNG frames) and render them in one go.</li>
       </ul>
@@ -1089,6 +1090,60 @@ outro: { title: Thanks for watching }</code></pre>
       <h2>Step-by-step tutorials: <code>CodeSteps</code></h2>
       <p>To write a program step by step, pass every version to one animation: <code>self.play(CodeSteps(v1, v2, v3, v4))</code>, or <code>TransformCode.chain(v1, v2, v3, v4)</code>. <code>v1</code> must already be on screen. Each step is a <code>TransformCode</code> into the next version and takes <code>step_time</code> seconds, with <code>pause</code> seconds between steps. Options such as <code>highlight</code>, <code>focus</code> and <code>shift</code> apply to every step. When it ends, the last version is on screen.</p>
       <div class="doc-example" data-example-id="example:code-steps"></div>
+    `,
+  },
+  {
+    id: "plugins",
+    title: "Plugins (Official & Community)",
+    html: `
+      <h1>DataCut Plugin System</h1>
+      <p>DataCut's browser-native plugin system extends the editor with <strong>Pyodide/WASM packages</strong>, custom Python modules, Mobjects in <strong>Visual Mode's Shelf</strong> &amp; Monaco autocomplete, and docked <strong>interactive sidebar panels</strong>.</p>
+      <p>Open the <strong>Plugins</strong> (puzzle piece) view in the Activity Bar to enable official plugins, manage active plugins, or install community plugins from GitHub, a manifest URL, a local <code>.json</code> file, or pasted JSON.</p>
+
+      <h2>Official Plugins</h2>
+      <table>
+        <thead>
+          <tr><th>Plugin</th><th>Packages &amp; Engine</th><th>Mobjects &amp; Sidebar Panel</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>ActualDataCut</strong></td><td><code>pandas</code>, <code>scikit-learn</code>, <code>scipy</code>, <code>statsmodels</code></td><td><strong>Data Explorer</strong> panel + <code>DataFrameTable</code>, <code>RegressionPlot</code>, <code>ClusterScatterPlot</code>, <code>DistributionPlot</code>, <code>CorrelationHeatmap</code>, <code>ConfusionMatrixPlot</code>, <code>ROCCurvePlot</code>, <code>FeatureImportancePlot</code> (all plots support <code>use_typst=True</code>).</td></tr>
+          <tr><td><strong>GeoCut</strong></td><td><code>geopandas</code>, <code>osmnx</code>, <code>networkx</code>, <code>shapely</code>, <code>pyproj</code></td><td><strong>Geo Studio</strong> panel + 176-country Natural Earth <code>WorldChoroplethMap</code>, real Santiago OSM <code>StreetRoutingPlot</code> (batched 60fps A* &amp; Dijkstra animations), <code>CityStreetMap</code>, and 3D NASA Day/Night <code>EarthGlobe3D</code> with depth-tested 3D flight arcs.</td></tr>
+          <tr><td><strong>PhysicsCut</strong></td><td><strong>Rapier3D WASM</strong> + <code>scipy</code>, <code>sympy</code></td><td><strong>Physics Lab</strong> panel + live 6-DOF 3D rigid-body <code>PhysicsWorld3D</code> &amp; <code>RigidBodyTower3D</code>, plus <code>ProjectileMotion</code> and <code>SpringMassOscillator</code> (with <code>use_typst=True</code>).</td></tr>
+          <tr><td><strong>SymCut</strong></td><td><code>sympy</code> + native <strong>Typst</strong></td><td><strong>CAS Workbench</strong> panel (Diff, Integrate, Factor, Expand, Taylor, Solve → insert as <code>Typst(...)</code>) + <code>RiemannSumPlot</code> and <code>TaylorApproxPlot</code> with Typst math titles.</td></tr>
+          <tr><td><strong>AlgoCut</strong></td><td><code>networkx</code></td><td><strong>Graph &amp; Algo</strong> panel + <code>GraphMobject</code> (shortest-path highlight) and <code>ArrayVisualizer</code> (with <code>use_typst=True</code>).</td></tr>
+          <tr><td><strong>SignalCut</strong></td><td><code>scipy</code></td><td><strong>Signal &amp; DSP</strong> panel + <code>SpectrumBarsPlot</code> real FFT magnitude spectrum (with <code>use_typst=True</code>).</td></tr>
+        </tbody>
+      </table>
+
+      <h2>Installing Community Plugins</h2>
+      <p>Switch to the <strong>Community</strong> tab inside the Plugins panel:</p>
+      <ul>
+        <li><strong>GitHub repo:</strong> type <code>owner/repo</code> or <code>owner/repo@branch</code> (DataCut fetches <code>datacut-plugin.json</code> and relative <code>python_entry</code> / <code>ui_entry</code> files automatically).</li>
+        <li><strong>Manifest URL:</strong> paste any CORS-enabled HTTPS URL to a <code>datacut-plugin.json</code>.</li>
+        <li><strong>Local <code>.json</code> upload</strong> or <strong>Paste JSON Manifest</strong> directly in the panel.</li>
+      </ul>
+
+      <h2>Creating Your Own Community Plugin</h2>
+      <p>Host a public GitHub repository with a <code>datacut-plugin.json</code> manifest, a plain synchronous Python module (<code>my_plugin.py</code>), and an optional JS ES module (<code>panel.js</code>):</p>
+      <pre><code>{
+  "id": "my-awesome-plugin",
+  "name": "My Awesome Plugin",
+  "version": "1.0.0",
+  "description": "Custom Mobjects and sidebar studio",
+  "icon": "&lt;svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'&gt;&lt;circle cx='12' cy='12' r='9'/&gt;&lt;/svg&gt;",
+  "pythonPackages": ["scipy"],
+  "python_entry": "my_plugin.py",
+  "ui_entry": "panel.js",
+  "mobjects": [
+    { "name": "NeonBadge", "category": "My Plugin", "positional": ["\"Hello\""], "defaults": {}, "desc": "Glowing badge", "is_vmobject": true }
+  ],
+  "exampleScene": "from datacut import *\\nfrom my_plugin import NeonBadge\\nclass Demo(Scene):\\n    def construct(self):\\n        self.play(FadeIn(NeonBadge('Hi!')))\\n"
+}</code></pre>
+      <ul>
+        <li><strong>Automatic async promotion:</strong> Write normal synchronous Python in <code>my_plugin.py</code> — DataCut's <code>browser_code_transform.py</code> automatically promotes functions and classes using <code>Text</code>, <code>Typst</code>, or <code>Table</code> for the browser.</li>
+        <li><strong>Custom UI panel:</strong> Export <code>export default async function setup(api)</code> in <code>panel.js</code> and call <code>api.registerSidebarPanel({ id, title, icon, description, mount })</code>. Use built-in classes (<code>.adc-input</code>, <code>.adc-select</code>, <code>.adc-btn</code>, <code>.adc-grid-2</code>, <code>.adc-grid-3</code>, <code>.adc-field</code>, <code>.adc-output</code>) to match the editor's dark theme.</li>
+        <li><strong>Full guide:</strong> See <code>PLUGINS.md</code> in the repository for the complete manifest schema, <code>PluginAPI</code> reference, and Pyodide best practices.</li>
+      </ul>
     `,
   },
   {

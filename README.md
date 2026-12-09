@@ -23,6 +23,7 @@ class HelloDataCut(Scene):
 ## Contents
 
 - [The browser editor](#the-browser-editor)
+- [Plugins](PLUGINS.md)
 - [Features](#features)
 - [Local installation](#local-installation)
 - [Command line](#command-line)
@@ -56,6 +57,7 @@ The editor runs the full engine in the browser with **Pyodide** and **WebGPU**. 
 - **Charts from data files.** Drop a `.csv`, `.tsv` or `.json` file onto the Visual Mode canvas, pick a chart and its columns, and the editor writes `LineChart.from_data(...)` for you.
 - **What's New.** When a new DataCut version is released, the editor shows its changelog (the GitHub release notes) the next time you open it; the **What's New** button shows every release.
 - **Built-in documentation** with a quick tour, a guide to every editor feature, interactive examples you can **preview right inside the docs** or add as a project in one click, and a full **API Reference**.
+- **Plugin System (Official & Community).** Enable browser-native plugins with Pyodide packages, custom Mobjects in Visual Mode & Monaco, and interactive sidebar UI panels — including **ActualDataCut** (Pandas/ML), **GeoCut** (GeoPandas Natural Earth maps, OSMnx A\*/Dijkstra routing, 3D NASA Earth Globe), **PhysicsCut** (live 3D Rapier3D WASM rigid-body engine), **SymCut** (SymPy + Typst CAS), **AlgoCut** (NetworkX), and **SignalCut** (SciPy FFT), plus unofficial community plugins installable from GitHub, URL, or JSON. See [PLUGINS.md](PLUGINS.md).
 
 ## Features
 
@@ -75,6 +77,7 @@ The editor runs the full engine in the browser with **Pyodide** and **WebGPU**. 
 | **Media** | Images, SVG, and `VideoMobject`, including `VideoMobject.from_scene(OtherScene)` to embed one scene inside another |
 | **Production** | A navigable timeline (chapters, range export, erasing the future), interactive recording, `SceneTask`, a performance overlay, `PresentationScene`, 2D/3D picking, incremental rendering (`--cache_sections`), quality profiles, GPU video encoding, vertical presets with safe-zone guides, and publishing extras: YouTube chapter timestamps (`<Scene>.chapters.txt`), thumbnails (`self.thumbnail()`, `--thumbnail`), several aspect ratios in one render (`--variants`), and one-call vertical export (`export_vertical`, `fit_to_safe_zone`) |
 | **Projects and brand kits** | `datacut new` scaffolds a project (assets, scenes, config, brand kit) from a template; a `brand.yml` sets a channel's colors, fonts, logo and CSS, with `BrandTitleCard`, `BrandIntro`, `BrandOutro` and `self.play_intro()` / `self.play_outro()` |
+| **Plugin system** | Browser-native Pyodide/WASM plugins (official + community via GitHub/URL/JSON) with automatic async class promotion, Visual Mode Shelf integration, and custom sidebar UI panels — see [PLUGINS.md](PLUGINS.md) |
 
 ## Local installation
 
