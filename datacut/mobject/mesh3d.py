@@ -1533,14 +1533,11 @@ class MeshDrawing(SurfaceDrawing):
     half shows as one, its back and the insides of its walls hidden by its front, rather than
     every layer of it blended over the others, each a little lighter, in whatever order its
     triangles happen to be sorted.
+
+    Left out of depth peeling, see renderer.depth_peeling, which would show every layer of it.
     """
 
-    def write_uniforms(self) -> bool:
-        # No sorting of triangles, which the passes below make needless
-        from datacut.renderer.drawing import Drawing
-        changed = Drawing.write_uniforms(self)
-        self.ordered = False
-        return changed
+    peels = True
 
     def can_follow(self, previous) -> bool:
         """

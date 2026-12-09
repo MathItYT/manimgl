@@ -46,10 +46,13 @@ class Material(object):
         self.uniform_buffer = buffer_owner.uniform_buffer(mobject.uniforms.array.nbytes)
         self.data_buffer = buffer_owner.data_buffer(self.record_size)
 
-        self.modules = {
-            name: gpu.module(self.get_code(mobject, filename, replacements))
+        # The source as compiled, from which a variant may be made, see peel_module
+        self.codes = {
+            name: self.get_code(mobject, filename, replacements)
             for name, filename, replacements in specs
         }
+        self.modules = {name: gpu.module(code) for name, code in self.codes.items()}
+        self.peel_modules: dict[tuple[str, int], Any] = {}
 
     def get_code(self, mobject: Mobject, filename: str, replacements: dict[str, str]) -> str:
         """
@@ -63,6 +66,19 @@ class Material(object):
         for old, new in replacements.items():
             code = re.sub(old, new, code)
         return code
+
+    def peel_module(self, samples: int, name: str = "main") -> Any:
+        """
+        The named module made over for depth peeling at this many samples, see
+        renderer.depth_peeling, or None where its source is not one peeling knows how to
+        make over, in which case these mobjects are drawn the ordinary way
+        """
+        key = (name, samples)
+        if key not in self.peel_modules:
+            from datacut.renderer.depth_peeling import peel_shader_code
+            code = peel_shader_code(self.codes.get(name) or "", samples)
+            self.peel_modules[key] = None if code is None else self.gpu.module(code)
+        return self.peel_modules[key]
 
     def pipeline(self, module: str, state: PipelineState) -> Any:
         """The pipeline for one pass, naming the module by what the drawing asked for it as"""

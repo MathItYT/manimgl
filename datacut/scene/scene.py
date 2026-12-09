@@ -1332,11 +1332,11 @@ class Scene(object):
                 self.add(animation.mobject)
                 all_mobjects = all_mobjects.union(family)
 
-    def progress_through_animations(self, animations: Iterable[Animation]) -> bool:
+    def progress_through_animations(self, animations: Iterable[Animation], preserve_clock: bool = False) -> bool:
         with self.timeline.advancing_time():
-            return self._progress_through_animations(animations)
+            return self._progress_through_animations(animations, preserve_clock=preserve_clock)
 
-    def _progress_through_animations(self, animations: Iterable[Animation]) -> bool:
+    def _progress_through_animations(self, animations: Iterable[Animation], preserve_clock: bool = False) -> bool:
         last_t = 0
         for t in self.get_animation_time_progression(animations):
             self.check_hot_reload()
@@ -1347,19 +1347,22 @@ class Scene(object):
             last_t = t
             # The clock moves before anything else in the frame, so that time
             # based updaters are evaluated at the moment the frame stands for.
-            self.increment_time(dt)
-            if sys.platform == "emscripten":
-                browser_audio.sync(self.time, self._interactive_sound_events, self._browser_sound_clips)
+            if not preserve_clock:
+                self.increment_time(dt)
+                if sys.platform == "emscripten":
+                    browser_audio.sync(self.time, self._interactive_sound_events, self._browser_sound_clips)
             for animation in animations:
                 animation.update_reference_mobjects(dt, frame_rate=self.camera.fps)
                 alpha = t / animation.run_time
                 animation.interpolate(alpha)
             # Updaters on the mobjects themselves have the last word, applied
             # on top of whatever the animations just interpolated
-            self.update_mobjects(dt)
-            self.timeline.note_frame(dt, t)
-            self.draw_frame(dt)
-            self.emit_frame()
+            if not preserve_clock:
+                self.update_mobjects(dt)
+                self.timeline.note_frame(dt, t)
+            self.draw_frame(dt, force_draw=preserve_clock)
+            if not preserve_clock:
+                self.emit_frame()
         return True
 
     def finish_animations(self, animations: Iterable[Animation]) -> None:
@@ -1412,18 +1415,19 @@ class Scene(object):
             self.hold_loop()
         if register:
             self.timeline.go_live()
-        preserve_clock = not register and self.timeline._in_input > 0
+        preserve_clock = not register and (self.timeline._in_input > 0 or self.timeline.browsing or self.paused)
         if preserve_clock:
             saved_time = self.time
             saved_num_plays = self.num_plays
-        self.pre_play()
+        else:
+            self.pre_play()
         before = self.timeline.state_before_play(animations) if register else None
         if register:
             self._end_chapter()
         self.begin_animations(animations)
         play_record = self._record_play(animations, register, before, name)
         try:
-            no_interrupt = self.progress_through_animations(animations)
+            no_interrupt = self.progress_through_animations(animations, preserve_clock=preserve_clock)
         finally:
             if register:
                 self.timeline.current_play = None
@@ -1509,11 +1513,12 @@ class Scene(object):
             await self.hold_loop_async()
         if register:
             self.timeline.go_live()
-        preserve_clock = not register and self.timeline._in_input > 0
+        preserve_clock = not register and (self.timeline._in_input > 0 or self.timeline.browsing or self.paused)
         if preserve_clock:
             saved_time = self.time
             saved_num_plays = self.num_plays
-        self.pre_play()
+        else:
+            self.pre_play()
         before = self.timeline.state_before_play(animations) if register else None
         if register:
             self._end_chapter()
@@ -1553,11 +1558,11 @@ class Scene(object):
                 if self.should_end_playing:
                     self.should_end_playing = False
                     break
-                if self.paused:
+                if register and self.paused:
                     last_frame_time = await self._browser_frame()
                     self.draw_frame(0, force_draw=True)
                     continue
-                if self.timeline.browsing:
+                if register and self.timeline.browsing:
                     self.timeline.go_live()
                 fixed_dt = self._fixed_dt()
                 if fixed_dt is not None:
@@ -1679,11 +1684,11 @@ class Scene(object):
                     await self._browser_frame()
                     self.post_play()
                     return
-                if self.paused:
+                if register and self.paused:
                     last_frame_time = await self._browser_frame()
                     self.draw_frame(0, force_draw=True)
                     continue
-                if self.timeline.browsing:
+                if register and self.timeline.browsing:
                     self.timeline.go_live()
 
                 fixed_dt = self._fixed_dt()

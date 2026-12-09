@@ -76,7 +76,7 @@ class Surface(Mobject):
         # rows/columns of approximating squares
         resolution: Tuple[int, int] = (101, 101),
         preferred_creation_axis: int = 1,
-        # Only wanted by a surface which folds over itself, see set_sort_to_camera
+        # Kept for the scenes which pass it; nothing is sorted any more, see set_sort_to_camera
         sort_to_camera: bool = False,
         **kwargs
     ):
@@ -229,8 +229,8 @@ class Surface(Mobject):
 
     def is_opaque(self) -> bool:
         """
-        Whether nothing behind the surface shows through it, which decides whether its
-        triangles have to be drawn in order, see SurfaceDrawing.
+        Whether nothing behind the surface shows through it, which decides whether it is
+        drawn by depth peeling, see renderer.depth_peeling.
 
         Asked once a frame, so worked out only when the data has been written to since the last
         ask. It cannot be settled in set_opacity instead: a surface fading in or transforming
@@ -245,7 +245,7 @@ class Surface(Mobject):
     def get_triangles(self) -> Tuple[np.ndarray, Vect3Array]:
         """
         Which vertex each triangle of the mesh starts at, and where the middle of it sits, for
-        whatever wants them in an order of its own, see SurfaceDrawing.
+        whatever wants them in an order of its own.
 
         A grid of points is expanded into two triangles per square, taking the corners the
         vertex shader gives them, see inserts/surface_mesh.wgsl. Points which are no grid, as
@@ -273,9 +273,10 @@ class Surface(Mobject):
 
     def set_sort_to_camera(self, sort: bool = True) -> Self:
         """
-        Asks for the surface's triangles to be drawn furthest from the camera first, whether or
-        not it can be seen through. One which can be is drawn that way regardless, so this is
-        really for turning it off, and for scenes written when it had to be asked for.
+        Kept for the scenes which call it, and does nothing to how the surface is drawn: a
+        surface which can be seen through is depth peeled, see renderer.depth_peeling, which
+        blends its layers nearest first whatever order its triangles come in, so nothing is
+        sorted to the camera any more.
         """
         for mob in self.get_family():
             if isinstance(mob, Surface):
@@ -283,8 +284,7 @@ class Surface(Mobject):
         return self
 
     def always_sort_to_camera(self, camera=None) -> Self:
-        # Kept for the scenes which call it. Nothing needs the camera any more, nor an
-        # updater to do the sorting, see set_sort_to_camera
+        # Kept for the scenes which call it, see set_sort_to_camera
         return self.set_sort_to_camera()
 
     def get_unit_normals(self) -> Vect3Array:

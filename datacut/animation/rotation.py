@@ -43,6 +43,13 @@ class Rotating(Animation):
             **kwargs
         )
 
+    def begin(self) -> None:
+        super().begin()
+        if self.about_point is None and self.about_edge is not None:
+            self._resolved_about_point = self.mobject.get_bounding_box_point(self.about_edge).copy()
+        else:
+            self._resolved_about_point = self.about_point
+
     def interpolate_mobject(self, alpha: float) -> None:
         pairs = zip(
             self.mobject.family_members_with_points(),
@@ -51,11 +58,12 @@ class Rotating(Animation):
         for sm1, sm2 in pairs:
             for key in sm1.pointlike_data_keys:
                 sm1.data[key] = sm2.data[key]
+        about_pt = getattr(self, "_resolved_about_point", self.about_point)
         self.mobject.rotate(
             self.rate_func(self.time_spanned_alpha(alpha)) * self.angle,
             axis=self.axis,
-            about_point=self.about_point,
-            about_edge=self.about_edge,
+            about_point=about_pt,
+            about_edge=None if about_pt is not None else self.about_edge,
         )
 
     editor_thumbnail = (

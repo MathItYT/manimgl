@@ -373,6 +373,78 @@ class Demo(Base):
         except StopIteration as e:
             self.assertEqual(e.value, "async:y")
 
+    def test_custom_class_with_async_init_automatically_promoted(self):
+        source = """
+from datacut import *
+
+class MyCard(VGroup):
+    def __init__(self, title):
+        super().__init__()
+        self.label = Text(title)
+        self.add(self.label)
+
+class Deck(VGroup):
+    def __init__(self, items):
+        super().__init__()
+        for item in items:
+            self.add(MyCard(item))
+
+class Demo(Scene):
+    def construct(self):
+        d = Deck(["A", "B"])
+        self.add(d)
+"""
+        transformed = transform_browser_source(source)
+        compile(transformed, "<string>", "exec")
+        self.assertIn("async def create(cls, title):", transformed)
+        self.assertIn("self.label = await Text.create(title)", transformed)
+        self.assertIn("async def create(cls, items):", transformed)
+        self.assertIn("self.add(await MyCard.create(item))", transformed)
+        self.assertIn("d = await Deck.create(['A', 'B'])", transformed)
+
+    def test_imported_plugin_class_automatically_promoted_and_awaited(self):
+        import importlib
+        import os
+        import sys
+        import tempfile
+        from datacut.utils.browser_code_transform import install_browser_import_hook
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            plugin_path = os.path.join(tmpdir, "my_plugin_mod.py")
+            with open(plugin_path, "w", encoding="utf-8") as f:
+                f.write(
+                    "class CustomBadge:\n"
+                    "    def __init__(self, label):\n"
+                    "        self.t = Text(label)\n"
+                )
+
+            main_source = (
+                "from my_plugin_mod import CustomBadge\n"
+                "class PluginDemo(Scene):\n"
+                "    def construct(self):\n"
+                "        b = CustomBadge('Hi')\n"
+            )
+
+            old_cwd = os.getcwd()
+            old_meta = list(sys.meta_path)
+            old_path = list(sys.path)
+            try:
+                os.chdir(tmpdir)
+                sys.path.insert(0, tmpdir)
+                transformed = transform_browser_source(main_source)
+                self.assertIn("b = await CustomBadge.create('Hi')", transformed)
+
+                install_browser_import_hook(tmpdir)
+                sys.modules.pop("my_plugin_mod", None)
+                mod = importlib.import_module("my_plugin_mod")
+                self.assertTrue(hasattr(mod.CustomBadge, "create"))
+                self.assertTrue(inspect.iscoroutinefunction(mod.CustomBadge.create))
+            finally:
+                os.chdir(old_cwd)
+                sys.meta_path[:] = old_meta
+                sys.path[:] = old_path
+                sys.modules.pop("my_plugin_mod", None)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-import numpy as np
-import wgpu
-
 from datacut.renderer.pipeline import DEFAULT
 from datacut.renderer.pipeline import KEEP
 from datacut.renderer.pipeline import PipelineState
@@ -403,145 +400,32 @@ TRANSPARENT_DEFAULT = PipelineState(
 class SurfaceDrawing(Drawing):
     """
     Drawing for ordinary 3D surfaces.
+
+    One which can be seen through is not drawn here but by depth peeling, see
+    renderer.depth_peeling, which finds for every pixel each of its layers in turn, nearest
+    first, so that it blends right whatever order its triangles, or the surfaces, come in. What
+    is left to draw here, an opaque surface, needs no order at all, depth deciding what hides
+    what; nor does one peeling leaves out, see DepthPeeler.takes.
     """
 
-    def __init__(
-        self,
-        material: Material,
-        mobject: Mobject,
-    ):
-        super().__init__(
-            material,
-            mobject,
-        )
-
-        self.order_buffer: Any = None
-        self.order_count = 0
-        self.ordered = False
-
-    def write_uniforms(self) -> bool:
-        changed = super().write_uniforms()
-
-        surface = self.mobject
-
-        was = self.ordered
-        count = self.order_count
-
-        sort = (
-            surface.sort_to_camera
-            or not surface.is_opaque()
-        )
-
-        self.ordered = (
-            sort
-            and self.order_triangles_by_depth()
-        )
-
-        self.invalidated = (
-            self.invalidated
-            or self.ordered != was
-            or self.order_count != count
-        )
-
-        return changed
-
-    def order_triangles_by_depth(self) -> bool:
-        first_vertices, middles = (
-            self.mobject.get_triangles()
-        )
-
-        if len(first_vertices) == 0:
-            return False
-
-        camera_position = (
-            self.material.gpu.frame_uniforms[
-                "camera_position"
-            ]
-        )
-
-        offsets = (
-            middles
-            - np.array(camera_position)
-        )
-
-        order = np.argsort(
-            -np.einsum(
-                "ij,ij->i",
-                offsets,
-                offsets,
-            )
-        )
-
-        vertices = (
-            first_vertices[
-                order,
-                np.newaxis,
-            ]
-            + np.arange(3)
-        )
-
-        self.write_order_buffer(
-            vertices.astype(
-                np.uint32
-            ).reshape(-1)
-        )
-
-        return True
-
-    def write_order_buffer(
-        self,
-        indices: np.ndarray,
-    ) -> None:
-        if (
-            self.order_buffer is not None
-            and self.order_buffer.size
-            != indices.nbytes
-        ):
-            self.order_buffer.destroy()
-            self.order_buffer = None
-
-        if self.order_buffer is None:
-            self.order_buffer = (
-                self.material.gpu.device.create_buffer(
-                    size=indices.nbytes,
-                    usage=(
-                        wgpu.BufferUsage.INDEX
-                        | wgpu.BufferUsage.COPY_DST
-                    ),
-                )
-            )
-
-        self.material.gpu.queue.write_buffer(
-            self.order_buffer,
-            0,
-            indices,
-        )
-
-        self.order_count = len(indices)
+    # Drawn by depth peeling when it can be seen through, see DepthPeeler.takes
+    peels = True
 
     def draw_passes(
         self,
         render_pass: RenderPass,
     ) -> None:
-        if not self.ordered:
-            super().draw_passes(
-                render_pass,
-            )
-            return
-
         mob = self.mobject
-        state = (
-            DEFAULT
-            if getattr(mob, "is_opaque", lambda: True)()
-            else TRANSPARENT_DEFAULT
-        )
-
         self.draw_pass(
             render_pass,
             "main",
-            state,
-            self.order_count,
-            self.order_buffer,
+            (
+                DEFAULT
+                if getattr(mob, "is_opaque", lambda: True)()
+                else TRANSPARENT_DEFAULT
+            ),
+            self.material.verts_per_record
+            * self.records,
         )
 
 
@@ -642,6 +526,8 @@ VMOBJECT_COLOR = PipelineState(
 class VDrawing(Drawing):
     merges = True
     records_between = 1
+    peels = True
+    peel_mode = "vmobject"
 
     fill_file = "fill.wgsl"
     stroke_file = "stroke.wgsl"
@@ -834,6 +720,11 @@ class VDrawing(Drawing):
             super().can_follow(previous)
             and self.stroke_behind
             == previous.stroke_behind
+        ):
+            return False
+
+        if self.depth_test and (
+            self.mobject.is_opaque() != previous.mobject.is_opaque()
         ):
             return False
 

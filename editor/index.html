@@ -3596,6 +3596,9 @@
     import { createTemplatePicker } from "./project_templates.js";
     import { createBrandKit } from "./brand_kit.js";
     import { exportOfflineVideo, supportsWebCodecsExport } from "./video_exporter.js";
+    import { createPluginManager } from "./plugin_manager.js";
+    import { actualDataCutPlugin } from "./plugins/actual_datacut.js";
+    import { EXTRA_OFFICIAL_PLUGINS } from "./plugins/official_plugins.js";
 
     const RESERVED_EXAMPLE_IDS = new Set(Object.keys(DOCS_EXAMPLES));
 
@@ -5671,11 +5674,20 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
       }
     }
 
+    // Written into /assets by plugin_manager.js when a plugin is enabled, from the plugin's own
+    // code: owned by the runtime, never by the project. A copy kept in the project would be
+    // written back over the plugin's current module on every run, and so go stale.
+    const PLUGIN_RUNTIME_DIR = "_datacut_plugins";
+
+    function isPluginRuntimePath(relPath) {
+      return relPath === PLUGIN_RUNTIME_DIR || relPath.startsWith(PLUGIN_RUNTIME_DIR + "/");
+    }
+
     function clearPyodideAssetDir() {
       if (!pyodide) return;
       ensureAssetDir();
       for (const child of pyodide.FS.readdir(ASSET_DIR)) {
-        if (child === "." || child === "..") continue;
+        if (child === "." || child === ".." || child === PLUGIN_RUNTIME_DIR) continue;
         removePyodidePathRecursive(ASSET_DIR + "/" + child);
       }
     }
@@ -5683,7 +5695,9 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
     async function syncProjectFilesToPyodide() {
       if (!pyodide) return;
       clearPyodideAssetDir();
-      const entries = Array.from(projectFiles.values()).sort((a, b) => a.path.localeCompare(b.path));
+      const entries = Array.from(projectFiles.values())
+        .filter(e => !isPluginRuntimePath(e.path))
+        .sort((a, b) => a.path.localeCompare(b.path));
       const pyFiles = [];
       for (const entry of entries) {
         if (entry.kind === "dir") {
@@ -5726,6 +5740,8 @@ json.dumps({"modules": sorted(_modules), "exports": _exports})
     }
 
     function isIgnoredRuntimePath(relPath) {
+      // Also drops copies an older editor saved into the project, see sync step 3
+      if (isPluginRuntimePath(relPath)) return true;
       const parts = relPath.split("/");
       for (const part of parts) {
         if (part === "__pycache__" || part.endsWith(".pyc") || part.endsWith(".pyo")) {
@@ -7805,6 +7821,9 @@ if os.path.isdir(${JSON.stringify(assetDir)}):
     os.chdir(${JSON.stringify(assetDir)})
 if ${JSON.stringify(assetDir)} not in sys.path:
     sys.path.insert(0, ${JSON.stringify(assetDir)})
+_plugins_dir = os.path.join(${JSON.stringify(assetDir)}, "_datacut_plugins")
+if os.path.isdir(_plugins_dir) and _plugins_dir not in sys.path:
+    sys.path.insert(0, _plugins_dir)
 # Drop cached user modules under /assets so edits always reload cleanly
 _asset_root = os.path.abspath(${JSON.stringify(assetDir)})
 for _mod_name, _mod_obj in list(sys.modules.items()):
@@ -9304,6 +9323,68 @@ _editor_mode`;
       showToast,
     });
     SIDEBAR_MAP[brandKit.panelId] = brandKit.buttonId;
+
+    const pluginManager = createPluginManager({
+      activityBar: document.getElementById("activity-bar"),
+      sidebar: document.getElementById("ide-sidebar"),
+      sidebarMap: SIDEBAR_MAP,
+      onToggleSidebar: toggleSidebarView,
+      onCloseSidebar: closeSidebar,
+      getPyodide: () => pyodide,
+      runPython: code => pyodide ? pyodide.runPythonAsync(code) : Promise.reject(new Error("Python is still loading.")),
+      refreshCompletions: () => refreshPythonCompletionIndex(),
+      onCatalogChanged: cat => {
+        if (typeof visualEditor !== "undefined") visualEditor?.setPluginCatalog?.(cat);
+      },
+      insertCode: async (code) => {
+        if (!code || !editor) return;
+        const src = editor.getValue();
+        if (pyodide) {
+          try {
+            const op = { op: "insert_custom_code", code, scene_name: selectedSceneName || null };
+            const raw = await pyodide.runPythonAsync(
+              "import json\nfrom datacut.utils.visual_editor import apply_visual_operation\n" +
+              `json.dumps(apply_visual_operation(json.loads(${JSON.stringify(JSON.stringify(src))}), json.loads(${JSON.stringify(JSON.stringify(op))})))`
+            );
+            const res = JSON.parse(String(raw));
+            if (res.ok && res.source) {
+              editor.setValue(res.source);
+              saveSource(res.source);
+              await flushCurrentEditorFile();
+              if (typeof visualEditor !== "undefined" && visualEditor?.isActive()) visualEditor.refresh();
+              return;
+            }
+          } catch (_) {}
+        }
+        const next = src.trimEnd() + "\n\n" + code + "\n";
+        editor.setValue(next);
+        saveSource(next);
+        await flushCurrentEditorFile();
+      },
+      setSceneCode: async (code, { run = true } = {}) => {
+        if (!editor || !code) return;
+        if (currentOpenFile && !currentOpenFile.toLowerCase().endsWith(".py")) {
+          const pyPath = getRunnablePythonInfo().path || "main.py";
+          await openProjectFile(pyPath);
+        }
+        editor.setValue(code);
+        saveSource(code);
+        await flushCurrentEditorFile();
+        refreshSceneSelector();
+        if (typeof visualEditor !== "undefined" && visualEditor?.isActive()) await visualEditor.refresh();
+        if (run && pyodide) runScene({ keepTime: false, queue: true });
+      },
+      listFiles: () => [...projectFiles.keys()],
+      readFileText: (path) => {
+        const e = projectFiles.get(normalizeRelPath(path));
+        return e && e.bytes ? new TextDecoder().decode(e.bytes) : null;
+      },
+      writeFileText: (path, text) => writeProjectFileBytes(path, new TextEncoder().encode(String(text))),
+      setStatus,
+      showToast,
+      officialPlugins: [actualDataCutPlugin, ...EXTRA_OFFICIAL_PLUGINS],
+    });
+    window.__datacutPlugins = pluginManager;
     document.getElementById("dependencies-form").addEventListener("submit", async event => {
       event.preventDefault();
       const name = dependencyNameInput.value.trim();
@@ -10203,8 +10284,13 @@ except Exception as e:
 `);
 
         try {
-          const transformSourceUrl = new URL("../datacut/utils/browser_code_transform.py", document.baseURI);
-          const transformCode = await fetch(transformSourceUrl, { cache: "no-store" }).then(r => r.ok ? r.text() : null);
+          let transformCode = null;
+          for (const rel of ["./browser_wasm/browser_code_transform.py", "../datacut/utils/browser_code_transform.py"]) {
+            try {
+              const r = await fetch(new URL(rel, document.baseURI), { cache: "no-store" });
+              if (r.ok) { transformCode = await r.text(); break; }
+            } catch (_) {}
+          }
           if (transformCode) {
             await pyodide.runPythonAsync(`
 import sys
@@ -10275,6 +10361,12 @@ if _pkg_spec and _pkg_spec.submodule_search_locations:
           }
         }
         renderPythonDependencies();
+        setLoading(true, "Restoring enabled plugins…");
+        try {
+          await pluginManager.restoreEnabled();
+        } catch (err) {
+          console.warn("[plugins restore]", err);
+        }
         await refreshPythonCompletionIndex();
 
         setLoading(true, "Syncing project files…");

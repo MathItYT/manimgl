@@ -146,6 +146,7 @@ export function createVisualEditor({
 }) {
   let catalog = null;
   let customClasses = { mobjects: [], animations: [], vfx: [], tasks: [], modifiers: [], materials: [] };
+  let pluginCatalog = { mobjects: [], animations: [], inspectorWidgets: [] };
   let model = null;
   let liveLayout = { objects: [], frame_width: 14.222, frame_height: 8.0 };
   let isActive = false;
@@ -619,10 +620,10 @@ export function createVisualEditor({
   }
 
   function allMobjects() {
-    return [...(customClasses.mobjects || []), ...(catalog?.mobjects || [])];
+    return [...(pluginCatalog.mobjects || []), ...(customClasses.mobjects || []), ...(catalog?.mobjects || [])];
   }
   function allAnimations() {
-    return [...(customClasses.animations || []), ...(catalog?.animations || [])];
+    return [...(pluginCatalog.animations || []), ...(customClasses.animations || []), ...(catalog?.animations || [])];
   }
   function allVfx() {
     return [...(customClasses.vfx || []), ...(catalog?.vfx || [])];
@@ -932,8 +933,12 @@ export function createVisualEditor({
     let content = "";
 
     if (shelfTab === "objects") {
-      const customMobs = (customClasses.mobjects || []).filter(m => !q || m.name.toLowerCase().includes(q) || m.category.toLowerCase().includes(q));
-      requestMissingThumbnails(customMobs.map(m => m.name));
+      const pluginMobNames = new Set((pluginCatalog.mobjects || []).map(m => m.name));
+      const customMobs = [
+        ...(pluginCatalog.mobjects || []),
+        ...(customClasses.mobjects || []).filter(m => !pluginMobNames.has(m.name)),
+      ].filter(m => !q || m.name.toLowerCase().includes(q) || m.category.toLowerCase().includes(q));
+      requestMissingThumbnails(customMobs.filter(m => !m.thumbnail).map(m => m.name));
       const builtinList = q
         ? catalog.mobjects.filter(m => m.name.toLowerCase().includes(q) || m.category.toLowerCase().includes(q))
         : QUICK_PALETTE_NAMES.map(n => catalog.mobjects.find(m => m.name === n)).filter(Boolean);
@@ -970,15 +975,15 @@ export function createVisualEditor({
             <div class="vs-tile" draggable="true" data-drag-kind="mobject" data-mob-name="${escHtml(m.name)}" title="Drag onto canvas: ${escHtml(m.name)} (${escHtml(m.category)})">
               ${iconForMobject(m.name)}
               <span>${escHtml(m.name)}</span>
-              ${m.is_custom ? `<small class="vs-tag" style="margin:0;font-size:8.5px">Custom</small>` : ""}
+              ${m.is_custom ? `<small class="vs-tag" style="margin:0;font-size:8.5px">${escHtml(m.plugin_name || "Custom")}</small>` : ""}
             </div>`).join("")}
         </div>
         ${!q ? `<div class="vs-hint">Search above to browse all ${catalog.mobjects.length} DataCut objects${customMobs.length ? ` + ${customMobs.length} custom` : ""}</div>` : ""}
       `;
     } else if (shelfTab === "anims") {
-      const customAnims = (customClasses.animations || [])
+      const customAnims = [...(pluginCatalog.animations || []), ...(customClasses.animations || [])]
         .filter(a => !q || a.name.toLowerCase().includes(q) || a.category.toLowerCase().includes(q))
-        .map(a => ({ name: a.name, label: `${a.name} (Custom)`, color: "#06b6d4", extra: [], import_from: a.import_from }));
+        .map(a => ({ name: a.name, label: `${a.name} (${a.plugin_name || "Custom"})`, color: "#06b6d4", extra: [], import_from: a.import_from }));
       const builtinAnims = q
         ? catalog.animations.filter(a => a.name.toLowerCase().includes(q) || a.category.toLowerCase().includes(q))
             .map(a => ({ name: a.name, label: a.name, color: "#8b5cf6", extra: a.extra_args || [] }))
@@ -3481,6 +3486,16 @@ export function createVisualEditor({
       if (inspectorSection === "css") renderRightDock();
     },
     setPlayingState,
+    setPluginCatalog(cat) {
+      pluginCatalog = cat || { mobjects: [], animations: [], inspectorWidgets: [] };
+      for (const m of pluginCatalog.mobjects || []) {
+        if (m.name && m.thumbnail) MOBJECT_THUMBNAILS[m.name] = m.thumbnail;
+      }
+      if (isActive) {
+        renderLeftDock();
+        renderRightDock();
+      }
+    },
     isActive: () => isActive,
   };
 }

@@ -1,11 +1,11 @@
 """
-That a see through surface is drawn in an order which does not depend on how it is wound.
+That a see through surface comes out the same however it is wound.
 
-Blending is not commutative, so a surface which can be seen through has to be drawn back to
-front. Whether it is can be checked without any reference picture: the same shape parametrized
-from a different starting angle is made of the same triangles in a different order, so if the
-two do not come out looking the same, the order is deciding what the picture is, and it should
-not be.
+Blending is not commutative, so a surface which can be seen through has to be blended in depth
+order, which depth peeling does fragment by fragment, see renderer.depth_peeling. Whether it does
+can be checked without any reference picture: the same shape parametrized from a different
+starting angle is made of the same triangles in a different order, so if the two do not come
+out looking the same, the order is deciding what the picture is, and it should not be.
 
 The harness misses this, every see through surface among its cases being simple enough to
 come out right either way.
@@ -55,7 +55,7 @@ class WoundHalfwayRound(WoundTwoWays):
 class LooseTriangles(ThreeDScene):
     """
     Records three to a triangle rather than a grid, which is what an imported mesh gives.
-    Ordering these needs no grid, and it used to be given up on.
+    Peeled like any other surface.
     """
 
     def construct(self):
@@ -75,8 +75,9 @@ class LooseTriangles(ThreeDScene):
         mesh.set_color(TEAL, opacity=0.45)
         self.add(mesh)
         self.update_frame(force_draw=True)
-        drawing = self.camera.renderer.drawings[mesh]
-        print(f"ORDERED|{drawing.ordered}|{drawing.order_count}|{len(mesh.data) // 3}")
+        renderer = self.camera.renderer
+        drawing = renderer.drawings[mesh]
+        print(f"PEELED|{drawing in renderer.peeled}|{renderer.peeler.stats['layers']}|{len(mesh.data) // 3}")
 '''
 
 
@@ -111,28 +112,25 @@ def main() -> int:
     if differing:
         failures.append(
             f"a see through torus looks different wound another way, on {differing} pixels "
-            f"by up to {worst}: its triangles are not being drawn back to front"
+            f"by up to {worst}: its layers are not being blended in depth order"
         )
 
     _, output = render("LooseTriangles")
-    line = next((l for l in output.splitlines() if l.startswith("ORDERED|")), None)
+    line = next((l for l in output.splitlines() if l.startswith("PEELED|")), None)
     if line is None:
         failures.append("the loose triangle mesh reported nothing")
     else:
-        _, ordered, count, triangles = line.split("|")
-        print(f"  a mesh of {triangles} loose triangles: ordered={ordered}, "
-              f"{count} indices")
-        if ordered != "True":
-            failures.append("a see through mesh of loose triangles was not ordered at all")
-        elif int(count) != 3 * int(triangles):
-            failures.append(
-                f"{count} indices for {triangles} triangles, wanted {3 * int(triangles)}"
-            )
+        _, peeled, layers, triangles = line.split("|")
+        print(f"  a mesh of {triangles} loose triangles: peeled={peeled}, {layers} layers")
+        if peeled != "True":
+            failures.append("a see through mesh of loose triangles was not depth peeled")
+        elif int(layers) < 2:
+            failures.append(f"a mesh folding over itself was peeled to only {layers} layers")
 
     for failure in failures:
         print(f"  FAIL: {failure}")
     if not failures:
-        print("  see through surfaces are drawn back to front, however they are made")
+        print("  see through surfaces blend in depth order, however they are made")
     return 1 if failures else 0
 
 

@@ -4,6 +4,7 @@ import wgpu
 import numpy as np
 
 from datacut.constants import FRAME_WIDTH
+from datacut.renderer.depth_peeling import DepthPeeler
 from datacut.renderer.gpu import Gpu, RenderPass, UNIFORM_BLOCKS, RECORDS
 from datacut.renderer.material import Material
 from datacut.renderer.post_process import MobjectPostProcessor
@@ -101,6 +102,11 @@ class Renderer(object):
         self.samples = gpu.samples
         self.rebinds = 0
         self.shared_buffers: dict[tuple, SharedBuffer] = dict()
+        # See-through surfaces tested for depth are depth peeled after the rest of the frame,
+        # see renderer.depth_peeling; turned off, they are drawn with the rest, in no order
+        self.depth_peeling = True
+        self.peeler = DepthPeeler(gpu)
+        self.peeled: list[Drawing] = []
 
     def uniform_buffer(self, block_size: int) -> SharedBuffer:
         return self.shared_buffer(
@@ -143,6 +149,8 @@ class Renderer(object):
         self.materials.clear()
         self.drawn = []
         self.leaders = []
+        self.peeled = []
+        self.peeler.release()
 
     def get_vfx_group(self, mob: Mobject) -> Mobject | None:
         global CameraFrame
@@ -443,6 +451,7 @@ class Renderer(object):
                 self._visible_key = key
                 self.bundling.invalidate()
             self.leaders = visible
+        self.split_peeled()
 
         has_any_vfx = any(leader._vfx_sig[0] is not None for leader in self.leaders)
         frame_effects = self.get_frame_vfx_list(mobjects)
@@ -456,6 +465,7 @@ class Renderer(object):
                     self.make_draws(render_pass)
                 else:
                     render_pass.replay(bundle)
+            self.draw_peeled(attachments)
             return
 
         target_view = attachments["color_attachments"][0]["view"]
@@ -483,6 +493,7 @@ class Renderer(object):
                     self.make_draws(render_pass)
                 else:
                     render_pass.replay(bundle)
+            self.draw_peeled(attachments)
             return
 
         self.bundling.invalidate()
@@ -850,6 +861,10 @@ class Renderer(object):
             )
             clear_pass_empty.end()
 
+        # What can be seen through, over the scene and under what effects the frame has
+        if self.peeled:
+            self.peeler.render(encoder, self.peeled, accum_view, scene_depth_view)
+
         # -------------------------------------------------------------
         # 3. Final-frame post-processing, resolve, and submit to the GPU
         # -------------------------------------------------------------
@@ -865,6 +880,41 @@ class Renderer(object):
 
         # A single command buffer submitted to the device queue
         gpu.queue.submit([encoder.finish()])
+        if self.peeled:
+            self.peeler.submitted()
+
+    def split_peeled(self) -> None:
+        """
+        Takes out of the frame's leaders what is depth peeled, see DepthPeeler.takes, into
+        self.peeled, drawn after the rest of the frame, see draw_peeled
+        """
+        peeled = []
+        if self.depth_peeling:
+            peeled = [
+                ldr for ldr in self.leaders
+                if DepthPeeler.takes(ldr, ldr._vfx_sig[0] is not None, self.samples)
+            ]
+            if peeled:
+                taken = set(map(id, peeled))
+                self.leaders = [ldr for ldr in self.leaders if id(ldr) not in taken]
+        # A bundle replays the leaders it was recorded with
+        key = tuple(map(id, peeled))
+        if key != getattr(self, "_peeled_key", ()):
+            self._peeled_key = key
+            self.bundling.invalidate()
+        self.peeled = peeled
+
+    def draw_peeled(self, attachments: dict) -> None:
+        """The frame's depth peeled surfaces, over what `attachments` hold of it"""
+        if not self.peeled:
+            return
+        color = attachments["color_attachments"][0]
+        target = color.get("resolve_target") or color["view"]
+        depth = attachments["depth_stencil_attachment"]["view"]
+        encoder = self.gpu.device.create_command_encoder()
+        if self.peeler.render(encoder, self.peeled, target, depth):
+            self.gpu.queue.submit([encoder.finish()])
+            self.peeler.submitted()
 
     def is_overlay(self, ldr) -> bool:
         """Fixed in the frame and with no effects of its own: drawn over the scene, not in it"""
@@ -1240,33 +1290,18 @@ class Renderer(object):
                 self.drawings[mob] = drawing
                 drawn.append(drawing)
 
-        # Draw order:
-        # In 3D, opaque objects are drawn first with depth write,
-        # and transparent objects after, with depth test but no depth write,
-        # so that transparent surfaces gently tint the geometry behind them.
+        # Draw order: by z_index, and among what is tested for depth, what is opaque first, which
+        # writes depth, then what can be seen through, which does not, so that it tints what is
+        # behind it. Nothing is ordered by distance: a see-through surface tested for depth is
+        # depth peeled, see renderer.depth_peeling, which needs no order, and what is drawn
+        # here keeps the order it was added in.
         if len(drawn) > 1:
             drawn.sort(key=lambda d: d.mobject.z_index)
             if any(d.mobject.depth_test for d in drawn):
-                frame = getattr(self.camera, "frame", None)
-                phi = frame.get_phi() if frame is not None else 0.0
-                theta = frame.get_theta() if frame is not None else 0.0
-                if abs(phi) > 1e-3 or abs(theta) > 1e-3:
-                    cam_pos = frame.get_implied_camera_location() if frame is not None else np.array([0.0, 0.0, 10.0])
-                    cx, cy, cz = float(cam_pos[0]), float(cam_pos[1]), float(cam_pos[2])
-
-                    def depth_sort_key(d: Drawing):
-                        mob = d.mobject
-                        is_transparent = 0 if getattr(mob, "is_opaque", lambda: True)() else 1
-                        c = mob.get_center()
-                        dx = c[0] - cx
-                        dy = c[1] - cy
-                        dz = c[2] - cz
-                        return (mob.z_index, is_transparent, -(dx * dx + dy * dy + dz * dz))
-                else:
-                    def depth_sort_key(d: Drawing):
-                        mob = d.mobject
-                        is_transparent = 0 if getattr(mob, "is_opaque", lambda: True)() else 1
-                        return (mob.z_index, is_transparent)
+                def depth_sort_key(d: Drawing):
+                    mob = d.mobject
+                    is_transparent = 0 if getattr(mob, "is_opaque", lambda: True)() else 1
+                    return (mob.z_index, is_transparent)
 
                 depth_indices = [i for i, d in enumerate(drawn) if d.mobject.depth_test]
                 depth_drawings = [drawn[i] for i in depth_indices]
