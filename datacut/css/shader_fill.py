@@ -79,8 +79,12 @@ struct FillSlot {
 struct CssFillUniforms {
     // xy: uv_min, zw: uv_max of the mobject's projected bounding box
     bbox_uv: vec4f,
-    // x: mix_alpha (0..1), y: has_slot_b (0 or 1), zw: viewport (w, h)
+    // x: mix_alpha (0..1), y: has_slot_b (0 or 1), z: use_homography (0 or 1), w: unused
     blend_info: vec4f,
+    // Projective homography rows mapping screen (in.uv.x, in.uv.y, 1.0) -> local (u*w, v*w, w)
+    h_row0: vec4f,
+    h_row1: vec4f,
+    h_row2: vec4f,
     slot_a: FillSlot,
     slot_b: FillSlot,
 };
@@ -234,8 +238,16 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
     if (mask_a <= 1e-5) {
         discard;
     }
-    let span = max(u.bbox_uv.zw - u.bbox_uv.xy, vec2f(1e-5));
-    let local_uv = clamp((in.uv - u.bbox_uv.xy) / span, vec2f(0.0), vec2f(1.0));
+    var local_uv: vec2f;
+    if (u.blend_info.z > 0.5) {
+        let p = vec3f(in.uv.x, in.uv.y, 1.0);
+        let w = dot(u.h_row2.xyz, p);
+        let inv_w = select(1.0 / w, 0.0, abs(w) < 1e-6);
+        local_uv = clamp(vec2f(dot(u.h_row0.xyz, p) * inv_w, dot(u.h_row1.xyz, p) * inv_w), vec2f(0.0), vec2f(1.0));
+    } else {
+        let span = max(u.bbox_uv.zw - u.bbox_uv.xy, vec2f(1e-5));
+        local_uv = clamp((in.uv - u.bbox_uv.xy) / span, vec2f(0.0), vec2f(1.0));
+    }
 
     var col = eval_slot(u.slot_a, local_uv, false);
     if (u.blend_info.y > 0.5) {
@@ -401,16 +413,176 @@ def _interpolate_same_gradients(g1: Gradient, g2: Gradient, alpha: float) -> Gra
     return None
 
 
+def _capture_uv_frame(vmob: Any, y_down: bool = False) -> tuple[int, int, int, np.ndarray] | None:
+    """
+    Capture the 4 local bounding-box corners (TL, TR, BR, BL) of a planar `VMobject`
+    as barycentric weights of 3 non-collinear anchor points from `vmob.get_points()`.
+    Because barycentric coordinates are invariant under any 3D affine transform
+    (shift, 2D/3D rotate, scale, flip, apply_matrix), the quad tracks the mobject
+    in full 3D perspective.
+    """
+    if vmob is None or not hasattr(vmob, "get_points"):
+        return None
+    pts = np.asarray(vmob.get_points(), dtype=np.float64)
+    if pts.ndim != 2 or len(pts) < 3 or pts.shape[1] < 3:
+        return None
+    pts3 = pts[:, :3]
+
+    # Pick 3 well-conditioned non-collinear anchor points (i0, i1, i2)
+    i0 = 0
+    d0 = np.linalg.norm(pts3 - pts3[i0], axis=1)
+    i1 = int(np.argmax(d0))
+    if d0[i1] < 1e-7:
+        return None
+    v01 = pts3[i1] - pts3[i0]
+    crosses = np.linalg.norm(np.cross(pts3 - pts3[i0], v01), axis=1)
+    i2 = int(np.argmax(crosses))
+    if crosses[i2] < 1e-9:
+        return None
+
+    p0, p1, p2 = pts3[i0], pts3[i1], pts3[i2]
+    e1 = v01 / np.linalg.norm(v01)
+    normal = np.cross(v01, pts3[i2] - p0)
+    normal /= np.linalg.norm(normal)
+    e2 = np.cross(normal, e1)
+
+    # If the mobject is flat in the XY plane, use world X/Y axes so UV aligns with screen axes
+    if float(np.ptp(pts3[:, 2])) < 1e-5:
+        min_x, max_x = float(pts3[:, 0].min()), float(pts3[:, 0].max())
+        min_y, max_y = float(pts3[:, 1].min()), float(pts3[:, 1].max())
+        z0 = float(pts3[0, 2])
+        if y_down:
+            corners = np.array([
+                [min_x, min_y, z0],  # TL (becomes top-left after flip(RIGHT))
+                [max_x, min_y, z0],  # TR
+                [max_x, max_y, z0],  # BR
+                [min_x, max_y, z0],  # BL
+            ], dtype=np.float64)
+        else:
+            corners = np.array([
+                [min_x, max_y, z0],  # TL
+                [max_x, max_y, z0],  # TR
+                [max_x, min_y, z0],  # BR
+                [min_x, min_y, z0],  # BL
+            ], dtype=np.float64)
+    else:
+        rel = pts3 - p0
+        u_coords = rel @ e1
+        v_coords = rel @ e2
+        min_u, max_u = float(u_coords.min()), float(u_coords.max())
+        min_v, max_v = float(v_coords.min()), float(v_coords.max())
+        if y_down:
+            corners = np.array([
+                p0 + min_u * e1 + min_v * e2,
+                p0 + max_u * e1 + min_v * e2,
+                p0 + max_u * e1 + max_v * e2,
+                p0 + min_u * e1 + max_v * e2,
+            ], dtype=np.float64)
+        else:
+            corners = np.array([
+                p0 + min_u * e1 + max_v * e2,
+                p0 + max_u * e1 + max_v * e2,
+                p0 + max_u * e1 + min_v * e2,
+                p0 + min_u * e1 + min_v * e2,
+            ], dtype=np.float64)
+
+    # Express each corner as a0*p0 + a1*p1 + a2*p2 in the 2D basis (e1, e2)
+    b1 = np.array([np.dot(p1 - p0, e1), np.dot(p1 - p0, e2)], dtype=np.float64)
+    b2 = np.array([np.dot(p2 - p0, e1), np.dot(p2 - p0, e2)], dtype=np.float64)
+    M = np.column_stack([b1, b2])
+    if abs(np.linalg.det(M)) < 1e-12:
+        return None
+    M_inv = np.linalg.inv(M)
+    weights = np.zeros((4, 3), dtype=np.float64)
+    for k in range(4):
+        d = corners[k] - p0
+        ab = M_inv @ np.array([np.dot(d, e1), np.dot(d, e2)], dtype=np.float64)
+        weights[k] = [1.0 - ab[0] - ab[1], ab[0], ab[1]]
+    return (i0, i1, i2, weights)
+
+
+def _project_points_to_screen_uv(pts: np.ndarray, processor: Any, mobject: Any) -> np.ndarray | None:
+    """Project 3D world points to normalized screen UVs [0..1]^2 matching project_point.wgsl."""
+    if processor.camera is None or not hasattr(processor.camera, "frame"):
+        return None
+    frame = processor.camera.frame
+    is_fixed = False
+    if hasattr(mobject, "uniforms") and "is_fixed_in_frame" in mobject.uniforms.dtype.names:
+        is_fixed = bool(mobject.uniforms["is_fixed_in_frame"])
+    elif getattr(mobject, "is_fixed_in_frame", False):
+        is_fixed = True
+
+    scale = float(frame.get_scale())
+    focal_dist = max(float(frame.get_focal_distance()), 1e-6)
+    unit_frame_w = max(float(frame.get_width()) / max(scale, 1e-8), 1e-6)
+    unit_frame_h = max(float(frame.get_height()) / max(scale, 1e-8), 1e-6)
+
+    p = np.asarray(pts, dtype=np.float64)
+    if is_fixed:
+        cam_pts = p
+        denom = 1.0 - cam_pts[:, 2] / focal_dist
+    else:
+        view = np.asarray(frame.get_view_matrix(), dtype=np.float64)
+        ones = np.ones((len(p), 1), dtype=np.float64)
+        cam_pts = (np.hstack([p, ones]) @ view.T)[:, :3]
+        denom = 1.0 - cam_pts[:, 2] * (scale / focal_dist)
+
+    if np.any(denom <= 1e-4):
+        return None
+    ndc_x = (cam_pts[:, 0] * (2.0 / unit_frame_w)) / denom
+    ndc_y = (cam_pts[:, 1] * (2.0 / unit_frame_h)) / denom
+    su = (ndc_x + 1.0) * 0.5
+    sv = (1.0 - ndc_y) * 0.5
+    return np.column_stack([su, sv])
+
+
+def _solve_homography_to_unit_quad(src_uv: np.ndarray) -> np.ndarray | None:
+    """Solve 3x3 projective homography mapping 4 screen UVs (TL, TR, BR, BL) -> (0,0),(1,0),(1,1),(0,1)."""
+    dst = ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0))
+    A = np.zeros((8, 8), dtype=np.float64)
+    b = np.zeros(8, dtype=np.float64)
+    for i in range(4):
+        x, y = float(src_uv[i, 0]), float(src_uv[i, 1])
+        u, v = dst[i]
+        A[2 * i] = [x, y, 1.0, 0.0, 0.0, 0.0, -u * x, -u * y]
+        b[2 * i] = u
+        A[2 * i + 1] = [0.0, 0.0, 0.0, x, y, 1.0, -v * x, -v * y]
+        b[2 * i + 1] = v
+    try:
+        h = np.linalg.solve(A, b)
+    except np.linalg.LinAlgError:
+        return None
+    if not np.all(np.isfinite(h)):
+        return None
+    return np.array([
+        [h[0], h[1], h[2]],
+        [h[3], h[4], h[5]],
+        [h[6], h[7], 1.0],
+    ], dtype=np.float32)
+
+
 def _load_image_rgba(source: str) -> tuple[np.ndarray, float]:
-    """Load an image file into a uint8 RGBA array and return `(rgba, aspect_ratio)`."""
+    """Load an image file or `data:` URI into a uint8 RGBA array and return `(rgba, aspect_ratio)`."""
+    import base64
+    import io
+    import urllib.parse
     from PIL import Image
     from datacut.utils.images import get_full_raster_image_path
 
-    try:
-        path = get_full_raster_image_path(source)
-    except Exception:
-        path = source
-    img = Image.open(path).convert("RGBA")
+    if isinstance(source, str) and source.lstrip().startswith("data:"):
+        s = source.lstrip()
+        header, payload = s.split(",", 1)
+        if ";base64" in header.lower():
+            raw = base64.b64decode(payload)
+        else:
+            raw = urllib.parse.unquote_to_bytes(payload)
+        img = Image.open(io.BytesIO(raw)).convert("RGBA")
+    else:
+        try:
+            path = get_full_raster_image_path(source)
+        except Exception:
+            path = source
+        img = Image.open(path).convert("RGBA")
     arr = np.asarray(img, dtype=np.uint8)
     h, w = arr.shape[:2]
     return arr, float(w) / max(float(h), 1.0)
@@ -441,18 +613,28 @@ class ShaderFill(PostProcessEffect):
         fill_b: Gradient | BackgroundImage | str | Sequence[float] | None = None,
         mix_alpha: float = 0.0,
         opacity: Opacity = 1.0,
+        uv_frame: tuple[int, int, int, np.ndarray] | None = None,
     ):
         super().__init__(name="ShaderFill", allow_multiple=False)
         self.fill = _coerce_fill(fill)
         self.fill_b = _coerce_fill(fill_b) if fill_b is not None else None
         self.mix_alpha = float(mix_alpha)
         self.opacity = float(opacity)
+        self._uv_frame = uv_frame
         self._initialized = False
         self._tex_cache: dict[str, tuple[Any, Any, float]] = {}
         self._bound_keys: tuple[str | None, str | None] = (None, None)
 
     def is_active(self, processor: Any) -> bool:
-        return self.opacity > 1e-4
+        if self.opacity <= 1e-4:
+            return False
+        if self.mobject is not None and hasattr(self.mobject, "get_fill_opacity"):
+            try:
+                if float(self.mobject.get_fill_opacity()) <= 1e-4:
+                    return False
+            except Exception:
+                pass
+        return True
 
     def _create_1x1_texture(self, device: Any, queue: Any) -> tuple[Any, Any, float]:
         tex = device.create_texture(
@@ -493,8 +675,8 @@ class ShaderFill(PostProcessEffect):
 
     def _init_gpu(self, processor: Any) -> None:
         device = processor.device
-        # Total uniform size: 4 (bbox) + 4 (blend) + 52 (slot_a) + 52 (slot_b) = 112 floats = 448 bytes
-        self._uniform_bytes = 448
+        # Total uniform size: 4 (bbox) + 4 (blend) + 12 (homography 3xvec4) + 52 (slot_a) + 52 (slot_b) = 124 floats = 496 bytes
+        self._uniform_bytes = 496
         self.uniform_layout = device.create_bind_group_layout(entries=[
             {
                 "binding": 0,
@@ -579,6 +761,28 @@ class ShaderFill(PostProcessEffect):
         v1 = (sy + sh) / ph
         box_aspect = float(sw) / max(float(sh), 1.0)
 
+        # Compute perspective-correct 3D homography when the mobject has a planar UV frame
+        use_homography = 0.0
+        h_rows = np.zeros((3, 4), dtype=np.float32)
+        if self.mobject is not None and hasattr(self.mobject, "get_points"):
+            pts = np.asarray(self.mobject.get_points(), dtype=np.float64)
+            if self._uv_frame is None and len(pts) >= 3:
+                self._uv_frame = _capture_uv_frame(self.mobject)
+            if self._uv_frame is not None and len(pts) > max(self._uv_frame[0], self._uv_frame[1], self._uv_frame[2]):
+                i0, i1, i2, weights = self._uv_frame
+                anchors = pts[[i0, i1, i2], :3]
+                corners_3d = weights @ anchors
+                local_w = float(np.linalg.norm(corners_3d[1] - corners_3d[0]))
+                local_h = float(np.linalg.norm(corners_3d[3] - corners_3d[0]))
+                if local_w > 1e-6 and local_h > 1e-6:
+                    box_aspect = local_w / local_h
+                src_uv = _project_points_to_screen_uv(corners_3d, processor, self.mobject)
+                if src_uv is not None:
+                    H = _solve_homography_to_unit_quad(src_uv)
+                    if H is not None:
+                        h_rows[:, :3] = H
+                        use_homography = 1.0
+
         key_a, view_a, asp_a = self._get_image_texture(processor, self.fill)
         key_b, view_b, asp_b = self._get_image_texture(processor, self.fill_b)
         self._ensure_bind_group(processor, key_a, view_a, key_b, view_b)
@@ -590,11 +794,14 @@ class ShaderFill(PostProcessEffect):
         if has_b > 0.5:
             slot_b[8] *= self.opacity
 
-        data = np.empty(112, dtype=np.float32)
+        data = np.empty(124, dtype=np.float32)
         data[0:4] = [u0, v0, u1, v1]
-        data[4:8] = [float(np.clip(self.mix_alpha, 0.0, 1.0)), has_b, pw, ph]
-        data[8:60] = slot_a
-        data[60:112] = slot_b
+        data[4:8] = [float(np.clip(self.mix_alpha, 0.0, 1.0)), has_b, use_homography, 0.0]
+        data[8:12] = h_rows[0]
+        data[12:16] = h_rows[1]
+        data[16:20] = h_rows[2]
+        data[20:72] = slot_a
+        data[72:124] = slot_b
         self.upload_uniforms_if_changed(processor, self.buf, data)
 
         tex_bg = processor.get_single_tex_bind_group(input_view)
@@ -631,11 +838,16 @@ class ShaderFill(PostProcessEffect):
         self.mix_alpha = float(alpha)
 
     def copy(self) -> ShaderFill:
+        uv_frame = None
+        if self._uv_frame is not None:
+            i0, i1, i2, w = self._uv_frame
+            uv_frame = (i0, i1, i2, w.copy())
         return ShaderFill(
             fill=self.fill,
             fill_b=self.fill_b,
             mix_alpha=self.mix_alpha,
             opacity=self.opacity,
+            uv_frame=uv_frame,
         )
 
     def __deepcopy__(self, memo: dict) -> ShaderFill:
@@ -684,20 +896,52 @@ def interpolate_vmobject_shader_fills(
             target.remove_vfx("ShaderFill")
         return
 
-    fill1 = sf1.fill if sf1 is not None else mobject1.uniforms.get("fill_rgba", np.array([1.0, 1.0, 1.0, 1.0]))
-    op1 = sf1.opacity if sf1 is not None else 1.0
-    fill2 = sf2.fill if sf2 is not None else mobject2.uniforms.get("fill_rgba", np.array([1.0, 1.0, 1.0, 1.0]))
-    op2 = sf2.opacity if sf2 is not None else 1.0
+    def _solid_fill_rgba(mob: Any) -> np.ndarray:
+        try:
+            rgba = np.asarray(mob.get_fill_rgba(), dtype=float).ravel()
+            if len(rgba) >= 4:
+                return rgba[:4]
+        except Exception:
+            pass
+        return np.array([1.0, 1.0, 1.0, 0.0], dtype=float)
+
+    if sf1 is not None:
+        fill1, op1 = sf1.fill, sf1.opacity
+    else:
+        rgba1 = _solid_fill_rgba(mobject1)
+        if rgba1[3] <= 1e-4 and sf2 is not None:
+            # Fading in from transparent (e.g. Write / DrawBorderThenFill): fade opacity 0 -> op2
+            fill1, op1 = sf2.fill, 0.0
+        else:
+            fill1, op1 = rgba1, 1.0
+
+    if sf2 is not None:
+        fill2, op2 = sf2.fill, sf2.opacity
+    else:
+        rgba2 = _solid_fill_rgba(mobject2)
+        if rgba2[3] <= 1e-4 and sf1 is not None:
+            # Fading out to transparent
+            fill2, op2 = sf1.fill, 0.0
+        else:
+            fill2, op2 = rgba2, 1.0
 
     # Ensure target has a visible stencil fill so ShaderFill can paint its interior
-    if hasattr(target, "uniforms") and "fill_rgba" in target.uniforms:
-        if max(float(target.uniforms["fill_rgba"][3]), float(target.uniforms["fill_rgba_end"][3])) < 1e-4:
+    if hasattr(target, "get_fill_opacity") and float(target.get_fill_opacity()) < 1e-4:
+        if max(op1, op2) > 1e-4 and ((1.0 - alpha) * op1 + alpha * op2) > 1e-4:
             target.set_fill(opacity=1.0, recurse=False)
+
+    uv_frame = None
+    src_sf = sf2 if (sf2 is not None and sf2._uv_frame is not None) else sf1
+    if src_sf is not None and src_sf._uv_frame is not None:
+        i0, i1, i2, w = src_sf._uv_frame
+        uv_frame = (i0, i1, i2, w.copy())
 
     existing = get_shader_fill(target)
     if existing is None:
-        sf = ShaderFill(fill1)
+        sf = ShaderFill(fill1, uv_frame=uv_frame)
         sf.set_interpolated(fill1, fill2, alpha, op1, op2)
         target.add_vfx(sf)
     else:
+        if existing._uv_frame is None and uv_frame is not None:
+            existing._uv_frame = uv_frame
         existing.set_interpolated(fill1, fill2, alpha, op1, op2)

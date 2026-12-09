@@ -164,6 +164,7 @@ export async function initializePangoText() {
           "registerFont",
           { bytes: workerBytes.buffer, fileName },
           [workerBytes.buffer],
+          30000,
         );
       } catch (err) {
         console.warn("[pango] worker font registration failed; using main thread:", err);

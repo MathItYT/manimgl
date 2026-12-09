@@ -84,10 +84,13 @@ def _is_browser_internal_member(name: str, owner_cls: type | None = None) -> boo
         mod = getattr(owner_cls, "__module__", "") or ""
         if not mod.startswith("datacut"):
             return False
+    low = name.lower()
     return (
         name.endswith("_async")
         or name.startswith("browser_")
-        or name in ("has_async_updaters",)
+        or name in ("create", "has_async_updaters")
+        or "pyodide" in low
+        or "wasm" in low
     )
 
 

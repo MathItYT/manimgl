@@ -62,6 +62,7 @@ def get_svg_content_height(svg_string: str) -> float:
     # which avoids viewBox unit conversions (e.g. pt to px for dvisvgm)
     root = ET.fromstring(svg_string)
     root.attrib.clear()
+    SVGMobject._convert_svg_images(root, include_patterns=False)
     data_stream = io.BytesIO()
     ET.ElementTree(root).write(data_stream)
     data_stream.seek(0)
@@ -124,6 +125,12 @@ class SVGMobject(VMobject):
         super().__init__(**kwargs)
         self.init_svg_mobject()
         self.ensure_positive_orientation()
+        # Capture ShaderFill 3D UV frames after flip(RIGHT) and ensure_positive_orientation()
+        from datacut.css.shader_fill import get_shader_fill, _capture_uv_frame
+        for sm in self.get_family():
+            sf = get_shader_fill(sm)
+            if sf is not None:
+                sf._uv_frame = _capture_uv_frame(sm, y_down=False)
 
         # Initialize position
         height = height or self.height
@@ -215,7 +222,10 @@ class SVGMobject(VMobject):
                 _, kind, angle_deg, cx, cy, r, repeating, raw_stops = spec[:8]
                 image_href = None
             if kind == "pattern_image" and image_href:
-                out[gid] = BackgroundImage(source=str(image_href), size="cover", repeat="repeat")
+                if gid.startswith("__dc_svg_img_"):
+                    out[gid] = BackgroundImage(source=str(image_href), size="stretch", repeat="no-repeat")
+                else:
+                    out[gid] = BackgroundImage(source=str(image_href), size="cover", repeat="repeat")
                 continue
             stops = []
             for offset, hexrgb, op in raw_stops:
@@ -262,7 +272,204 @@ class SVGMobject(VMobject):
         config_style_node = ET.SubElement(new_root, f"{SVG_XMLNS}g", config_style_attrs)
         root_style_node = ET.SubElement(config_style_node, f"{SVG_XMLNS}g", style_attrs)
         root_style_node.extend(root)
+        self._convert_svg_images(new_root)
         return ET.ElementTree(new_root)
+
+    @staticmethod
+    def _convert_svg_images(root: ET.Element, include_patterns: bool = True) -> None:
+        """
+        Convert SVG `<image>` elements into renderable SVG nodes:
+        - Embedded `data:image/svg+xml` images are inlined as `<g>` subtrees with
+          scoped IDs so their vector paths and gradients parse natively.
+        - Raster images (`data:image/png;base64,...`, JPEG, WebP, file paths) are
+          converted into `<rect fill="url(#__dc_svg_img_N)">` backed by a
+          `<pattern><image href="..."/></pattern>` in `<defs>`, which `SVGMobject`
+          renders with GPU `set_image_fill`.
+        """
+        import base64
+        import re
+        import urllib.parse
+
+        SVG_NS = "{http://www.w3.org/2000/svg}"
+        XLINK_HREF = "{http://www.w3.org/1999/xlink}href"
+
+        def _local_tag(el: ET.Element) -> str:
+            t = el.tag
+            return t.rsplit("}", 1)[-1] if "}" in t else t
+
+        def _parse_len(val: str | None) -> float | None:
+            if not val:
+                return None
+            m = re.match(r"^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)", val)
+            return float(m.group(1)) if m else None
+
+        def _decode_data_uri(uri: str) -> bytes | None:
+            try:
+                header, payload = uri.split(",", 1)
+                if ";base64" in header.lower():
+                    return base64.b64decode(payload)
+                return urllib.parse.unquote_to_bytes(payload)
+            except Exception:
+                return None
+
+        def _infer_raster_size(href: str) -> tuple[float, float]:
+            try:
+                from PIL import Image
+                if href.lstrip().startswith("data:"):
+                    raw = _decode_data_uri(href.lstrip())
+                    if raw:
+                        with Image.open(io.BytesIO(raw)) as im:
+                            return float(im.width), float(im.height)
+                else:
+                    from datacut.utils.images import get_full_raster_image_path
+                    try:
+                        p = get_full_raster_image_path(href)
+                    except Exception:
+                        p = href
+                    with Image.open(p) as im:
+                        return float(im.width), float(im.height)
+            except Exception:
+                pass
+            return 1.0, 1.0
+
+        def _inline_svg_image(img_el: ET.Element, href: str, idx: int) -> ET.Element | None:
+            raw = _decode_data_uri(href.lstrip())
+            if not raw:
+                return None
+            try:
+                inner_root = ET.fromstring(raw.decode("utf-8", errors="replace"))
+            except Exception:
+                return None
+
+            prefix = f"__dc_esvg_{idx}_"
+            # Collect all internal IDs so we only rewrite local references
+            local_ids: set[str] = set()
+            for node in inner_root.iter():
+                nid = node.attrib.get("id")
+                if nid:
+                    local_ids.add(nid)
+            if local_ids:
+                url_re = re.compile(r"url\(\s*#([^)\s]+)\s*\)")
+                for node in inner_root.iter():
+                    nid = node.attrib.get("id")
+                    if nid in local_ids:
+                        node.attrib["id"] = prefix + nid
+                    for attr_k, attr_v in list(node.attrib.items()):
+                        if attr_k in ("href", XLINK_HREF) and attr_v.startswith("#"):
+                            ref = attr_v[1:]
+                            if ref in local_ids:
+                                node.attrib[attr_k] = "#" + prefix + ref
+                        elif "url(#" in attr_v:
+                            node.attrib[attr_k] = url_re.sub(
+                                lambda m: f"url(#{prefix}{m.group(1)})" if m.group(1) in local_ids else m.group(0),
+                                attr_v,
+                            )
+
+            transforms: list[str] = []
+            if img_el.attrib.get("transform"):
+                transforms.append(img_el.attrib["transform"])
+            ix = _parse_len(img_el.attrib.get("x")) or 0.0
+            iy = _parse_len(img_el.attrib.get("y")) or 0.0
+            if ix != 0.0 or iy != 0.0:
+                transforms.append(f"translate({ix} {iy})")
+
+            # Match explicit <image width height> to embedded SVG's viewBox/size
+            iw = _parse_len(img_el.attrib.get("width"))
+            ih = _parse_len(img_el.attrib.get("height"))
+            vb = inner_root.attrib.get("viewBox")
+            vx = vy = 0.0
+            vw = _parse_len(inner_root.attrib.get("width"))
+            vh = _parse_len(inner_root.attrib.get("height"))
+            if vb:
+                parts = [float(p) for p in re.split(r"[\s,]+", vb.strip()) if p]
+                if len(parts) == 4:
+                    vx, vy, vw, vh = parts
+            if iw and ih and vw and vh and vw > 0 and vh > 0:
+                sx, sy = iw / vw, ih / vh
+                if abs(sx - 1.0) > 1e-6 or abs(sy - 1.0) > 1e-6:
+                    transforms.append(f"scale({sx} {sy})")
+            if vx != 0.0 or vy != 0.0:
+                transforms.append(f"translate({-vx} {-vy})")
+
+            g_attrib: dict[str, str] = {}
+            if img_el.attrib.get("id"):
+                g_attrib["id"] = img_el.attrib["id"]
+            if img_el.attrib.get("opacity"):
+                g_attrib["opacity"] = img_el.attrib["opacity"]
+            if transforms:
+                g_attrib["transform"] = " ".join(transforms)
+
+            g = ET.Element(f"{SVG_NS}g", g_attrib)
+            for child in list(inner_root):
+                g.append(child)
+            return g
+
+        defs_el: ET.Element | None = None
+        for el in root.iter():
+            if _local_tag(el) == "defs":
+                defs_el = el
+                break
+
+        counter = 0
+
+        def _walk(parent: ET.Element) -> None:
+            nonlocal counter, defs_el
+            if _local_tag(parent) == "pattern":
+                return
+            for i, child in enumerate(list(parent)):
+                tag = _local_tag(child)
+                if tag == "image":
+                    href = (child.attrib.get("href") or child.attrib.get(XLINK_HREF) or "").strip()
+                    if not href:
+                        continue
+                    idx = counter
+                    counter += 1
+                    if href.lower().startswith("data:image/svg+xml"):
+                        inlined = _inline_svg_image(child, href, idx)
+                        if inlined is not None:
+                            parent[i] = inlined
+                            _walk(inlined)
+                            continue
+                    # Raster image -> <pattern><image href="..."/></pattern> + <rect fill="url(#...)">
+                    if include_patterns:
+                        if defs_el is None:
+                            defs_el = ET.Element(f"{SVG_NS}defs")
+                            root.insert(0, defs_el)
+                        pat_id = f"__dc_svg_img_{idx}"
+                        pat = ET.SubElement(
+                            defs_el,
+                            f"{SVG_NS}pattern",
+                            {"id": pat_id, "patternUnits": "objectBoundingBox", "width": "1", "height": "1"},
+                        )
+                        ET.SubElement(pat, f"{SVG_NS}image", {"href": href})
+                    else:
+                        pat_id = None
+
+                    w_val = _parse_len(child.attrib.get("width"))
+                    h_val = _parse_len(child.attrib.get("height"))
+                    if w_val is None or h_val is None:
+                        iw, ih = _infer_raster_size(href)
+                        if w_val is None:
+                            w_val = iw
+                        if h_val is None:
+                            h_val = ih
+
+                    rect_attrib: dict[str, str] = {
+                        "x": child.attrib.get("x", "0"),
+                        "y": child.attrib.get("y", "0"),
+                        "width": str(w_val),
+                        "height": str(h_val),
+                        "fill": f"url(#{pat_id})" if pat_id else "#ffffff",
+                        "stroke": "none",
+                    }
+                    for keep in ("id", "transform", "opacity", "fill-opacity"):
+                        if keep in child.attrib:
+                            rect_attrib[keep] = child.attrib[keep]
+                    parent[i] = ET.Element(f"{SVG_NS}rect", rect_attrib)
+                else:
+                    _walk(child)
+
+        _walk(root)
 
     def generate_config_style_dict(self) -> dict[str, str]:
         keys_converting_dict = {
@@ -350,6 +557,8 @@ class SVGMobject(VMobject):
             paint = svg_grads[fill_url]
             fill_op = float(shape.fill.opacity) if (shape.fill is not None and shape.fill.opacity is not None) else 1.0
             mob.set_fill(color="#FFFFFF", opacity=1.0, recurse=False)
+            if fill_url.startswith("__dc_svg_img_"):
+                mob.set_stroke(width=0.0, opacity=0.0, recurse=False)
             if isinstance(paint, BackgroundImage):
                 mob.set_image_fill(paint, opacity=fill_op)
             else:

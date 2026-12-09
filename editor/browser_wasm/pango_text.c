@@ -2,6 +2,7 @@
 #include <cairo/cairo.h>
 #include <cairo/cairo-svg.h>
 #include <pango/pangocairo.h>
+#include <pango/pangofc-fontmap.h>
 #include <glib.h>
 #include <fontconfig/fontconfig.h>
 #include <stdlib.h>
@@ -76,6 +77,11 @@ char *manim_pango_register_font(const char *path) {
     }
 
     FcConfigBuildFonts(config);
+
+    PangoFontMap *font_map = pango_cairo_font_map_get_default();
+    if (font_map && PANGO_IS_FC_FONT_MAP(font_map)) {
+        pango_fc_font_map_config_changed(PANGO_FC_FONT_MAP(font_map));
+    }
 
     FcPattern *pattern = FcPatternBuild(
         NULL,

@@ -548,9 +548,15 @@ class MarkupText(StringMobject):
     def get_content_prefix_and_suffix(
         self, is_labelled: bool
     ) -> tuple[str, str]:
+        font_family = self.font
+        if font_family:
+            if "Noto Color Emoji" not in font_family:
+                font_family = f"{font_family}, Noto Color Emoji"
+        else:
+            font_family = "sans, Noto Color Emoji"
         global_attr_dict = {
             "foreground": color_to_hex(self.base_color),
-            "font_family": self.font,
+            "font_family": font_family,
             "font_style": self.slant,
             "font_weight": self.weight,
             "font_size": str(round(self.font_size * 1024)),

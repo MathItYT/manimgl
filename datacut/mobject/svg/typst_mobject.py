@@ -39,7 +39,7 @@ def get_typst_mob_scale_factor() -> float:
     # Render a reference "0" and calibrate so that font_size_for_unit_height
     # gives a height of 1 manim unit. Compensates for platform dvisvgm differences.
     font_size_for_unit_height = manim_config.tex.font_size_for_unit_height
-    svg_string = typst_to_svg("#set page(width: auto, height: auto, fill: none)\n#set text(size: 10pt)\n0")
+    svg_string = typst_to_svg('#set page(width: auto, height: auto, fill: none)\n#set text(font: "New Computer Modern", size: 10pt)\n0')
     svg_height = get_svg_content_height(svg_string)
     return 1.0 / (font_size_for_unit_height * svg_height)
 
@@ -54,7 +54,7 @@ async def get_typst_mob_scale_factor_async() -> float:
             "Use get_typst_mob_scale_factor() instead."
         )
     font_size_for_unit_height = manim_config.tex.font_size_for_unit_height
-    svg_string = await typst_to_svg_async("#set page(width: auto, height: auto, margin: 0pt, fill: none)\n#set text(size: 10pt)\n0")
+    svg_string = await typst_to_svg_async('#set page(width: auto, height: auto, margin: 0pt, fill: none)\n#set text(font: "New Computer Modern", size: 10pt)\n0')
     svg_height = get_svg_content_height(svg_string)
     return 1.0 / (font_size_for_unit_height * svg_height)
 
@@ -725,8 +725,14 @@ class SingleStringTypst(StringMobject):
 
     def get_content_prefix_and_suffix(self, is_labelled: bool) -> tuple[str, str]:
         hex_color = to_hex(self.base_color)
-        font_rule = f'#set text(font: "{self.font}")\n' if self.font else ""
-        code_font_rule = f'#show raw: set text(font: "{self.code_font}")\n' if self.code_font else ""
+        font_rule = (
+            f'#set text(font: ("{self.font}", "Noto Color Emoji"))\n'
+            if self.font else ""
+        )
+        code_font_rule = (
+            f'#show raw: set text(font: ("{self.code_font}", "Noto Color Emoji"))\n'
+            if self.code_font else ""
+        )
         code_theme_rule = f'#set raw(theme: "{self.code_theme_file}")\n' if self.code_theme_file else ""
         width = "auto" if self.typst_width is None else self.typst_width
 

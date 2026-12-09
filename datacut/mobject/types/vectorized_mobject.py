@@ -59,9 +59,10 @@ from typing import Generic, TypeVar, Iterable
 SubVmobjectType = TypeVar('SubVmobjectType', bound='VMobject')
 
 if TYPE_CHECKING:
-    from datacut.typing import Opacity, StrokeWidth
+    from datacut.typing import ImagePath, Literal, Opacity, Point2D, StrokeWidth
     from typing import Callable, Tuple, Any, Optional
     from datacut.typing import ManimColor, Vect3, Vect4, Vect3Array, Self
+    from datacut.css.gradients import BackgroundImage
 
 
 GRADIENT_POINT_KEYS = ['gradient_start', 'gradient_end']
@@ -1541,13 +1542,14 @@ class VMobject(Mobject):
         apply_gradient_to_vmobject(self, gradient, opacity=opacity)
         return self
 
+    @editor_method(category="Style")
     def set_image_fill(
         self,
-        image: Any,
-        size: str = "cover",
-        position: tuple[float, float] = (0.5, 0.5),
-        repeat: str = "no-repeat",
-        opacity: float = 1.0,
+        image: ImagePath | BackgroundImage,
+        size: Literal["cover", "contain", "stretch"] = "cover",
+        position: Point2D = (0.5, 0.5),
+        repeat: Literal["no-repeat", "repeat", "repeat-x", "repeat-y"] = "no-repeat",
+        opacity: Opacity = 1.0,
     ) -> Self:
         """Apply a GPU-accelerated WGSL image fill (`url(...)` or file path) to this `VMobject`."""
         from datacut.css.gradients import apply_image_fill_to_vmobject

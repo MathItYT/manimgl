@@ -1143,5 +1143,10 @@
     "name": "Consolas-BoldItalic.ttf",
     "fileName": "Consolas-BoldItalic.ttf",
     "url": "./files/Consolas-BoldItalic.ttf"
+  },
+  {
+    "name": "NotoColorEmoji.ttf",
+    "fileName": "NotoColorEmoji.ttf",
+    "url": "./files/NotoColorEmoji.ttf"
   }
 ]

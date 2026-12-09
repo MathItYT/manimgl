@@ -629,12 +629,13 @@ def apply_gradient_to_vmobject(
     vmob: VMobject,
     gradient: Gradient | str,
     opacity: float = 1.0,
+    _svg_y_down: bool = False,
 ) -> VMobject:
     """
     Apply a `Gradient` (or W3C CSS gradient string) to a `VMobject` using the
     GPU-accelerated WGSL `ShaderFill` pass (no CPU Pillow rasterization).
     """
-    from datacut.css.shader_fill import ShaderFill
+    from datacut.css.shader_fill import ShaderFill, _capture_uv_frame
 
     grad = parse_gradient(gradient) if isinstance(gradient, str) else gradient
     if grad is None:
@@ -643,7 +644,8 @@ def apply_gradient_to_vmobject(
     if hasattr(vmob, "has_fill") and not vmob.has_fill():
         vmob.set_fill(color="#FFFFFF", opacity=1.0)
     if hasattr(vmob, "add_vfx"):
-        vmob.add_vfx(ShaderFill(grad, opacity=opacity))
+        uv_frame = _capture_uv_frame(vmob, y_down=_svg_y_down)
+        vmob.add_vfx(ShaderFill(grad, opacity=opacity, uv_frame=uv_frame))
     return vmob
 
 
@@ -654,12 +656,13 @@ def apply_image_fill_to_vmobject(
     position: tuple[float, float] = (0.5, 0.5),
     repeat: str = "no-repeat",
     opacity: float = 1.0,
+    _svg_y_down: bool = False,
 ) -> VMobject:
     """
     Apply a CSS `background-image` (`url(...)` or file path) to a `VMobject` using
     the GPU-accelerated WGSL `ShaderFill` pass.
     """
-    from datacut.css.shader_fill import ShaderFill
+    from datacut.css.shader_fill import ShaderFill, _capture_uv_frame
 
     if isinstance(image, BackgroundImage):
         bg = image
@@ -674,5 +677,6 @@ def apply_image_fill_to_vmobject(
     if hasattr(vmob, "has_fill") and not vmob.has_fill():
         vmob.set_fill(color="#FFFFFF", opacity=1.0)
     if hasattr(vmob, "add_vfx"):
-        vmob.add_vfx(ShaderFill(bg, opacity=opacity))
+        uv_frame = _capture_uv_frame(vmob, y_down=_svg_y_down)
+        vmob.add_vfx(ShaderFill(bg, opacity=opacity, uv_frame=uv_frame))
     return vmob
