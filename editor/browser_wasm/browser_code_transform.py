@@ -5,7 +5,8 @@ import copy
 
 SYNC_CREATE_MOBJECTS = {'Text', 'MarkupText', 'Code'}
 ASYNC_CREATE_MOBJECTS = {
-    'Typst', 'TypstText', 'Tex', 'TexText', 'DecimalNumber', 'Integer',
+    'SingleStringTypst', 'Typst', 'TypstText', 'SingleStringTex', 'Tex', 'TexText',
+    'DecimalNumber', 'Integer',
     'VideoMobject', 'Sprite',
     'Brace', 'LineBrace', 'BraceLabel', 'BraceText',
     'Matrix', 'DecimalMatrix', 'IntegerMatrix', 'TexMatrix', 'MobjectMatrix',
@@ -105,8 +106,21 @@ async def _browser_call_async(obj, method_name: str, *args, **kwargs):
     return res
 
 
+def _dotted_attr_name(node: ast.AST) -> str | None:
+    parts: list[str] = []
+    cur = node
+    while isinstance(cur, ast.Attribute):
+        parts.append(cur.attr)
+        cur = cur.value
+    if isinstance(cur, ast.Name):
+        parts.append(cur.id)
+        parts.reverse()
+        return '.'.join(parts)
+    return None
+
+
 class _BrowserTransformer(ast.NodeTransformer):
-    def __init__(self, _visited_files: set[str] | None = None):
+    def __init__(self, _visited_files: set[str] | None = None, _current_file: str | None = None):
         super().__init__()
         self.changed = False
         self.in_await = False
@@ -125,6 +139,9 @@ class _BrowserTransformer(ast.NodeTransformer):
         self.scene_base_aliases = {'Scene'}
         self.imported_module_async_classes: dict[str, set[str]] = {}
         self._visited_files = set(_visited_files) if _visited_files else set()
+        self._current_file = _current_file
+        self._exported_async_funcs: set[str] = set()
+        self._exported_async_classes: set[str] = set()
 
     def _collect_manim_imports(self, tree: ast.AST) -> None:
         for node in ast.walk(tree):
@@ -165,13 +182,36 @@ class _BrowserTransformer(ast.NodeTransformer):
                             self.manim_module_aliases.add(target.id)
                             changed = True
 
-    def _resolve_local_module_file(self, mod_name: str) -> str | None:
+    def _resolve_local_module_file(self, mod_name: str | None, level: int = 0) -> str | None:
         import os
         import sys
+        if level > 0:
+            if not self._current_file:
+                return None
+            base_dir = os.path.dirname(os.path.abspath(self._current_file))
+            for _ in range(level - 1):
+                base_dir = os.path.dirname(base_dir)
+            parts = mod_name.split('.') if mod_name else []
+            if parts:
+                candidate = os.path.join(base_dir, *parts) + '.py'
+                if os.path.isfile(candidate):
+                    return os.path.abspath(candidate)
+                pkg_init = os.path.join(base_dir, *parts, '__init__.py')
+                if os.path.isfile(pkg_init):
+                    return os.path.abspath(pkg_init)
+            else:
+                pkg_init = os.path.join(base_dir, '__init__.py')
+                if os.path.isfile(pkg_init):
+                    return os.path.abspath(pkg_init)
+            return None
         if not mod_name or mod_name == 'datacut' or mod_name.startswith('datacut.'):
             return None
         parts = mod_name.split('.')
         search_roots: list[str] = []
+        if self._current_file:
+            cur_dir = os.path.dirname(os.path.abspath(self._current_file))
+            if os.path.isdir(cur_dir):
+                search_roots.append(cur_dir)
         for candidate_root in ('/assets', '/assets/_datacut_plugins', os.getcwd()):
             if candidate_root and candidate_root not in search_roots and os.path.isdir(candidate_root):
                 search_roots.append(candidate_root)
@@ -197,7 +237,7 @@ class _BrowserTransformer(ast.NodeTransformer):
     ) -> tuple[set[str], dict[str, set[str]], set[str], dict[str, set[str]], set[str]]:
         """Inspect local project and plugin `.py` modules imported by `tree` to find:
         - top-level functions that become `async def`,
-        - classes that gain an `@classmethod async def create(...)`, and
+        - classes that gain an `@classmethod async def create(...)` (or inherit one), and
         - async methods defined on imported classes.
         """
         imported_async_names: set[str] = set()
@@ -218,32 +258,44 @@ class _BrowserTransformer(ast.NodeTransformer):
                 with open(filepath, 'r', encoding='utf-8') as f:
                     mod_source = f.read()
                 mod_tree = ast.parse(mod_source, filepath)
-                mod_tree = _BrowserTransformer(_visited_files=next_visited).transform(mod_tree)
-                funcs: set[str] = set()
-                classes: set[str] = set()
+                mod_transformer = _BrowserTransformer(_visited_files=next_visited, _current_file=filepath)
+                mod_tree = mod_transformer.transform(mod_tree)
+                funcs: set[str] = set(mod_transformer._exported_async_funcs)
+                classes: set[str] = set(mod_transformer._exported_async_classes)
                 methods: set[str] = set()
                 for n in getattr(mod_tree, 'body', []):
                     if isinstance(n, ast.AsyncFunctionDef):
                         funcs.add(n.name)
                     elif isinstance(n, ast.ClassDef):
+                        if n.name in mod_transformer.async_create_mobjects:
+                            classes.add(n.name)
                         for item in n.body:
                             if isinstance(item, ast.AsyncFunctionDef):
                                 if item.name == 'create':
                                     classes.add(n.name)
                                 elif item.name not in ('construct', 'setup', '__init__'):
                                     methods.add(item.name)
+                    elif isinstance(n, ast.ImportFrom):
+                        for al in n.names:
+                            if al.name == '*':
+                                continue
+                            lname = al.asname or al.name
+                            if lname in mod_transformer.async_create_mobjects:
+                                classes.add(lname)
             except Exception:
                 funcs, classes, methods = set(), set(), set()
             file_async_cache[filepath] = (funcs, classes, methods)
             return funcs, classes, methods
 
         for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-                filepath = self._resolve_local_module_file(node.module)
-                if not filepath:
-                    continue
-                mod_funcs, mod_classes, mod_methods = _async_exports_in_file(filepath)
-                imported_async_methods.update(mod_methods)
+            if isinstance(node, ast.ImportFrom) and (node.module or node.level > 0):
+                filepath = self._resolve_local_module_file(node.module, level=node.level)
+                mod_funcs: set[str] = set()
+                mod_classes: set[str] = set()
+                mod_methods: set[str] = set()
+                if filepath:
+                    mod_funcs, mod_classes, mod_methods = _async_exports_in_file(filepath)
+                    imported_async_methods.update(mod_methods)
                 for alias in node.names:
                     if alias.name == '*':
                         imported_async_names.update(mod_funcs)
@@ -254,6 +306,16 @@ class _BrowserTransformer(ast.NodeTransformer):
                             imported_async_names.add(local_name)
                         if alias.name in mod_classes:
                             imported_async_classes.add(local_name)
+                        if alias.name not in mod_funcs and alias.name not in mod_classes:
+                            sub_mod = f'{node.module}.{alias.name}' if node.module else alias.name
+                            sub_path = self._resolve_local_module_file(sub_mod, level=node.level)
+                            if sub_path:
+                                sub_funcs, sub_classes, sub_methods = _async_exports_in_file(sub_path)
+                                imported_async_methods.update(sub_methods)
+                                if sub_funcs:
+                                    imported_module_async_funcs.setdefault(local_name, set()).update(sub_funcs)
+                                if sub_classes:
+                                    imported_module_async_classes.setdefault(local_name, set()).update(sub_classes)
             elif isinstance(node, ast.Import):
                 for alias in node.names:
                     filepath = self._resolve_local_module_file(alias.name)
@@ -261,7 +323,7 @@ class _BrowserTransformer(ast.NodeTransformer):
                         continue
                     mod_funcs, mod_classes, mod_methods = _async_exports_in_file(filepath)
                     imported_async_methods.update(mod_methods)
-                    local_alias = alias.asname or alias.name.split('.')[0]
+                    local_alias = alias.asname or alias.name
                     if mod_funcs:
                         imported_module_async_funcs.setdefault(local_alias, set()).update(mod_funcs)
                     if mod_classes:
@@ -287,7 +349,8 @@ class _BrowserTransformer(ast.NodeTransformer):
         if isinstance(node, ast.Name):
             return node.id in create_names
         if isinstance(node, ast.Attribute):
-            if isinstance(node.value, ast.Name) and node.attr in self.imported_module_async_classes.get(node.value.id, ()):
+            dotted = _dotted_attr_name(node.value)
+            if dotted and node.attr in self.imported_module_async_classes.get(dotted, ()):
                 return True
             return node.attr in create_names and self._is_manim_module_expr(node.value)
         return False
@@ -312,6 +375,8 @@ class _BrowserTransformer(ast.NodeTransformer):
         ) = self._discover_local_async_exports(tree)
         self.async_create_mobjects.update(imported_async_classes)
         self.imported_module_async_classes = imported_module_async_classes
+        self._exported_async_funcs.update(imported_async_names)
+        self._exported_async_classes.update(imported_async_classes)
 
         # Phase 0: Transform custom DecimalNumber/Integer subclasses (e.g. LiveNumber(DecimalNumber))
         # into browser-safe classes with def __init__(self, **kwargs): pass and async def create(cls, ...)
@@ -566,7 +631,8 @@ def char_to_mob(self, char: str):
                             return True
                         if fn.attr in ('add_numbers', 'add_coordinates'):
                             return True
-                        if isinstance(fn.value, ast.Name) and fn.attr in imported_module_async_funcs.get(fn.value.id, ()):
+                        dotted = _dotted_attr_name(fn.value)
+                        if dotted and fn.attr in imported_module_async_funcs.get(dotted, ()):
                             return True
             return False
 
@@ -621,38 +687,58 @@ def char_to_mob(self, char: str):
                     create_args.args.insert(0, ast.arg(arg='cls'))
 
                 alloc_stmt = ast.parse('self = cls.__new__(cls)').body[0]
-                copied_body = []
-                for raw_st in init_node.body:
-                    st = copy.deepcopy(raw_st)
-                    if (
-                        inherits_async_create
-                        and isinstance(st, ast.Expr)
-                        and isinstance(st.value, ast.Call)
-                        and isinstance(st.value.func, ast.Attribute)
-                        and st.value.func.attr == '__init__'
-                        and isinstance(st.value.func.value, ast.Call)
-                        and isinstance(st.value.func.value.func, ast.Name)
-                        and st.value.func.value.func.id == 'super'
-                    ):
-                        self.used_super_create_helper = True
-                        call_node = st.value
-                        super_create_call = ast.Call(
-                            func=ast.Name(id='_browser_super_create', ctx=ast.Load()),
-                            args=[
-                                ast.Name(id='cls', ctx=ast.Load()),
-                                ast.Name(id='self', ctx=ast.Load()),
-                                *call_node.args,
-                            ],
-                            keywords=call_node.keywords,
-                        )
-                        assign_self = ast.Assign(
-                            targets=[ast.Name(id='self', ctx=ast.Store())],
-                            value=ast.Await(value=super_create_call),
-                        )
-                        ast.copy_location(assign_self, st)
-                        copied_body.append(assign_self)
-                    else:
-                        copied_body.append(_SuperInitRewriter().visit(st))
+                if inherits_async_create:
+                    class _SuperCreateStmtRewriter(ast.NodeTransformer):
+                        def __init__(self, parent_transformer):
+                            self.parent = parent_transformer
+
+                        def visit_FunctionDef(self, fn):
+                            return fn
+
+                        def visit_AsyncFunctionDef(self, fn):
+                            return fn
+
+                        def visit_ClassDef(self, cls_n):
+                            return cls_n
+
+                        def visit_Expr(self, expr_node):
+                            if (
+                                isinstance(expr_node.value, ast.Call)
+                                and isinstance(expr_node.value.func, ast.Attribute)
+                                and expr_node.value.func.attr == '__init__'
+                                and isinstance(expr_node.value.func.value, ast.Call)
+                                and isinstance(expr_node.value.func.value.func, ast.Name)
+                                and expr_node.value.func.value.func.id == 'super'
+                            ):
+                                self.parent.used_super_create_helper = True
+                                call_node = expr_node.value
+                                super_create_call = ast.Call(
+                                    func=ast.Name(id='_browser_super_create', ctx=ast.Load()),
+                                    args=[
+                                        ast.Name(id='cls', ctx=ast.Load()),
+                                        ast.Name(id='self', ctx=ast.Load()),
+                                        *call_node.args,
+                                    ],
+                                    keywords=call_node.keywords,
+                                )
+                                assign_self = ast.Assign(
+                                    targets=[ast.Name(id='self', ctx=ast.Store())],
+                                    value=ast.Await(value=super_create_call),
+                                )
+                                ast.copy_location(assign_self, expr_node)
+                                return assign_self
+                            return self.generic_visit(expr_node)
+
+                    stmt_rewriter = _SuperCreateStmtRewriter(self)
+                    copied_body = [
+                        _SuperInitRewriter().visit(stmt_rewriter.visit(copy.deepcopy(raw_st)))
+                        for raw_st in init_node.body
+                    ]
+                else:
+                    copied_body = [
+                        _SuperInitRewriter().visit(copy.deepcopy(raw_st))
+                        for raw_st in init_node.body
+                    ]
                 ret_stmt = ast.Return(value=ast.Name(id='self', ctx=ast.Load()))
                 create_fn = ast.AsyncFunctionDef(
                     name='create',
@@ -880,7 +966,7 @@ def char_to_mob(self, char: str):
                         else:
                             if func_name == 'create' and transformer._is_create_mobject_expr(val):
                                 should_await = True
-                            elif isinstance(val, ast.Name) and func_name in imported_module_async_funcs.get(val.id, ()):
+                            elif func_name in imported_module_async_funcs.get(_dotted_attr_name(val) or '', ()):
                                 should_await = True
                             elif func_name in self.non_scene_async_methods:
                                 should_await = True
@@ -1210,7 +1296,12 @@ def char_to_mob(self, char: str):
                     "    create_fn = None\n"
                     "    for base in cls.__mro__[1:]:\n"
                     "        if 'create' in base.__dict__:\n"
-                    "            create_fn = getattr(base, 'create')\n"
+                    "            target_cls = next((c for c in cls.__mro__[1:] if issubclass(c, base)), base)\n"
+                    "            raw_create = base.__dict__['create']\n"
+                    "            if isinstance(raw_create, classmethod):\n"
+                    "                create_fn = raw_create.__get__(None, target_cls)\n"
+                    "            else:\n"
+                    "                create_fn = getattr(target_cls, 'create')\n"
                     "            break\n"
                     "    if create_fn is not None:\n"
                     "        res = create_fn(*args, **kwargs)\n"
@@ -1352,7 +1443,10 @@ def char_to_mob(self, char: str):
         return node
 
     def visit_Call(self, node):
+        prev_await = self.in_await
+        self.in_await = False
         node = self.generic_visit(node)
+        self.in_await = prev_await
 
         if self.in_init:
             return node
@@ -1538,8 +1632,10 @@ def compile_browser_source(source: str, filename: str = "<editor>", top_level_aw
     such code with `eval(code, namespace)` then gives a coroutine to await.
     """
     import linecache
+    import os
     tree = ast.parse(source, filename)
-    tree = _BrowserTransformer().transform(tree)
+    current_file = os.path.abspath(filename) if filename and os.path.isfile(filename) else None
+    tree = _BrowserTransformer(_current_file=current_file).transform(tree)
     ast.fix_missing_locations(tree)
     flags = ast.PyCF_ALLOW_TOP_LEVEL_AWAIT if top_level_await else 0
     try:

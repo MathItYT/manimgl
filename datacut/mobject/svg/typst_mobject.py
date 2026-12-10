@@ -149,12 +149,12 @@ class SingleStringTypst(StringMobject):
         self._char_to_submob_map = self._build_char_to_submob_map()
 
     @classmethod
-    async def create(cls, typst_string: str, **kwargs):
+    async def create(cls, *typst_strings: str, **kwargs):
         """Asynchronously construct a Typst mobject in Pyodide."""
         global TYPST_MOB_SCALE_FACTOR_ASYNC
         import sys
         if sys.platform != "emscripten":
-            return cls(typst_string, **kwargs)
+            return cls(*typst_strings, **kwargs)
         # First build a lightweight parser instance to obtain the exact Typst source,
         # including Manim's color labels and document preamble. The actual geometry is
         # then constructed from the SVG returned by typst-wasm.
@@ -164,7 +164,7 @@ class SingleStringTypst(StringMobject):
         # directly and tell the final object to use it, so no synchronous
         # Typst compilation is attempted inside __init__.
         probe = cls(
-            typst_string,
+            *typst_strings,
             _svg_override='<svg xmlns="http://www.w3.org/2000/svg"/>',
             use_labelled_svg=True,
             **kwargs,
@@ -176,7 +176,7 @@ class SingleStringTypst(StringMobject):
                 f"Browser Typst compiler returned {type(svg).__name__}; expected SVG text."
             )
         obj = cls(
-            typst_string,
+            *typst_strings,
             _svg_override=svg,
             **kwargs,
         )
