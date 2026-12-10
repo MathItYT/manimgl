@@ -836,18 +836,14 @@ def _xf_undo(mob: Mobject) -> None:
     xf = getattr(mob, "_css_xf", None)
     if not xf or not xf.get("applied"):
         return
-    lin = xf["L"]
-    t = xf["t"]
-    o = mob.get_center() + xf["d"]
-    try:
-        inv = np.linalg.inv(lin)
-    except np.linalg.LinAlgError:
-        inv = np.identity(2)
-    m3 = np.identity(3)
-    m3[:2, :2] = inv
-    t3 = np.array([t[0], t[1], 0.0])
-    mob.apply_points_function(lambda q: (q - t3) @ m3.T, about_point=o)
-    mob._css_xf = dict(xf, applied=False)
+    base_points = xf.get("base_points")
+    if base_points is not None:
+        cur_c = mob.get_center() - xf["c_off"]
+        for sub, rel_pts in base_points:
+            if len(rel_pts):
+                sub.set_points(rel_pts + cur_c)
+        mob.refresh_bounding_box(recurse_down=True)
+    mob._css_xf = dict(xf, applied=False, base_points=None)
 
 
 def _xf_redo(mob: Mobject, viewport) -> None:
@@ -863,6 +859,7 @@ def _xf_redo(mob: Mobject, viewport) -> None:
     if np.allclose(lin, np.identity(2)) and np.allclose(t, 0.0):
         mob._css_xf = dict(xf, applied=False, identity=True)
         return
+    base_points = [(sub, sub.get_points().copy() - c) for sub in mob.get_family()]
     ox, oy = _parse_origin(spec.get("transform-origin"), w, h, viewport)
     o = np.array([c[0] + ox, c[1] + oy, c[2]])
     m3 = np.identity(3)
@@ -871,8 +868,8 @@ def _xf_redo(mob: Mobject, viewport) -> None:
     mob.apply_points_function(lambda q: q @ m3.T + t3, about_point=o)
     new_center = mob.get_center()
     mob._css_xf = {
-        "spec": spec, "L": lin, "t": t, "d": o - new_center, "applied": True,
-        "rect": (w, h), "c_off": new_center - c,
+        "spec": spec, "applied": True,
+        "rect": (w, h), "c_off": new_center - c, "base_points": base_points,
     }
 
 

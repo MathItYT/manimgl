@@ -4353,7 +4353,7 @@ def toggle_live_playback() -> str:
     from datacut.scene.timeline import active_timeline
 
     timeline = active_timeline()
-    if timeline is None or not timeline.snapshots:
+    if timeline is None:
         return "need_run"
     scene = timeline.scene
     if timeline.playing:
@@ -4366,6 +4366,8 @@ def toggle_live_playback() -> str:
         if live_scene_is_moving(scene, timeline):
             scene.pause()
             return "paused"
+    if not timeline.snapshots:
+        return "need_run"
     # A paused scene played back from the past must run on once the playback reaches now
     if scene.paused:
         scene.resume()
