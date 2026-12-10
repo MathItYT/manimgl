@@ -8152,6 +8152,8 @@ _editor_mode`;
       try {
         await pyodide.runPythonAsync(
           "from datacut.scene.timeline import active_timeline\n" +
+          "from datacut.utils.browser_audio import browser_audio\n" +
+          "browser_audio.stop_all()\n" +
           "_tl = active_timeline()\n" +
           "scene = (_tl.scene if _tl is not None else None) or globals().get('_editor_scene')\n" +
           "if scene is not None:\n" +

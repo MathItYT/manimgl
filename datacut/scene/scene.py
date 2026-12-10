@@ -325,12 +325,19 @@ class Scene(object):
         except KeyboardInterrupt:
             print("", end="\r")
             self.file_writer.ended_with_interrupt = True
+        except BaseException:
+            browser_audio.stop_all()
+            raise
         if self._window_audio_mixer is not None:
             self._window_audio_mixer.finalize_open_loops(self.time)
         for clip in self._browser_sound_clips:
             if clip.loops_until_end and clip.loop_until is None:
                 clip.loop_until = max(0.0, self.time - clip.scene_start)
         self.construct_end_time = self.time
+        if not self.live_scene_moves():
+            browser_audio.stop_all()
+        elif self._interactive_sound_events:
+            browser_audio.sync(self.time, self._interactive_sound_events, self._browser_sound_clips)
         return self
 
     async def run_live(self):
@@ -352,11 +359,18 @@ class Scene(object):
         except KeyboardInterrupt:
             print("", end="\r")
             self.file_writer.ended_with_interrupt = True
+        except BaseException:
+            browser_audio.stop_all()
+            raise
 
         for clip in self._browser_sound_clips:
             if clip.loops_until_end and clip.loop_until is None:
                 clip.loop_until = max(0.0, self.time - clip.scene_start)
         self.construct_end_time = self.time
+        if not self.live_scene_moves():
+            browser_audio.stop_all()
+        elif self._interactive_sound_events:
+            browser_audio.sync(self.time, self._interactive_sound_events, self._browser_sound_clips)
         self.arrive_at_resume()
         # Present the final live scene automatically. Explicit browser_present()
         # calls are no longer required from user scenes.
@@ -404,6 +418,8 @@ class Scene(object):
         return self._window_audio_mixer
 
     def stop_sound_processes(self) -> None:
+        if sys.platform == "emscripten":
+            browser_audio.stop_all()
         if self._window_audio_mixer is not None:
             self._window_audio_mixer.stop()
         for process in self._active_sound_processes:
@@ -2335,6 +2351,14 @@ class Scene(object):
             # capture callback receives a continuous video timeline.
             if self.live_scene_moves() or recording_active or self.timeline.playing:
                 await self.update_frame_async(dt=dt, force_draw=True)
+                if (
+                    self._interactive_sound_events
+                    and not self.paused
+                    and not self.timeline.browsing
+                ):
+                    browser_audio.sync(
+                        self.time, self._interactive_sound_events, self._browser_sound_clips
+                    )
             elif has_undrawn_event:
                 postprocess_settle_until = (
                     current_time + postprocess_settle_seconds
