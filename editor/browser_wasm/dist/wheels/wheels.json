@@ -1,5 +1,5 @@
 {
-  "datacut": "datacut-0.4.2.dev301939035796163694-py3-none-any.whl",
-  "wgpu": "wgpu-0.32.0.dev958046203020741229-py3-none-any.whl",
-  "native": "datacut_native-0.1.0.dev958046203020741229-cp39-abi3-pyemscripten_2026_0_wasm32.whl"
+  "datacut": "datacut-0.4.2.dev738962869910854584-py3-none-any.whl",
+  "wgpu": "wgpu-0.32.0.dev738962869910854584-py3-none-any.whl",
+  "native": "datacut_native-0.1.0.dev738962869910854584-cp39-abi3-pyemscripten_2026_0_wasm32.whl"
 }
