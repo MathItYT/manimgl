@@ -576,6 +576,8 @@ class TimelineBar(object):
         self.texts.set_submobjects(texts)
         self._set_marks(marks, duration)
         self.group.fix_in_frame()
+        for sm in self.group.get_family():
+            sm._always_on_top = True
 
 
 class SceneTimeline(object):
