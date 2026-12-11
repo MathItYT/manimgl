@@ -925,10 +925,11 @@ def interpolate_vmobject_shader_fills(
         else:
             fill2, op2 = rgba2, 1.0
 
-    # Ensure target has a visible stencil fill so ShaderFill can paint its interior
-    if hasattr(target, "get_fill_opacity") and float(target.get_fill_opacity()) < 1e-4:
-        if max(op1, op2) > 1e-4 and ((1.0 - alpha) * op1 + alpha * op2) > 1e-4:
-            target.set_fill(opacity=1.0, recurse=False)
+    # Do not force target's fill_opacity to 1.0 when it is ~0: super().interpolate()
+    # has already interpolated the stencil fill_opacity between mobject1 and mobject2.
+    # Forcing it to 1.0 breaks fades/Write/DrawBorderThenFill where an endpoint keeps
+    # its ShaderFill attached with opacity=1.0 while its VMobject fill_opacity is 0.0,
+    # causing a 1-frame full-opacity flash at alpha=0 (or alpha=1 for FadeOut).
 
     uv_frame = None
     src_sf = sf2 if (sf2 is not None and sf2._uv_frame is not None) else sf1
