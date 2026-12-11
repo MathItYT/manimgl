@@ -763,6 +763,7 @@ class LayoutBox(Group):
         if self._clip_active():
             new_subs.append(self._clip_shape)
         self.set_submobjects(new_subs)
+        self._sync_clip(self._clip_active())
 
         delta = anchor_center - self._anchor.get_center()
         if np.any(delta):
@@ -1350,27 +1351,41 @@ class LayoutBox(Group):
 
     def _sync_clip(self, on: bool) -> None:
         effects = list(getattr(self, "_vfx_effects", None) or [])
-        existing = next((e for e in effects if getattr(e, "name", "") == "cssclip"), None)
-        if on and existing is None:
-            from datacut.utils.vfx_presets import Mask
-            self._clip_shape.set_fill(color="#FFFFFF", opacity=1.0)
-            self._clip_shape.set_stroke(width=0.0)
-            eff = Mask(self._clip_shape)
-            eff.name = "cssclip"
-            self.add_vfx(eff)
-        elif not on and existing is not None:
+        existing = next((e for e in effects if getattr(e, "mask", None) is self._clip_shape), None)
+        if on:
+            if existing is None:
+                from datacut.utils.vfx_presets import Mask
+                self._clip_shape.set_fill(color="#FFFFFF", opacity=1.0)
+                self._clip_shape.set_stroke(width=0.0)
+                eff = Mask(self._clip_shape)
+                self.add_vfx(eff)
+            else:
+                self._clip_shape.set_hidden(True)
+                for mob in self.get_family():
+                    prev_group = getattr(mob, "_vfx_group", None)
+                    if (
+                        prev_group is not None
+                        and prev_group is not self
+                        and getattr(prev_group, "has_vfx", lambda: False)()
+                        and getattr(mob, "_vfx_local", None) is None
+                    ):
+                        mob._vfx_local = prev_group
+                    mob._vfx_group = self
+        elif existing is not None:
             self._vfx_effects.remove(existing)
             self._clip_shape.set_hidden(False)
+            for mob in self.get_family():
+                if getattr(mob, "_vfx_group", None) is self:
+                    delattr(mob, "_vfx_group")
 
     def _sync_inset_mask(self, ins: Mobject, on: bool) -> None:
         effects = list(getattr(ins, "_vfx_effects", None) or [])
-        existing = next((e for e in effects if getattr(e, "name", "") == "cssinsetclip"), None)
+        existing = next((e for e in effects if getattr(e, "mask", None) is self._clip_shape), None)
         if on and existing is None:
             from datacut.utils.vfx_presets import Mask
             self._clip_shape.set_fill(color="#FFFFFF", opacity=1.0)
             self._clip_shape.set_stroke(width=0.0)
             eff = Mask(self._clip_shape)
-            eff.name = "cssinsetclip"
             ins.add_vfx(eff)
         elif not on and existing is not None:
             ins._vfx_effects.remove(existing)

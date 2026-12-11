@@ -393,7 +393,19 @@ class Avatar(ZStack):
         else:
             content = name
         self.content = content
-        children: list[Mobject] = [content] if content is not None else []
+        border_radius = kwargs.setdefault("border_radius", "50%")
+        kwargs.setdefault("background", color or "#6366f1")
+        children: list[Mobject] = []
+        self.clip_box: ZStack | None = None
+        if content is not None:
+            self.clip_box = ZStack(
+                content,
+                width=size,
+                height=size,
+                border_radius=border_radius,
+                overflow="hidden",
+            )
+            children.append(self.clip_box)
         self.status_dot: LayoutBox | None = None
         if status:
             d = size * 0.28
@@ -403,8 +415,6 @@ class Avatar(ZStack):
                 style={"position": "absolute", "right": "0px", "bottom": "0px"},
             )
             children.append(self.status_dot)
-        kwargs.setdefault("border_radius", "50%")
-        kwargs.setdefault("background", color or "#6366f1")
         super().__init__(*children, width=size, height=size, css_class=_classes("avatar", css_class), **kwargs)
 
     @classmethod
